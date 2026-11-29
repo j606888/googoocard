@@ -452,6 +452,18 @@ const studentsApi = api.injectEndpoints({
       }),
       invalidatesTags: ["StudentCard", "Student"],
     }),
+    /** 幾張卡剩下的堂數併成一張新卡；`targetCardId` 要是其中一張的卡種。 */
+    mergeStudentCards: builder.mutation<
+      StudentCard,
+      { id: number; studentCardIds: number[]; targetCardId: number; note?: string }
+    >({
+      query: ({ id, studentCardIds, targetCardId, note }) => ({
+        url: `students/${id}/student-cards/merge`,
+        method: "POST",
+        body: { studentCardIds, targetCardId, note },
+      }),
+      invalidatesTags: ["StudentCard", "Student"],
+    }),
     transferStudentCard: builder.mutation<
       StudentCard,
       { id: number; studentCardId: number; toStudentId: number; note?: string }
@@ -527,6 +539,7 @@ export const {
   useExpireStudentCardMutation,
   useUpdateStudentCardNoteMutation,
   useConvertStudentCardMutation,
+  useMergeStudentCardsMutation,
   useTransferStudentCardMutation,
   useDeleteStudentCardMutation,
   useGetStudentCardsByLessonQuery,

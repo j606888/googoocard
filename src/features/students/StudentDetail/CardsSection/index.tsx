@@ -113,6 +113,7 @@ const CardsSection = ({
         onClose={() => setDialogOpen(false)}
         isPublic={isPublic}
         onJumpToCard={isPublic ? undefined : jumpToCard}
+        otherCards={activeCards}
       />
     </div>
   );

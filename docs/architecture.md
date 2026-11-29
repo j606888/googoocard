@@ -301,6 +301,7 @@ Classroom（頂層容器，所有實體都屬於一間教室）
 `Lesson.sessionsPerAttendance`（1–3，預設 1，`src/lib/lessonKind.ts`）＝學生來上一次扣幾堂課卡；開課／課程設定都能改。建出席紀錄時把它抄到 `AttendanceRecord.sessionsUsed`，之後一律看這個快照：扣卡、退卡（取消勾選、重設點名、合併學員）、手動綁卡（consume）、收入（`periodRevenue`）。改課程設定不會改寫已點名的紀錄。
 
 - **剩不夠扣的卡不能用**，不拆到兩張卡：`fetchStudentsWithValidCards(…, sessionsNeeded)` 只撈剩餘 ≥ N 的卡，所以點名引擎、名單卡況、LIFF 都自然排除；只剩不夠扣的卡 → `no_card`，老師「買卡並使用」或學生當場買卡。LIFF 不賣堂數 < N 的卡。
+- **幾張卡加起來才夠扣 → 先合併**（2026-11-30）：點名頁 `no_card` 且 `sessionsUsed > 1` 時，這堂課能用的卡（已收款、非體驗、非複習卡）加起來 ≥ N 就多一顆「合併 N 張卡後使用」（`MergeAndUseButton`）：先合併成一張新卡再扣。仍然不拆扣到兩張卡上。見「課卡合併」。
 - 體驗卡、複習卡不另外處理（目前不會遇到扣多格）。
 
 ## 單堂付費（2026-10）
@@ -507,6 +508,19 @@ webhook（`src/app/api/line/webhook/route.ts`）只驗簽章，每個事件交�
 `convertedTo` / `convertedFrom`（`conversionLinksInclude`，`src/service/studentDetail.ts`，白名單欄位）。
 新卡顯示「來自 #A0412 …」、舊卡標「已轉換」並顯示「已轉換為 #A0873 …」，剩餘堂數改稱「轉出堂數」。
 後台點那一列會捲到另一端的卡並短暫高亮（被卡種篩選藏起來就先切回「全部」）；公開頁／LIFF 只顯示不跳轉。
+
+## 課卡合併（幾張卡的剩餘堂數併成一張，2026-11-30）
+
+`POST /api/students/[id]/student-cards/merge`（body：`studentCardIds`（≥ 2）、`targetCardId`、可選 `note`）；寫入在 `performMerge`（`src/service/studentCardConversion.ts`），可否合併與結果計算是純函式 `canMergeCard` / `mergeResultOf`（`src/domains/cardConversion`）。
+
+用途：外師課一次扣 2 格，學生手上兩張卡各剩 1 堂。就是**多對一的課卡轉換**：
+
+- 新卡 `origin = CONVERSION`、`totalSessions` = 舊卡剩餘堂數加總（不換算、不能改）、`finalPrice` = 各舊卡剩餘價值加總、`isPaid = true`；每日營收照常攤提，總額守恆。
+- 新卡的卡種只能是**其中一張舊卡的卡種**（API 400 `TARGET_NOT_IN_SOURCES`）；併成複習卡照樣檢查資格。
+- 舊卡必須有效、有剩、已收款、不是體驗卡；搶先以 `updateMany where expiredAt = null …` 標結束，數量不對就整筆 rollback（409）。
+- 舊卡 `convertedToId` 指向新卡、備註附加「已合併到 #A0113…」；新卡備註「由 #A0066「…」剩 1 堂、#A0107「…」剩 1 堂合併而來。」；Event「課卡合併」。
+- 顯示：`convertedFrom` 有兩張以上就寫「合併」而不是「轉換」。
+- 入口：學生課卡詳情的「合併」（`MergeCard.tsx`，有其他可合併的卡才出現）；點名頁的「合併 N 張卡後使用」（見「一次扣多格」）。
 
 ## 課卡轉讓（剩餘堂數給另一位學生）
 

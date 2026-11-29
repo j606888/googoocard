@@ -10,6 +10,7 @@ import {
   Forward,
   PencilLine,
   Repeat2,
+  Merge,
   Trash2,
   X,
 } from "lucide-react";
@@ -24,10 +25,11 @@ import {
   useUpdateStudentCardNoteMutation,
 } from "@/store/slices/students";
 import type { DanceLevels } from "@/domains/qualification";
-import { residualValueOf } from "@/domains/cardConversion";
+import { canMergeCard, residualValueOf } from "@/domains/cardConversion";
 import { formatCardSerial } from "@/lib/cardSerial";
 import { formatMoney } from "@/lib/money";
 import ConvertCard from "./ConvertCard";
+import MergeCard from "./MergeCard";
 import TransferCard from "./TransferCard";
 import SessionDots from "./SessionDots";
 import { buildCardTimeline, paidAtPurchase, type CardTimelineEntry } from "./cardTimeline";
@@ -71,6 +73,7 @@ const CardDetailDialog = ({
   onClose,
   isPublic = false,
   onJumpToCard,
+  otherCards = [],
 }: {
   studentCard: StudentCardWithCard | null;
   studentName: string;
@@ -80,12 +83,15 @@ const CardDetailDialog = ({
   isPublic?: boolean;
   /** 點同一位學生轉換鏈另一端的卡時，關掉對話框、捲到那張卡 */
   onJumpToCard?: (studentCardId: number) => void;
+  /** 同一位學生的其他卡——「合併」從裡面挑能併的 */
+  otherCards?: StudentCardWithCard[];
 }) => {
   const [expireStudentCard, { isLoading: isExpiring }] = useExpireStudentCardMutation();
   const [deleteStudentCard, { isLoading: isDeleting }] = useDeleteStudentCardMutation();
   const [updateNote, { isLoading: isSavingNote }] = useUpdateStudentCardNoteMutation();
   const [pendingAction, setPendingAction] = useState<"pay" | "expire" | "delete" | null>(null);
   const [convertOpen, setConvertOpen] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [noteDraft, setNoteDraft] = useState("");
@@ -113,6 +119,9 @@ const CardDetailDialog = ({
   // 轉換、轉讓只對還有效、已收款的卡開放——未付款的卡轉過去，那筆欠款就消失了。
   const canMove = !ended && !isUnpaid;
   const canTransfer = canMove && !studentCard.card.isTrial;
+  const mergeCandidates = canMergeCard(studentCard)
+    ? otherCards.filter((card) => card.id !== studentCard.id && canMergeCard(card))
+    : [];
   const serial = formatCardSerial(studentCard.serialNumber);
   const ids = { id: studentCard.studentId, studentCardId: studentCard.id };
   const timeline = buildCardTimeline(studentCard);
@@ -206,7 +215,7 @@ const CardDetailDialog = ({
                   {sameStudentCard(from)}
                 </span>
               ))}{" "}
-              轉換而來
+              {convertedFrom.length > 1 ? "合併而來" : "轉換而來"}
             </>
           ),
           meta: `${studentCard.totalSessions} 堂 · 帶入價值 $${formatMoney(studentCard.finalPrice)}`,
@@ -281,7 +290,7 @@ const CardDetailDialog = ({
     }
   };
 
-  const startLabel = isPurchase ? "購買日" : studentCard.origin === "TRANSFER" ? "轉入日" : "轉換日";
+  const startLabel = isPurchase ? "購買日" : studentCard.origin === "TRANSFER" ? "轉入日" : convertedFrom.length > 1 ? "合併日" : "轉換日";
   const priceLabel = isPurchase ? "售價" : "帶入價值";
   const endAt = studentCard.expiredAt ?? (lastUse !== null ? lastUse : null);
   const paidDetail = [
@@ -383,7 +392,7 @@ const CardDetailDialog = ({
                     {sameStudentCard(from)}
                   </span>
                 ))}{" "}
-                轉換
+                {convertedFrom.length > 1 ? "合併" : "轉換"}
               </Fact>
             )}
             <Fact label={priceLabel}>${formatMoney(studentCard.finalPrice)}</Fact>
@@ -462,6 +471,12 @@ const CardDetailDialog = ({
               <Button type="button" variant="text" onClick={() => setConvertOpen(true)}>
                 <Repeat2 className="size-[17px]" aria-hidden />
                 轉換
+              </Button>
+            )}
+            {mergeCandidates.length > 0 && (
+              <Button type="button" variant="text" onClick={() => setMergeOpen(true)}>
+                <Merge className="size-[17px]" aria-hidden />
+                合併
               </Button>
             )}
             <Button
@@ -559,6 +574,13 @@ const CardDetailDialog = ({
         danceLevels={danceLevels}
         open={convertOpen}
         onClose={() => setConvertOpen(false)}
+      />
+      <MergeCard
+        studentCard={studentCard}
+        candidates={mergeCandidates}
+        danceLevels={danceLevels}
+        open={mergeOpen}
+        onClose={() => setMergeOpen(false)}
       />
       <TransferCard
         studentCard={studentCard}

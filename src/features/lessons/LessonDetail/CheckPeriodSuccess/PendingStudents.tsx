@@ -6,6 +6,7 @@ import { AttendanceRecord, Lesson } from "@/store/slices/lessons";
 import { MdOutlineWarning } from "react-icons/md";
 import ChooseCardForm from "./ChooseCardForm";
 import UseNowButton from "./UseNowButton";
+import MergeAndUseButton from "./MergeAndUseButton";
 import { DropInForm } from "./DropInForm";
 import { formatMoney } from "@/lib/money";
 import { DEFAULT_DANCE_LEVEL, danceLevelLabel } from "@/lib/danceLevels";
@@ -37,7 +38,13 @@ export const PendingRecordAction = ({
 }) => {
   const [inlineMode, setInlineMode] = useState<"card" | "dropIn">("card");
   const props = { record, lesson, studentId: record.studentId, periodId, inline, onDone };
-  const cardAction = ["no_card", "no_practice_card", "not_qualified"].includes(record.uncheckedType) ? (
+  // 一次扣好幾格、但幾張卡加起來夠：多一個「合併後使用」（條件不成立時不畫）。
+  const cardAction = record.uncheckedType === "no_card" && record.sessionsUsed > 1 ? (
+    <>
+      <MergeAndUseButton {...props} />
+      <BuyAndUseForm {...props} />
+    </>
+  ) : ["no_card", "no_practice_card", "not_qualified"].includes(record.uncheckedType) ? (
     <BuyAndUseForm {...props} />
   ) : record.uncheckedType === "multiple_cards" ? (
     <ChooseCardForm {...props} />

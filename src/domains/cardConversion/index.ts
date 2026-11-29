@@ -53,3 +53,26 @@ export function listValueOf(sessions: number, targetPrice: number, targetSession
   if (targetSessions <= 0) return 0;
   return Math.round((targetPrice / targetSessions) * sessions);
 }
+
+/**
+ * 能不能拿去合併（src/service/studentCardConversion.ts 的 performMerge）：
+ * 還有效、有剩、已收款、不是體驗卡。API 也照這幾條擋。
+ */
+export function canMergeCard(card: {
+  expiredAt: string | Date | null;
+  remainingSessions: number;
+  isPaid: boolean;
+  card: { isTrial?: boolean };
+}) {
+  return !card.expiredAt && card.remainingSessions > 0 && card.isPaid && !card.card.isTrial;
+}
+
+/** 合併後的新卡：堂數 = 剩餘堂數加總，帶入價值 = 剩餘價值加總。 */
+export function mergeResultOf(
+  cards: { finalPrice: number; totalSessions: number; remainingSessions: number }[]
+) {
+  return {
+    sessions: cards.reduce((sum, card) => sum + card.remainingSessions, 0),
+    value: cards.reduce((sum, card) => sum + residualValueOf(card), 0),
+  };
+}

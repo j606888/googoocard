@@ -17,7 +17,7 @@ export function cardOriginLabel(studentCard: StudentCardWithCard): string {
   }
   const convertedFrom = studentCard.convertedFrom ?? [];
   if (convertedFrom.length > 0) {
-    return `由 ${convertedFrom.map((card) => formatCardSerial(card.serialNumber)).join("、")} 轉換 · ${date}`;
+    return `由 ${convertedFrom.map((card) => formatCardSerial(card.serialNumber)).join("、")} ${convertedFrom.length > 1 ? "合併" : "轉換"} · ${date}`;
   }
   return `${date} 買`;
 }
