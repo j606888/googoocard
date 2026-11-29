@@ -148,6 +148,16 @@ export const convertStudentCardSchema = z.object({
   note: z.string().max(500).nullish(),
 });
 
+/**
+ * 課卡合併：同一位學生的幾張卡剩下的堂數併成一張新卡（src/service/studentCardConversion.ts）。
+ * 新卡的卡種只能是其中一張舊卡的卡種。
+ */
+export const mergeStudentCardsSchema = z.object({
+  studentCardIds: z.array(positiveInt).min(2).max(10),
+  targetCardId: positiveInt,
+  note: z.string().max(500).nullish(),
+});
+
 /** 課卡轉讓：剩餘堂數整批給同教室的另一位學生（src/service/studentCardTransfer.ts）。 */
 export const transferStudentCardSchema = z.object({
   toStudentId: positiveInt,

@@ -95,7 +95,7 @@ const SidebarContent = ({ onClose }: SidebarContentProps) => {
           onClick={() => setSwitchClassroomOpen(!switchClassroomOpen)}
           className="relative flex w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-2 text-left text-ink transition-colors hover:bg-primary-50"
         >
-          <div className="relative flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-100 text-sm font-bold text-primary-900">
+          <div className="relative flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-900 text-sm font-bold text-white">
             {data ? (
               currentClassroom?.name.slice(0, 1)
             ) : (
@@ -163,7 +163,7 @@ const SidebarContent = ({ onClose }: SidebarContentProps) => {
         <div className="flex items-center gap-2.5 px-1 pt-2">
           <div
             aria-hidden="true"
-            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-100 font-bold text-primary-900"
+            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-300 font-bold text-primary-900"
           >
             {me?.name.trim().charAt(0).toUpperCase()}
           </div>
