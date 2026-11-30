@@ -374,6 +374,102 @@ export function myCardsFlex(opts: {
   };
 }
 
+// ── 簽到卡（學生從簽到完成頁傳「我簽到了」回來）──────────────────────────────
+
+/** How one check-in was paid for. */
+export type CheckinPayment =
+  | { kind: "card"; cardName: string; remainingSessions: number; unpaidAmount: number | null }
+  | { kind: "dropIn"; amount: number; isPaid: boolean; optionName: string | null }
+  | { kind: "term" }
+  | { kind: "none" };
+
+export type CheckinReceiptRow = { startTime: Date; lessonName: string; payment: CheckinPayment };
+
+function paymentLine(p: CheckinPayment): { text: string; warn: boolean } {
+  switch (p.kind) {
+    case "card":
+      return {
+        text:
+          `${p.cardName} · 剩 ${p.remainingSessions} 堂` +
+          (p.unpaidAmount !== null ? ` · 未付 $${formatMoney(p.unpaidAmount)}` : ""),
+        warn: p.unpaidAmount !== null,
+      };
+    case "dropIn":
+      return {
+        text: `${p.optionName ?? "單堂"} $${formatMoney(p.amount)}${p.isPaid ? "" : " · 未付"}`,
+        warn: !p.isPaid,
+      };
+    case "term":
+      return { text: "報名整期", warn: false };
+    case "none":
+      return { text: "還沒選課卡，請找老師確認", warn: true };
+  }
+}
+
+function checkinRow(row: CheckinReceiptRow): LineMessage {
+  const pay = paymentLine(row.payment);
+  return {
+    type: "box",
+    layout: "horizontal",
+    spacing: "md",
+    paddingTop: "md",
+    paddingBottom: "md",
+    contents: [
+      { type: "text", text: taipeiParts(row.startTime).hhmm, flex: 0, size: "sm", weight: "bold", color: BRAND_DARK },
+      {
+        type: "box",
+        layout: "vertical",
+        flex: 1,
+        contents: [
+          { type: "text", text: row.lessonName, size: "sm", weight: "bold", color: TEXT_MAIN, wrap: true },
+          { type: "text", text: pay.text, size: "xs", color: pay.warn ? WARNING : TEXT_MUTED, wrap: true },
+        ],
+      },
+    ],
+  };
+}
+
+/**
+ * 今天的簽到卡：一個學生一張（同一個 LINE 綁了幾個學生、今天都有簽到 → carousel）。
+ * `owed` = 這張卡片上還沒付的錢（未付課卡＋未付單堂，同一張卡只算一次）。
+ */
+export function checkinReceiptFlex(opts: {
+  dateLabel: string;
+  students: { name: string; classroomName: string; rows: CheckinReceiptRow[]; owed: number }[];
+  cardsUri: string;
+}): LineMessage {
+  const bubbles = opts.students.map((s) => {
+    const rows: LineMessage[] = [];
+    s.rows.forEach((row, i) => {
+      if (i > 0) rows.push({ type: "separator", color: ROW_DIVIDER });
+      rows.push(checkinRow(row));
+    });
+    if (s.owed > 0) {
+      rows.push({
+        type: "text",
+        text: `尚未付款 $${formatMoney(s.owed)}，下課請找小幫手付款。`,
+        size: "xs",
+        color: WARNING,
+        wrap: true,
+        margin: "md",
+      });
+    }
+    return {
+      type: "bubble",
+      size: "mega",
+      header: header(`✅ ${s.name} 簽到完成`, `${s.classroomName} · ${opts.dateLabel}`),
+      body: { type: "box", layout: "vertical", paddingAll: "lg", paddingTop: "sm", contents: rows },
+      footer: footer([uriButton("查看我的課卡", opts.cardsUri)]),
+    };
+  });
+  const names = opts.students.map((s) => s.name).join("、");
+  return {
+    type: "flex",
+    altText: `${names} 今天簽到完成`,
+    contents: bubbles.length === 1 ? bubbles[0] : { type: "carousel", contents: bubbles },
+  };
+}
+
 // ── Quick replies ───────────────────────────────────────────────────────────
 
 export type QuickChoice = { label: string; data: string; displayText?: string };

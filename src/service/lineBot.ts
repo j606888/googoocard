@@ -8,6 +8,7 @@ import {
   type LineWebhookEvent,
 } from "@/lib/line";
 import {
+  checkinReceiptFlex,
   groupByTaipeiDay,
   locationsFlex,
   mapsUri,
@@ -15,6 +16,8 @@ import {
   priceListFlex,
   quickReplyText,
   scheduleCarousel,
+  taipeiDayLabel,
+  type CheckinPayment,
   type PriceGroup,
 } from "@/lib/lineFlex";
 import { formatCardSerial } from "@/lib/cardSerial";
@@ -54,6 +57,13 @@ const KEYWORDS: Record<string, BotAction> = {
   地點: "locations",
   地址: "locations",
 };
+
+/**
+ * 「我簽到了 ✅」— pre-filled by the LIFF check-in done page (CHECKIN_RECEIPT_TEXT in
+ * src/lib/lineOa.ts); typed variants count too. Matched with spaces and ✅ stripped.
+ */
+const CHECKIN_RECEIPT_WORDS = new Set(["我簽到了", "簽到", "簽到紀錄", "今天簽到"]);
+const isCheckinReceiptText = (text: string) => CHECKIN_RECEIPT_WORDS.has(text.replace(/[\s✅\uFE0F]/gu, ""));
 
 const BIND_HELP =
   "綁定學生身分有兩種方式：\n1. 到教室時用手機相機掃門口的簽到 QR，第一次來可以直接登記。\n2. 請老師給你綁定連結，點開後把訊息傳出去就完成了。";
@@ -304,6 +314,89 @@ async function replyMyCards(lineUserId: string, reply: Reply) {
   ]);
 }
 
+/**
+ * 今天的簽到卡: every check-in today of every student bound to this LINE account
+ * (a family may share one), one bubble per student. Nothing today → where to check in.
+ */
+async function replyCheckinReceipt(lineUserId: string, reply: Reply) {
+  const students = await prisma.student.findMany({
+    where: { lineUserId, archivedAt: null },
+    select: { id: true, name: true, classroom: { select: { name: true } } },
+    orderBy: { id: "asc" },
+  });
+  if (students.length === 0) {
+    await reply([textMessage(`還沒有綁定學生身分，所以查不到簽到紀錄。\n\n${BIND_HELP}`)]);
+    return;
+  }
+
+  const now = new Date();
+  const { start, end } = parseTaipeiDateRange(toTaipeiDateKey(now));
+  const records = await prisma.attendanceRecord.findMany({
+    where: {
+      studentId: { in: students.map((s) => s.id) },
+      lessonPeriod: { startTime: { gte: start, lt: end } },
+    },
+    select: {
+      studentId: true,
+      enrollmentId: true,
+      lessonPeriod: { select: { startTime: true, lesson: { select: { name: true } } } },
+      studentCard: {
+        select: { id: true, remainingSessions: true, isPaid: true, finalPrice: true, card: { select: { name: true } } },
+      },
+      dropInCharge: { select: { amount: true, isPaid: true, optionName: true } },
+    },
+    orderBy: { lessonPeriod: { startTime: "asc" } },
+  });
+
+  if (records.length === 0) {
+    await reply([
+      textMessage(
+        `今天還沒有簽到紀錄。\n\n到教室後按下方選單的「上課簽到」，或用手機相機掃門口的簽到 QR Code。\n${liffPath("checkin")}`
+      ),
+    ]);
+    return;
+  }
+
+  const payment = (r: (typeof records)[number]): CheckinPayment => {
+    if (r.enrollmentId !== null) return { kind: "term" };
+    if (r.dropInCharge) return { kind: "dropIn", ...r.dropInCharge };
+    if (r.studentCard) {
+      return {
+        kind: "card",
+        cardName: r.studentCard.card.name,
+        remainingSessions: r.studentCard.remainingSessions,
+        unpaidAmount: r.studentCard.isPaid ? null : r.studentCard.finalPrice,
+      };
+    }
+    return { kind: "none" };
+  };
+
+  const receipts = students
+    .map((s) => {
+      const mine = records.filter((r) => r.studentId === s.id);
+      const unpaidCards = new Map<number, number>();
+      let owed = 0;
+      for (const r of mine) {
+        if (r.studentCard && !r.studentCard.isPaid) unpaidCards.set(r.studentCard.id, r.studentCard.finalPrice);
+        if (r.dropInCharge && !r.dropInCharge.isPaid) owed += r.dropInCharge.amount;
+      }
+      for (const amount of unpaidCards.values()) owed += amount;
+      return {
+        name: s.name,
+        classroomName: s.classroom.name,
+        owed,
+        rows: mine.map((r) => ({
+          startTime: r.lessonPeriod.startTime,
+          lessonName: r.lessonPeriod.lesson.name,
+          payment: payment(r),
+        })),
+      };
+    })
+    .filter((s) => s.rows.length > 0);
+
+  await reply([checkinReceiptFlex({ dateLabel: taipeiDayLabel(now), students: receipts, cardsUri: liffPath("cards") })]);
+}
+
 const classroomLocations = (classroomId: number) =>
   prisma.location.findMany({
     where: { classroomId, archivedAt: null },
@@ -443,6 +536,8 @@ export async function handleLineEvent(event: LineWebhookEvent, reply: Reply): Pr
       ]);
       return;
     }
+
+    if (isCheckinReceiptText(text)) return replyCheckinReceipt(lineUserId, reply);
 
     const keyword = KEYWORDS[text];
     if (keyword) return runAction(keyword, lineUserId, new URLSearchParams(), reply);

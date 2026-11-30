@@ -352,7 +352,7 @@ Classroom（頂層容器，所有實體都屬於一間教室）
 
 `/api/liff/today` 帶學生時，每堂課多回 `cardStatus = { usable, autoPickId, buyable }`（`src/service/checkin.ts` 的 `lessonCardStatus()`，跟引擎同一套規則），而且**每天**都回「我的課」：`myTerms`（還沒上完的整期，含每堂狀態）＋ `myCards`（能用或未付的卡）。簽到頁（2026-11-24 改版，設計稿 artifact「LIFF 簽到流程改版」）上方先列「我的課」（`MyLessons`），下面「今天要上哪幾堂？」每個時段一列整列可勾，第三行直接寫會怎麼扣：「扣 X 1 堂，剩 n 堂」／「整期第 n / N 堂，不扣課卡」／「沒有能用的課卡，勾選後選怎麼付」。沒卡的課在下一步「怎麼付？」選買卡、單堂或「下課問老師」，可留備註。視覺規則：白底分組清單＋細分隔線、不包框；多選用圓角方形勾、單選用圓圈，選中整列淡綠底；奇異鳥只放在標題旁（揮手／拿卡）與完成頁（跳舞）。`POST /api/liff/checkin` 回 `{ results, purchased, amountDue, unpaidCards }`，完成畫面寫「下課請找小幫手付款 $X」並提醒舊的未付卡。**不另外推播給學生**（當場買卡時老師端照常收到「待確認收款」`UNPAID_CARD` 推播）。
 
-**加好友提示**：掃門口 QR 進來的人不一定加了官方帳號（LIFF 的 Add friend option 只在第一次授權時問、可以拒絕；建議設 Aggressive）。沒加好友就收不到續卡提醒、聊天室叫不出選單，所以用 `liff.getFriendship()` 再查一次，沒加就顯示「加好友」（`AddFriendPrompt`，三處：門口登記／認領完成後的「登記完成／綁定完成」畫面（`FirstTimeGate`，按「繼續簽到」才進選課——很多人綁完就離開）、今天沒課（`NoClassToday`）、簽到完成頁；連 `line.me/R/ti/p/<NEXT_PUBLIC_LINE_OA_ID>`）。LIFF 沒連到官方帳號（getFriendship 丟錯）或沒設 OA ID 時不顯示。另外不管是不是好友，每個 LIFF 頁首右上角都有「LINE 聊天室」（`line.me/R/oaMessage/<OA ID>/`，`src/lib/lineOa.ts`），簽到完成頁底部的「關閉」也換成「回到 LINE 聊天室」——掃 QR 進來的人常找不到聊天室；沒設 OA ID 時才退回「關閉」。
+**加好友提示**：掃門口 QR 進來的人不一定加了官方帳號（LIFF 的 Add friend option 只在第一次授權時問、可以拒絕；建議設 Aggressive）。沒加好友就收不到續卡提醒、聊天室叫不出選單，所以用 `liff.getFriendship()` 再查一次，沒加就顯示「加好友」（`AddFriendPrompt`，三處：門口登記／認領完成後的「登記完成／綁定完成」畫面（`FirstTimeGate`，按「繼續簽到」才進選課——很多人綁完就離開）、今天沒課（`NoClassToday`）、簽到完成頁；連 `line.me/R/ti/p/<NEXT_PUBLIC_LINE_OA_ID>`）。LIFF 沒連到官方帳號（getFriendship 丟錯）或沒設 OA ID 時不顯示。另外不管是不是好友，每個 LIFF 頁首右上角都有「LINE 聊天室」（`line.me/R/oaMessage/<OA ID>/`，`src/lib/lineOa.ts`），簽到完成頁底部的「關閉」換成「傳簽到紀錄到聊天室」——開官方帳號聊天室並預填「我簽到了 ✅」（`CHECKIN_RECEIPT_TEXT`），學生按傳送後 bot 回一張今天的簽到卡（見下方「簽到卡」），用一個有理由的動作把掃 QR 進來、沒加好友的人帶進聊天室；沒設 OA ID 時才退回「關閉」。
 
 ### LINE 模擬器（`/dev/line`，測試環境限定）
 
@@ -414,6 +414,7 @@ webhook（`src/app/api/line/webhook/route.ts`）只驗簽章，每個事件交�
 - `a=mycards`：目前學生（`currentStudent()`，LIFF 選的那位）還能用或未付的卡＋未付合計；未綁定回綁定說明。
 - `a=more`（`buildMoreMenuFlex()`）：Rich Menu 大家共用，所以「更多」依身分不同——**綁定學生**：頁首「名字 · 教室」、上課紀錄（開 `/liff/cards?tab=attend`，附「這個月上了 n 堂」）、教室地點、切換教室（綁多位學生時）、灰字「也在別間教室上課？」（綁定說明）；**未綁定**：先說綁定才能簽到看課卡，再分「第一次來上課」（開 `/liff/checkin` 掃門口 QR）和「已經在上課了」（綁定說明），加教室地點、多間公開時的切換教室。教室沒有分部就不列教室地點。
 - `a=locations`（打字「教室地點」「地點」「地址」）：教室的分部（未封存，照 `sortOrder`），有地址的整列點了開 Google Maps；沒有分部回「請直接問老師」。教室同 `resolveLineClassroom()`。
+- **簽到卡**：文字「我簽到了」／「簽到」／「簽到紀錄」／「今天簽到」（去掉空白和 ✅ 比對）→ 這個 LINE 綁定的每個學生今天（台北日）的簽到紀錄，一人一張卡（多人時 carousel，今天沒來的不列）：時間、課名、怎麼付的（課卡剩幾堂／單堂金額／報名整期／還沒選課卡）、未付總額。今天沒紀錄 → 告訴他去哪簽到；沒綁定 → 綁定說明。reply，不佔額度（`replyCheckinReceipt`，`checkinReceiptFlex`）。2026-12-01 加入。
 - **加好友（follow）**：已綁定的人（多半是門口登記後從簽到完成頁加好友）叫名字歡迎＋教室名；沒綁定的人告訴他可以看課表／價目、到教室掃門口 QR 登記。掃門口 QR **不會**自動加好友——LIFF 的 Add friend option（Aggressive）只問一次，所以簽到完成頁再用 `getFriendship()` 檢查、沒加就顯示 `AddFriendPrompt`。
 - 打字其他文字：綁定學生回學生 Flex 選單、未綁定回說明＋quick reply；綁定碼永遠優先。
 - **綁定／解除綁定都走 `src/service/lineBinding.ts`，各寫一筆 Event**（`resourceType = "student"`，畫在學生頁「動態」）：`bindStudentLine()`（綁定碼 webhook、LINE 模擬器的「模擬綁定」）寫「綁定 LINE · LINE 名稱「…」」，同教室換綁時舊學生另寫「解除 LINE 綁定」；`unbindStudentLine()` 是老師端「解除綁定」（`DELETE /api/students/[id]/line-binding`，入口在頁首 ⋯ 和「學生資料」的 LINE 列），給綁錯人用——清 `lineUserId`／`lineDisplayName`／`lineBindKey`／`lineInviteSentAt`，下次複製的是新連結、未綁定名單顯示未邀請；LINE 那邊不用清，`currentStudent()`／`resolveOwnedStudent()` 都比對 `lineUserId`，那個帳號自然就看不到這位學生。門口自助登記另寫「自助登記」、合併沿用「合併學員」，不重複寫綁定。
