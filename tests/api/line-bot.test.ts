@@ -247,6 +247,72 @@ describe("LINE bot — 課表／價目表／我的課卡", () => {
     expect(last()).toContain("Googoo");
   });
 
+  describe("簽到卡（我簽到了 ✅）", () => {
+    // NOW = 10/27 12:00 Taipei; 10:00 Taipei that day = 02:00Z.
+    const TODAY_10AM = "2026-10-27T02:00:00Z";
+
+    it("unbound → how to bind", async () => {
+      await text("Unew", "我簽到了 ✅");
+      expect(last()).toContain("還沒有綁定學生身分");
+    });
+
+    it("bound, nothing today → where to check in (yesterday doesn't count)", async () => {
+      const me = await createStudent(classroomId, { name: "小美" });
+      await prisma.student.update({ where: { id: me.id }, data: { lineUserId: "Ume" } });
+      const lesson = await lessonAt(classroomId, "2026-10-26T02:00:00Z", { name: "昨天的課" });
+      const period = await prisma.lessonPeriod.findFirstOrThrow({ where: { lessonId: lesson.id } });
+      await prisma.attendanceRecord.create({ data: { lessonPeriodId: period.id, studentId: me.id } });
+
+      await text("Ume", "我簽到了 ✅");
+      expect(last()).toContain("今天還沒有簽到紀錄");
+      expect(last()).not.toContain("昨天的課");
+    });
+
+    it("today's check-ins: card with sessions left, unpaid drop-in, and the amount owed", async () => {
+      const card = await createCard(classroomId, { name: "10 堂卡" });
+      const me = await createStudent(classroomId, { name: "小美" });
+      await prisma.student.update({ where: { id: me.id }, data: { lineUserId: "Ume" } });
+      const sc = await createStudentCard(me.id, card.id, { remainingSessions: 7, totalSessions: 10 });
+
+      const a = await lessonAt(classroomId, TODAY_10AM, { name: "Lindy 初階" });
+      const b = await lessonAt(classroomId, "2026-10-27T11:00:00Z", { name: "Solo Jazz" });
+      const [pa, pb] = await Promise.all(
+        [a, b].map((l) => prisma.lessonPeriod.findFirstOrThrow({ where: { lessonId: l.id } }))
+      );
+      await prisma.attendanceRecord.create({ data: { lessonPeriodId: pa.id, studentId: me.id, studentCardId: sc.id } });
+      await prisma.attendanceRecord.create({
+        data: { lessonPeriodId: pb.id, studentId: me.id, dropInCharge: { create: { amount: 450 } } },
+      });
+
+      await text("Ume", "我簽到了 ✅");
+      expect(last()).toContain("小美 簽到完成");
+      expect(last()).toContain("10:00");
+      expect(last()).toContain("Lindy 初階");
+      expect(last()).toContain("10 堂卡 · 剩 7 堂");
+      expect(last()).toContain("單堂 $450 · 未付");
+      expect(last()).toContain("尚未付款 $450");
+    });
+
+    it("typed 簽到 works too, and a shared LINE gets one bubble per student who came", async () => {
+      const me = await createStudent(classroomId, { name: "小美" });
+      const sib = await createStudent(classroomId, { name: "小明" });
+      const absent = await createStudent(classroomId, { name: "沒來的" });
+      await prisma.student.updateMany({ where: { id: { in: [me.id, sib.id, absent.id] } }, data: { lineUserId: "Ufam" } });
+      const lesson = await lessonAt(classroomId, TODAY_10AM, { name: "Lindy 初階" });
+      const period = await prisma.lessonPeriod.findFirstOrThrow({ where: { lessonId: lesson.id } });
+      await prisma.attendanceRecord.createMany({
+        data: [me.id, sib.id].map((studentId) => ({ lessonPeriodId: period.id, studentId })),
+      });
+
+      await text("Ufam", "簽到");
+      expect(last()).toContain("carousel");
+      expect(last()).toContain("小美 簽到完成");
+      expect(last()).toContain("小明 簽到完成");
+      expect(last()).not.toContain("沒來的");
+      expect(last()).toContain("還沒選課卡");
+    });
+  });
+
   it("an unbound stranger's message gets help + quick replies instead of an error", async () => {
     await text("Unew", "hi");
     expect(last()).toContain("還沒有綁定學生身分也可以看課表");

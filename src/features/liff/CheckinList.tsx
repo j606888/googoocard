@@ -16,7 +16,7 @@ import { danceStyleMeta } from "@/lib/danceStyleColors";
 import { formatCardSerial } from "@/lib/cardSerial";
 import { formatMoney } from "@/lib/money";
 import { isMockLiff, loadLiff } from "@/lib/liffClient";
-import { lineOaChatUrl } from "@/lib/lineOa";
+import { CHECKIN_RECEIPT_TEXT, lineOaChatUrl } from "@/lib/lineOa";
 import LocationBadge from "@/components/LocationBadge";
 import AddFriendPrompt from "@/features/liff/AddFriendPrompt";
 import NoClassToday from "@/features/liff/NoClassToday";
@@ -695,7 +695,7 @@ function CheckinDone({ student, done }: { student: StudentWithDetail; done: Done
       .map((info) => info.lessonName)
   )];
 
-  const chatUrl = lineOaChatUrl();
+  const chatUrl = lineOaChatUrl(CHECKIN_RECEIPT_TEXT);
 
   const handleClose = async () => {
     try {
@@ -829,16 +829,20 @@ function CheckinDone({ student, done }: { student: StudentWithDetail; done: Done
 
       <div className="mt-auto px-5 pt-6">
         {chatUrl ? (
-          // 「關閉」從相機掃 QR 進來時沒有地方可回；改成直接開聊天室（看課卡、選單都在那）。
-          <a
-            href={chatUrl}
-            target={isMockLiff() ? "_blank" : undefined}
-            rel="noreferrer"
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#06C755] text-base font-bold text-white active:brightness-95"
-          >
-            <MessageCircle className="size-5" aria-hidden />
-            回到 LINE 聊天室
-          </a>
+          // 「關閉」從相機掃 QR 進來時沒有地方可回；改成開官方帳號聊天室並預填「我簽到了 ✅」，
+          // 學生按傳送後 bot 回一張簽到卡（reply，不佔推播額度）——順便把沒加好友的人帶進聊天室。
+          <div className="flex flex-col items-center gap-2">
+            <a
+              href={chatUrl}
+              target={isMockLiff() ? "_blank" : undefined}
+              rel="noreferrer"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#06C755] text-base font-bold text-white active:brightness-95"
+            >
+              <MessageCircle className="size-5" aria-hidden />
+              傳簽到紀錄到聊天室
+            </a>
+            <span className="text-xs text-neutral-500">官方帳號會回你一張簽到卡</span>
+          </div>
         ) : (
           <Button type="button" variant="secondary" size="lg" onClick={handleClose} className="w-full">
             關閉
