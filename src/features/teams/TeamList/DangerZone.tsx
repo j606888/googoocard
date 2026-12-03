@@ -20,6 +20,10 @@ import { cn } from "@/lib/utils";
  * An owner can't leave — the classroom would be left without one — so they see
  * only the delete action.
  */
+// A fixed word instead of the classroom name: names can hold curly quotes or
+// invisible characters that copy-paste and keyboards don't reproduce.
+const CONFIRM_TEXT = "刪除";
+
 const DangerZone = ({ role }: { role: string }) => {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -111,9 +115,9 @@ const DangerZone = ({ role }: { role: string }) => {
         isLoading={isDeleting || isLeaving}
         variant="danger"
         submitText={isOwner ? "刪除" : "退出"}
-        // Typing the name is the whole guardrail for an action that takes the
-        // classroom away from every member at once.
-        disabled={isOwner && confirmName.trim() !== classroom.name}
+        // Typing the confirm word is the whole guardrail for an action that
+        // takes the classroom away from every member at once.
+        disabled={isOwner && confirmName.trim() !== CONFIRM_TEXT}
       >
         {isOwner ? (
           <>
@@ -128,14 +132,14 @@ const DangerZone = ({ role }: { role: string }) => {
             </ul>
             <div className="mb-2 flex flex-col gap-1.5">
               <FieldLabel htmlFor={confirmInputId}>
-                請輸入 <span className="font-semibold">{classroom.name}</span> 以確認
+                請輸入「<span className="font-semibold">{CONFIRM_TEXT}</span>」以確認
               </FieldLabel>
               <input
                 id={confirmInputId}
                 className={cn(fieldControlClass(), "h-12")}
                 value={confirmName}
-              onChange={(e) => setConfirmName(e.target.value)}
-                placeholder={classroom.name}
+                onChange={(e) => setConfirmName(e.target.value)}
+                placeholder={CONFIRM_TEXT}
               />
             </div>
           </>
