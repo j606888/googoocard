@@ -1,3 +1,4 @@
+import type { LessonDeletionCheck } from "@/service/lessonDeletion";
 import type { DropInOption } from "@/lib/dropInOptions";
 import type { RevenueSplit } from "@/lib/revenueSplit";
 import { Student } from "./students";
@@ -705,6 +706,10 @@ const lessonsApi = api.injectEndpoints({
       }),
       providesTags: ["AttendanceRecord"],
     }),
+    // 刻意不掛 tag：每次按「刪除課程」都重新問，刪掉之後也不會再去抓。
+    getLessonDeletion: builder.query<LessonDeletionCheck, number>({
+      query: (id) => `lessons/${id}/deletion`,
+    }),
     deleteLesson: builder.mutation<void, number>({
       query: (id) => ({
         url: `lessons/${id}`,
@@ -721,6 +726,7 @@ export const {
   useCreateLessonMutation,
   useUpdateLessonMutation,
   useDeleteLessonMutation,
+  useLazyGetLessonDeletionQuery,
   useGetLessonsQuery,
   useGetLessonQuery,
   useGetCalendarPeriodsQuery,

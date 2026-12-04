@@ -32,12 +32,14 @@ import { useLocations } from "@/hooks/useLocations";
 import { useGetLessonGroupsQuery } from "@/store/slices/lessonGroups";
 import { DANCE_LEVELS } from "@/lib/danceLevels";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import DeleteLessonDialog from "./DeleteLessonDialog";
 import DanceStyleDot from "@/components/DanceStyleDot";
 import InfoTip from "@/components/InfoTip";
 import { Button } from "@/components/ui/button";
 import {
   useUpdateLessonMutation,
   useDeleteLessonMutation,
+  useLazyGetLessonDeletionQuery,
   useEndLessonMutation,
   useReopenLessonMutation,
   useGetLessonEnrollmentsQuery,
@@ -118,11 +120,11 @@ const SettingSection = ({
 
   const [updateLesson, { isLoading }] = useUpdateLessonMutation();
   const [deleteLesson, { isLoading: isDeleting }] = useDeleteLessonMutation();
+  const [checkDeletion, { data: deletionCheck, isFetching: isCheckingDeletion }] = useLazyGetLessonDeletionQuery();
   const [endLesson, { isLoading: isEnding }] = useEndLessonMutation();
   const [reopenLesson, { isLoading: isReopening }] = useReopenLessonMutation();
   const router = useRouter();
   const isEndedByHand = lesson.endedAt !== null;
-  const hasNoPeriods = lesson.periods.length === 0;
   const [confirming, setConfirming] = useState<"end" | "delete" | null>(null);
 
   // Compared against the lesson as it is on the server, so a save that lands
@@ -246,11 +248,30 @@ const SettingSection = ({
     toast.success(isEndedByHand ? "已重新開課" : "課程已結束");
   };
 
-  const handleDelete = () => {
+  const handleDeleteClick = async () => {
+    try {
+      await checkDeletion(lesson.id).unwrap();
+    } catch {
+      toast.error("操作失敗，請再試一次");
+      return;
+    }
+    setConfirming("delete");
+  };
+
+  const handleDelete = async () => {
+    try {
+      await deleteLesson(lesson.id).unwrap();
+    } catch (error) {
+      const code = (error as { data?: { code?: string } })?.data?.code;
+      // 確認框開著的時候剛好有人簽到或報名：重新問一次，換成「還不能刪除」。
+      if (code === "LESSON_IN_USE") await handleDeleteClick();
+      else toast.error("刪除失敗，請再試一次");
+      return;
+    }
     setConfirming(null);
     onDirtyChange?.(false);
+    toast.success("課程已刪除");
     router.push("/lessons");
-    deleteLesson(lesson.id);
   };
 
   const currentStyle = danceStyleId !== null ? (byId.get(danceStyleId) ?? lesson.danceStyle) : null;
@@ -494,7 +515,7 @@ const SettingSection = ({
                 {isEndedByHand
                   ? "這門課已手動結束；重新開課或排新時段都會回到「進行中」。"
                   : "紀錄都會保留，之後可以重新開課。"}
-                {hasNoPeriods && "還沒排時段的課可以直接刪除，刪了無法復原。"}
+                開錯了、還沒有人上過的課可以刪除。
               </p>
               <div className="-ml-2 mt-1 flex flex-wrap items-center gap-x-3">
                 <button
@@ -504,16 +525,14 @@ const SettingSection = ({
                 >
                   {isEndedByHand ? "重新開課" : "結束課程"}
                 </button>
-                {hasNoPeriods && (
-                  <button
-                    type="button"
-                    onClick={() => setConfirming("delete")}
-                    disabled={isDeleting}
-                    className={`${DANGER_TEXT_BUTTON} text-danger-700 hover:bg-danger-50 disabled:opacity-50`}
-                  >
-                    刪除課程
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={handleDeleteClick}
+                  disabled={isCheckingDeletion || isDeleting}
+                  className={`${DANGER_TEXT_BUTTON} text-danger-700 hover:bg-danger-50 disabled:opacity-50`}
+                >
+                  刪除課程
+                </button>
               </div>
             </section>
           </div>
@@ -548,14 +567,12 @@ const SettingSection = ({
         onConfirm={handleEndToggle}
         onCancel={() => setConfirming(null)}
       />
-      <ConfirmDialog
+      <DeleteLessonDialog
         open={confirming === "delete"}
-        title="刪除這門課程？"
-        message="刪除後無法復原。"
-        confirmLabel="刪除"
-        variant="danger"
+        check={deletionCheck}
+        isDeleting={isDeleting}
         onConfirm={handleDelete}
-        onCancel={() => setConfirming(null)}
+        onClose={() => setConfirming(null)}
       />
     </GroupedLook>
   );

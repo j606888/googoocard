@@ -235,6 +235,11 @@ Classroom（頂層容器，所有實體都屬於一間教室）
 
 - **結束 / 重開**：`POST` / `DELETE /api/lessons/[id]/end`（課程設定頁、「＋下一堂」對話框）。
   替手動結束的課**排新時段會自動重開**（`POST .../periods` 會清掉 `endedAt`）。
+- **刪除課程**（2026-12-03，`src/service/lessonDeletion.ts`）：只給開錯的課用。課程設定的「刪除課程」一直顯示，
+  按下去先問 `GET /api/lessons/[id]/deletion`：沒有出席、沒點過名、沒有整期報名就能刪，還沒上的時段與預計會來
+  一起刪（確認框寫明幾堂、幾人）；否則列出要先處理什麼。`DELETE /api/lessons/[id]` 用同一套條件
+  （409 `LESSON_IN_USE`）、整筆一個 transaction。刪單一時段遇到有出席紀錄 → 409 `PERIOD_HAS_ATTENDANCE`
+  （學生自助簽到過、還沒點名的那堂：先點名再重置）。
 - **一次排多堂**：`POST /api/lessons/[id]/periods` 接受 `{ startTime, endTime }` 或
   `{ periods: [...] }`（最多 12 筆）。
 - **列表**（`features/lessons/`，2026-11 改版）：兩區。「接下來」（`AgendaList` + `useLessonAgenda` 的

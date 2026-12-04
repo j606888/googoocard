@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { findLessonInClassroom } from "@/lib/authz";
 import { refreshLesson } from "@/service/lesson";
@@ -20,9 +21,17 @@ export const DELETE = apiRoute<Params>(async ({ params, classroomId }) => {
   const lessonId = await requireLesson(params.id, classroomId);
   const periodId = parseId(params.periodId, "period id");
 
-  await prisma.lessonPeriod.delete({
-    where: { id: periodId, lessonId },
-  });
+  try {
+    await prisma.lessonPeriod.delete({
+      where: { id: periodId, lessonId },
+    });
+  } catch (error) {
+    // 有出席紀錄（例如學生自助簽到、老師還沒點名）：外鍵擋著，卡也還沒退。
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+      throw new ApiError(409, "PERIOD_HAS_ATTENDANCE");
+    }
+    throw error;
+  }
 
   await refreshLesson(lessonId);
 

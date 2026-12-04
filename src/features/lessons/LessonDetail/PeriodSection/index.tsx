@@ -240,11 +240,19 @@ const usePeriodActions = (period: Period, onViewRecord?: (periodId: number) => v
     router.push(`/lessons/${period.lessonId}/periods/${period.id}/check`);
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     setMenuOpen(false);
     const confirmed = confirm("確定要刪除這個時段嗎？");
-    if (confirmed) {
-      deletePeriod({ id: period.lessonId, periodId: period.id });
+    if (!confirmed) return;
+    try {
+      await deletePeriod({ id: period.lessonId, periodId: period.id }).unwrap();
+    } catch (error) {
+      const code = (error as { data?: { code?: string } })?.data?.code;
+      toast.error(
+        code === "PERIOD_HAS_ATTENDANCE"
+          ? "這堂已經有人簽到，先完成點名再重置，才能刪除"
+          : "刪除失敗，請再試一次"
+      );
     }
   };
 

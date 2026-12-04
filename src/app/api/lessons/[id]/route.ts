@@ -20,6 +20,9 @@ import { cardMatchesLesson } from "@/domains/qualification";
 import { isValidDanceLevel } from "@/lib/danceLevels";
 import { isValidLessonKind, isValidSessionsPerAttendance } from "@/lib/lessonKind";
 import { refreshLesson } from "@/service/lesson";
+import { deleteLesson } from "@/service/lessonDeletion";
+import { apiRoute, parseId } from "@/lib/apiRoute";
+import { ApiError } from "@/lib/apiError";
 import { resolveAssistantIds } from "@/service/lessonAssistants";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -237,21 +240,12 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
   return NextResponse.json(lesson);
 }
 
-export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const { classroomId } = await decodeAuthToken();
-  const lessonId = parseInt(id);
+/** 有出席、點過名或有整期報名 → 409 `LESSON_IN_USE`，什麼都不刪。 */
+export const DELETE = apiRoute<{ id: string }>(async ({ params, classroomId }) => {
+  const lessonId = parseId(params.id, "lesson id");
   if (!(await findLessonInClassroom(lessonId, classroomId))) {
-    return NextResponse.json({ error: "Lesson not found" }, { status: 404 });
+    throw new ApiError(404, "NOT_FOUND", "Lesson not found");
   }
-
-  await prisma.lessonTeacher.deleteMany({ where: { lessonId } });
-  await prisma.lessonAssistant.deleteMany({ where: { lessonId } });
-  await prisma.lessonCard.deleteMany({ where: { lessonId } });
-  await prisma.lessonStudent.deleteMany({ where: { lessonId } });
-  // 只有沒有時段的課刪得掉（LessonPeriod 擋著），所以這裡的報名不會有出席或請假。
-  await prisma.lessonEnrollment.deleteMany({ where: { lessonId } });
-  await prisma.lesson.delete({ where: { id: lessonId } });
-
-  return NextResponse.json({});
-}
+  await deleteLesson(lessonId);
+  return { success: true };
+});
