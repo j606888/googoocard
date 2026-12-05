@@ -18,6 +18,9 @@ export function describeAttendanceSubmitError(error: unknown): AttendanceSubmitE
   if (code === "card_exhausted") {
     return { alreadyTaken: false, message: "有學生的課卡剛好被用完了，請重新整理後再送一次" };
   }
+  if (code === "card_not_usable") {
+    return { alreadyTaken: false, message: "有人選的卡這堂不能用（可能剛用完或過期），請重新整理後再選一次" };
+  }
   if (err?.status === 404) {
     return { alreadyTaken: false, message: "找不到這堂課或時段，可能已被刪除" };
   }

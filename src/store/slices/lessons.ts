@@ -474,23 +474,37 @@ const lessonsApi = api.injectEndpoints({
     }),
     takeAttendance: builder.mutation<
       void,
-      { id: number; periodId: number; studentIds: number[]; leaveStudentIds?: number[] }
+      {
+        id: number;
+        periodId: number;
+        studentIds: number[];
+        leaveStudentIds?: number[];
+        /** 學生 id（字串）→ 這堂指定扣的 studentCardId（點名頁「這堂用哪張卡？」）。 */
+        cardChoices?: Record<string, number>;
+      }
     >({
-      query: ({ id, periodId, studentIds, leaveStudentIds }) => ({
+      query: ({ id, periodId, studentIds, leaveStudentIds, cardChoices }) => ({
         url: `lessons/${id}/periods/${periodId}/attendance`,
         method: "POST",
-        body: { studentIds, leaveStudentIds },
+        body: { studentIds, leaveStudentIds, cardChoices },
       }),
       invalidatesTags: ["Lesson", "Student", "StudentCard", "Card", "AttendanceRecord"],
     }),
     updateAttendance: builder.mutation<
       void,
-      { id: number; periodId: number; studentIds: number[]; leaveStudentIds?: number[] }
+      {
+        id: number;
+        periodId: number;
+        studentIds: number[];
+        leaveStudentIds?: number[];
+        /** 學生 id（字串）→ 這堂指定扣的 studentCardId（點名頁「這堂用哪張卡？」）。 */
+        cardChoices?: Record<string, number>;
+      }
     >({
-      query: ({ id, periodId, studentIds, leaveStudentIds }) => ({
+      query: ({ id, periodId, studentIds, leaveStudentIds, cardChoices }) => ({
         url: `lessons/${id}/periods/${periodId}/attendance`,
         method: "PUT",
-        body: { studentIds, leaveStudentIds },
+        body: { studentIds, leaveStudentIds, cardChoices },
       }),
       invalidatesTags: ["Lesson", "Student", "StudentCard", "Card", "AttendanceRecord"],
     }),

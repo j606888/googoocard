@@ -154,6 +154,57 @@ export function lastAttendedStartTime(cells: AttendanceCell[]): string | null {
   return null;
 }
 
+/**
+ * 「最近常來／偶爾來／很久沒來」（2026-12 課程頁改版）。用卡上課的人想來再來，沒有「缺席」
+ * 這回事——只有報整期的人沒來才算曠課（`cardStatus.term`）。這裡只描述來的頻率，不是警告。
+ */
+export const RECENT_WINDOW = 4;
+/** 超過這麼多天沒來 = 很久沒來。 */
+export const LAPSED_DAYS = 28;
+
+export type Regularity = "regular" | "occasional" | "lapsed";
+
+/** 點過名的格子，舊→新。 */
+function takenCells(cells: AttendanceCell[]): AttendanceCell[] {
+  return sortPeriods(
+    cells
+      .filter((c) => c.attendanceStatus !== "not_started")
+      .map((c) => ({ ...c, id: c.periodId }))
+  );
+}
+
+/**
+ * 最近 `n` 堂點過名的課有沒有來（true = 有來），舊→新；點名列、學生分頁的小圓點。
+ * 還沒點過幾堂的課就少於 `n` 個。
+ */
+export function recentPresence(cells: AttendanceCell[], n = RECENT_WINDOW): boolean[] {
+  return takenCells(cells)
+    .slice(-n)
+    .map((c) => c.attendanceStatus === "attended");
+}
+
+/**
+ * 常來：最近 4 堂來了至少 2 堂，而且 4 週內來過。很久沒來：4 週內沒來過（含從沒來過）。
+ * 其他是偶爾來。`now` 給測試用。
+ */
+export function regularityOf(cells: AttendanceCell[], now: Date = new Date()): Regularity {
+  const last = lastAttendedStartTime(cells);
+  if (!last || now.getTime() - new Date(last).getTime() > LAPSED_DAYS * 86_400_000) return "lapsed";
+  const recent = recentPresence(cells);
+  return recent.filter(Boolean).length >= 2 ? "regular" : "occasional";
+}
+
+/**
+ * 單堂紀錄的「最近常來、這次沒來」：這堂之前的最近 4 堂來了至少 2 堂、這堂沒來。
+ * 只看這堂之前的紀錄，翻舊的時段也講得通。
+ */
+export function missedThisTime(cells: AttendanceCell[], periodId: number): boolean {
+  const taken = takenCells(cells);
+  const index = taken.findIndex((c) => c.periodId === periodId);
+  if (index === -1 || taken[index].attendanceStatus !== "absent") return false;
+  return taken.slice(Math.max(0, index - RECENT_WINDOW), index).filter((c) => c.attendanceStatus === "attended").length >= 2;
+}
+
 export type PeriodHeadcount = {
   periodId: number;
   startTime: string;
@@ -238,8 +289,8 @@ export function attentionItems(students: RosterStudent[]): AttentionItem[] {
     items.push({
       student,
       kind,
-      // Only drifting is red: "no card" is a sale to make, not an alarm.
-      severity: kind === "consecutive_absence" ? "danger" : "warning",
+      // 紅色只留給整期學生的曠課；用卡的人想來再來，沒來只是提醒老師關心一下。
+      severity: kind === "consecutive_absence" && student.cardStatus.term ? "danger" : "warning",
       absenceRun,
       lastAttendedStartTime: lastAttended,
       usableSessions,
@@ -252,6 +303,8 @@ export function attentionItems(students: RosterStudent[]): AttentionItem[] {
     if (KIND_ORDER[a.kind] !== KIND_ORDER[b.kind]) {
       return KIND_ORDER[a.kind] - KIND_ORDER[b.kind];
     }
+    // 整期曠課（紅）排在用卡的人沒來（黃）前面。
+    if (a.severity !== b.severity) return a.severity === "danger" ? -1 : 1;
     if (a.absenceRun !== b.absenceRun) return b.absenceRun - a.absenceRun;
     if (a.usableSessions !== b.usableSessions) {
       return a.usableSessions - b.usableSessions;
@@ -314,13 +367,13 @@ function attentionScore(row: RosterRow): number {
   let score = 0;
   if (level === "none") score += 100;
   else if (level === "low") score += 50;
-  if (
-    row.absenceRun >= CONSECUTIVE_ABSENCE_THRESHOLD &&
-    row.lastAttendedStartTime !== null
-  ) {
-    score += 80 + row.absenceRun;
-  } else if (row.absenceRun > 0) {
-    score += 20;
+  // 只有整期學生沒來算問題；用卡的人想來再來，不往前排。
+  if (row.student.cardStatus.term) {
+    if (row.absenceRun >= CONSECUTIVE_ABSENCE_THRESHOLD && row.lastAttendedStartTime !== null) {
+      score += 80 + row.absenceRun;
+    } else if (row.absenceRun > 0) {
+      score += 20;
+    }
   }
   return score;
 }

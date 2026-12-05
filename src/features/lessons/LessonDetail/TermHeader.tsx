@@ -7,7 +7,7 @@ import { BookOpenText, ChevronDown, ChevronLeft, Ellipsis, Plus } from "lucide-r
 import Menu from "@/components/Menu";
 import type { Lesson } from "@/store/slices/lessons";
 import { stashLessonClone } from "../lessonClone";
-import { LessonInfoTip, LessonStatusText } from "./LessonDetailHeader";
+import { LessonInfoTip, LessonStatusText, LessonSubtitle } from "./LessonDetailHeader";
 import type { useTermPage } from "./useTermPage";
 
 const ICON_BUTTON =
@@ -17,7 +17,7 @@ const MENU_ITEM =
 
 /**
  * 手機的「這一期」頁首（去框線改版：白底）：回課程、切換期、⋯（開新一期、課種頁），下面只有課名＋狀態，
- * 分頁列緊接著。誰教、在哪、幾點收在課名旁的 ⓘ 和「設定」分頁；這一期上到哪、收多少在「時段」分頁標題下。
+ * 課名下一行是平常的時間＋老師（`LessonSubtitle`），分頁列緊接著。其他基本資料收在課名旁的 ⓘ 和「設定」分頁；這一期上到哪、收多少在「時段」分頁標題下。
  * 編輯＝「設定」分頁，頁首不再放一顆。
  */
 const TermHeader = ({
@@ -82,6 +82,7 @@ const TermHeader = ({
         <LessonInfoTip lesson={lesson} />
         <LessonStatusText finished={!running} />
       </h1>
+      <LessonSubtitle lesson={lesson} className="mt-0.5" />
 
       <Menu
         open={switching}

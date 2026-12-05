@@ -87,14 +87,22 @@ describe("GET card-preview — 跟點名引擎同一個答案", () => {
 
     const rosterOnly = await preview(lesson.id, period!.id);
     expect(rosterOnly.status).toBe(200);
-    expect(rosterOnly.body).toEqual({
-      [one.id]: { kind: "auto", cardName: "一般卡", remainingAfter: 3 },
-      [two.id]: { kind: "choose", count: 2 },
+    expect(rosterOnly.body).toMatchObject({
+      [one.id]: { kind: "auto", cardName: "一般卡", remainingAfter: 3, options: [] },
+      [two.id]: {
+        kind: "choose",
+        count: 2,
+        // 引擎推薦順序：剩最少的先用。
+        options: [
+          { cardName: "一般卡", remaining: 2 },
+          { cardName: "十堂卡", remaining: 9 },
+        ],
+      },
       [none.id]: { kind: "none" },
     });
 
     const withWalkIn = await preview(lesson.id, period!.id, [walkIn.id]);
-    expect(withWalkIn.body[walkIn.id]).toEqual({ kind: "auto", cardName: "一般卡", remainingAfter: 0 });
+    expect(withWalkIn.body[walkIn.id]).toMatchObject({ kind: "auto", cardName: "一般卡", remainingAfter: 0 });
 
     await expectEngineAgrees(lesson.id, period!.id, [one.id, two.id, none.id, walkIn.id], withWalkIn.body);
   });
@@ -123,8 +131,8 @@ describe("GET card-preview — 跟點名引擎同一個答案", () => {
     await createStudentCard(qualified.id, practice.id, { remainingSessions: 3 });
 
     const { body } = await preview(lesson.id, period!.id);
-    expect(body[trialist.id]).toEqual({ kind: "auto", cardName: "體驗課", remainingAfter: 0 });
-    expect(body[qualified.id]).toEqual({ kind: "auto", cardName: "Bachata 複習卡", remainingAfter: 2 });
+    expect(body[trialist.id]).toMatchObject({ kind: "auto", cardName: "體驗課", remainingAfter: 0 });
+    expect(body[qualified.id]).toMatchObject({ kind: "auto", cardName: "Bachata 複習卡", remainingAfter: 2 });
 
     await expectEngineAgrees(lesson.id, period!.id, [trialist.id, qualified.id], body);
   });
@@ -146,7 +154,7 @@ describe("GET card-preview — 跟點名引擎同一個答案", () => {
 
     const { body } = await preview(lesson.id, period!.id);
     expect(body[short.id]).toEqual({ kind: "none" });
-    expect(body[enough.id]).toEqual({ kind: "auto", cardName: "一般卡", remainingAfter: 3 });
+    expect(body[enough.id]).toMatchObject({ kind: "auto", cardName: "一般卡", remainingAfter: 3 });
 
     await expectEngineAgrees(lesson.id, period!.id, [short.id, enough.id], body);
   });
@@ -200,5 +208,78 @@ describe("GET card-preview — 跟點名引擎同一個答案", () => {
     const outsider = await createStudent(other.id, { name: "別間的人" });
     const { body } = await preview(lesson.id, period!.id, [outsider.id]);
     expect(body).toEqual({});
+  });
+
+  it("複習卡優先時還有別張能用：auto 也帶 options，讓老師換", async () => {
+    const general = await createCard(classroomId, { name: "一般卡" });
+    const practice = await createCard(classroomId, { name: "複習卡", isPracticeCard: true, danceStyleId: S.BACHATA });
+    const { lesson, period } = await createLesson(classroomId, {
+      danceStyleId: S.BACHATA,
+      cardIds: [general.id, practice.id],
+      withPeriod: true,
+    });
+    const s1 = await createStudent(classroomId, { name: "兩張複習卡", qualifications: [S.BACHATA] });
+    await prisma.lessonStudent.create({ data: { lessonId: lesson.id, studentId: s1.id } });
+    const a = await createStudentCard(s1.id, practice.id, { remainingSessions: 2 });
+    const b = await createStudentCard(s1.id, practice.id, { remainingSessions: 6 });
+    const { body } = await preview(lesson.id, period!.id);
+    expect(body[s1.id]).toMatchObject({
+      kind: "auto",
+      studentCardId: a.id,
+      options: [{ studentCardId: a.id }, { studentCardId: b.id }],
+    });
+  });
+});
+
+describe("takeAttendance cardChoices — 點名頁當場指定扣哪張卡", () => {
+  let classroomId: number;
+
+  beforeEach(async () => {
+    await resetDb();
+    const classroom = await createClassroom();
+    classroomId = classroom.id;
+    auth.classroomId = classroomId;
+    auth.userId = classroom.ownerId;
+  });
+
+  it("多張卡：照指定的扣，不進待處理", async () => {
+    const general = await createCard(classroomId, { name: "一般卡" });
+    const ten = await createCard(classroomId, { name: "十堂卡", sessions: 10 });
+    const { lesson, period } = await createLesson(classroomId, { cardIds: [general.id, ten.id], withPeriod: true });
+    const s = await createStudent(classroomId, { name: "兩張卡" });
+    await createStudentCard(s.id, general.id, { remainingSessions: 2 });
+    const big = await createStudentCard(s.id, ten.id, { remainingSessions: 9, totalSessions: 10 });
+
+    await takeAttendance({
+      lessonId: lesson.id,
+      lessonPeriodId: period!.id,
+      studentIds: [s.id],
+      cardChoices: { [s.id]: big.id },
+    });
+    const record = await prisma.attendanceRecord.findUniqueOrThrow({
+      where: { lessonPeriodId_studentId: { lessonPeriodId: period!.id, studentId: s.id } },
+    });
+    expect(record.studentCardId).toBe(big.id);
+    expect((await prisma.studentCard.findUniqueOrThrow({ where: { id: big.id } })).remainingSessions).toBe(8);
+  });
+
+  it("指定一張這堂不能用的卡：整筆拒絕、什麼都沒寫", async () => {
+    const general = await createCard(classroomId, { name: "一般卡" });
+    const unrelated = await createCard(classroomId, { name: "別堂課的卡" });
+    const { lesson, period } = await createLesson(classroomId, { cardIds: [general.id], withPeriod: true });
+    const s = await createStudent(classroomId, { name: "拿錯卡" });
+    await createStudentCard(s.id, general.id, { remainingSessions: 4 });
+    const wrong = await createStudentCard(s.id, unrelated.id, { remainingSessions: 4 });
+
+    await expect(
+      takeAttendance({
+        lessonId: lesson.id,
+        lessonPeriodId: period!.id,
+        studentIds: [s.id],
+        cardChoices: { [s.id]: wrong.id },
+      })
+    ).rejects.toThrow("Chosen card is not usable for this lesson");
+    expect(await prisma.attendanceRecord.count({ where: { lessonPeriodId: period!.id } })).toBe(0);
+    expect((await prisma.lessonPeriod.findUniqueOrThrow({ where: { id: period!.id } })).attendanceTakenAt).toBeNull();
   });
 });

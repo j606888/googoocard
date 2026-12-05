@@ -3,6 +3,7 @@ import type { LessonSummary } from "@/store/slices/lessons";
 import {
   buildSeries,
   filterSeries,
+  scheduleSuggestion,
   sectionByLocation,
   splitSeries,
   termSummary,
@@ -104,5 +105,33 @@ describe("sectionByLocation", () => {
       ["高雄", [2]],
       [null, [3]],
     ]);
+  });
+});
+
+describe("scheduleSuggestion", () => {
+  const now = new Date("2026-12-09T04:00:00Z"); // 週三
+  it("predicts the same weekday and time next week for an ongoing lesson with nothing scheduled", () => {
+    const ongoing = lesson({
+      kind: "ongoing",
+      endedAt: null,
+      lastPeriodStart: "2026-12-04T11:30:00Z", // 週五 19:30（台北）
+      lastPeriodEnd: "2026-12-04T13:00:00Z",
+    });
+    const suggestion = scheduleSuggestion(ongoing, now);
+    expect(suggestion?.slot?.startTime.toISOString()).toBe("2026-12-11T11:30:00.000Z");
+    expect(suggestion?.slot?.endTime.toISOString()).toBe("2026-12-11T13:00:00.000Z");
+    expect(suggestion?.label.startsWith("＋ 排下一堂 · 12/11")).toBe(true);
+  });
+
+  it("offers a plain button when there is no previous period to copy", () => {
+    const fresh = lesson({ kind: "ongoing", endedAt: null, lastPeriodStart: null, lastPeriodEnd: null });
+    expect(scheduleSuggestion(fresh, now)).toEqual({ slot: null, label: "＋ 排下一堂" });
+  });
+
+  it("stays quiet when the next period is already scheduled or the lesson is fixed", () => {
+    const scheduled = lesson({ kind: "ongoing", endedAt: null, nextSessionDate: "2026-12-11T11:30:00Z" });
+    const fixed = lesson({ kind: "fixed", endedAt: null });
+    expect(scheduleSuggestion(scheduled, now)).toBeNull();
+    expect(scheduleSuggestion(fixed, now)).toBeNull();
   });
 });

@@ -1,34 +1,4 @@
-/** 點名完成頁的純推導：標題怎麼講、跟上一堂比、下課前該提醒誰續卡。 */
-
-/** 剛送出：全員到齊就慶祝一下；回頭看紀錄就只是紀錄。 */
-export const summaryHeadline = ({
-  justSubmitted,
-  attended,
-  absent,
-}: {
-  justSubmitted: boolean;
-  attended: number;
-  absent: number;
-}): string => {
-  if (!justSubmitted) return "點名紀錄";
-  return attended > 0 && absent === 0 ? "全員到齊！" : "點名完成";
-};
-
-/**
- * 「比上一堂多 3 人」。上一堂不一定是上週（停課、改期），所以講「上一堂」。
- * 第一堂沒得比 → null。
- */
-export const headcountDeltaLabel = (
-  /** 已點名時段的出席人數，由舊到新，含這一堂。 */
-  takenHeadcounts: { periodId: number; attended: number }[],
-  periodId: number
-): string | null => {
-  const index = takenHeadcounts.findIndex((entry) => entry.periodId === periodId);
-  if (index <= 0) return null;
-  const delta = takenHeadcounts[index].attended - takenHeadcounts[index - 1].attended;
-  if (delta === 0) return "跟上一堂一樣多";
-  return delta > 0 ? `比上一堂多 ${delta} 人` : `比上一堂少 ${-delta} 人`;
-};
+/** 點名完成頁的純推導：下課前該提醒誰續卡。 */
 
 export interface RenewalCandidate {
   studentId: number;

@@ -16,16 +16,16 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 import PeriodRecordSheet from "./PeriodRecordSheet";
 import RevenueSplitPanel from "./RevenueSplitPanel";
 import TermRoster from "./TermRoster";
-import BookingRoster from "./BookingRoster";
-import TrialRoster from "./TrialRoster";
 import StudentSheet from "@/features/students/StudentSheet";
 import { formatMoney } from "@/lib/money";
 import TermHeader from "./TermHeader";
 import PastTerms from "./PastTerms";
 import { useTermPage } from "./useTermPage";
 
-type DesktopTab = "periods" | "term" | "bookings" | "students" | "split" | "settings";
-type MobileTab = "periods" | "students" | "split" | "settings";
+// 2026-12 改版：分頁收成「時段／學生／設定」三個（有整期時桌面多一個「整期名單」）。
+// 預計會來／體驗名單併進「學生」、分潤併進「設定」。
+type DesktopTab = "periods" | "term" | "students" | "settings";
+type MobileTab = "periods" | "students" | "settings";
 
 const LessonDetail = () => {
   const { id } = useParams();
@@ -138,9 +138,7 @@ const LessonDetail = () => {
                 options={[
                   { value: "periods", label: "時段", hint: String(lesson.periods?.length ?? 0) },
                   ...(lesson.termPrice != null ? [{ value: "term" as const, label: "整期名單" }] : []),
-                  { value: "bookings", label: "預計會來" },
-                  { value: "students", label: "學生紀錄" },
-                  { value: "split", label: "分潤" },
+                  { value: "students", label: "學生" },
                   { value: "settings", label: "設定" },
                 ]}
               />
@@ -160,31 +158,29 @@ const LessonDetail = () => {
               />
             )}
             {desktopTab === "term" && <TermRoster lesson={lesson} variant="table" />}
-            {desktopTab === "bookings" && (
-              <div className="flex max-w-[860px] flex-col gap-7">
-                <BookingRoster lesson={lesson} />
-                <TrialRoster lesson={lesson} />
-              </div>
-            )}
             {desktopTab === "students" && (
               <AttendanceOverview
                 lesson={lesson}
                 students={students || []}
-                rosters={false}
+                rosters="bookings"
                 onViewPeriod={setRecordPeriodId}
                 onOpenStudent={openStudent}
               />
             )}
-            {desktopTab === "split" && (
-              <RevenueSplitPanel
+            {desktopTab === "settings" && (
+              <SettingSection
                 key={lesson.id}
                 lesson={lesson}
-                revenues={term.revenues}
-                onViewPeriod={setRecordPeriodId}
+                onDirtyChange={setSettingsDirty}
+                revenueSplit={
+                  <RevenueSplitPanel
+                    key={lesson.id}
+                    lesson={lesson}
+                    revenues={term.revenues}
+                    onViewPeriod={setRecordPeriodId}
+                  />
+                }
               />
-            )}
-            {desktopTab === "settings" && (
-              <SettingSection key={lesson.id} lesson={lesson} onDirtyChange={setSettingsDirty} />
             )}
           </div>
           <PeriodRecordSheet
@@ -205,7 +201,7 @@ const LessonDetail = () => {
         /* 手機：頁首只有課名＋狀態，分頁緊接在下面；設定就是「設定」分頁。 */
         <div className="pb-4">
           <TermHeader lesson={lesson} term={term} />
-          {/* 手機分頁：時段／學生（名單＋整期＋預計會來）／分潤／設定。 */}
+          {/* 手機分頁：時段／學生（名單＋整期＋預計會來）／設定（含分潤）。 */}
           <div onClick={blurAfterPointerClick}>
             <SegmentedTabs<MobileTab>
               variant="underline"
@@ -217,12 +213,17 @@ const LessonDetail = () => {
               options={[
                 { value: "periods", label: "時段" },
                 { value: "students", label: "學生" },
-                { value: "split", label: "分潤" },
                 { value: "settings", label: "設定" },
               ]}
             />
           </div>
-          {activeTab === "settings" && <SettingSection lesson={lesson} onDirtyChange={setSettingsDirty} />}
+          {activeTab === "settings" && (
+            <SettingSection
+              lesson={lesson}
+              onDirtyChange={setSettingsDirty}
+              revenueSplit={<RevenueSplitPanel key={lesson.id} lesson={lesson} revenues={term.revenues} />}
+            />
+          )}
           {activeTab === "periods" && (
             <>
               <PeriodSection
@@ -230,7 +231,6 @@ const LessonDetail = () => {
                 periods={lesson?.periods || []}
                 headcounts={headcounts}
                 revenues={term.revenues}
-                termRevenues={term.termRevenues}
                 note={termNote}
               />
               <PastTerms terms={term.terms} currentLessonId={lesson.id} />
@@ -239,11 +239,6 @@ const LessonDetail = () => {
           {activeTab === "students" && (
             <div className="px-5 pt-6 pb-4">
               <AttendanceOverview lesson={lesson} students={students || []} variant="compact" />
-            </div>
-          )}
-          {activeTab === "split" && (
-            <div className="px-5 pt-6 pb-4">
-              <RevenueSplitPanel key={lesson.id} lesson={lesson} revenues={term.revenues} />
             </div>
           )}
         </div>

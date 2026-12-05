@@ -4,32 +4,32 @@ import PeriodBookingDrawer from "../BookingRoster/PeriodBookingDrawer";
 import TermAttendanceSection, { PreviousLeavesBanner } from "./TermAttendanceSection";
 import { Button } from "@/components/ui/button";
 import SubNavbar from "@/features/SubNavbar";
-import Drawer from "@/components/Drawer";
-import Link from "next/link";
-import { ArrowLeft, ChevronUp } from "lucide-react";
 import { useParams } from "next/navigation";
-import { format } from "date-fns";
 import StudentSelectList from "./StudentSelectList";
 import Searchbar from "./Searchbar";
 import CreateStudent from "./CreateStudent";
-import AttendanceReview from "./AttendanceReview";
-import PeriodInfo, { NotTodayWarning } from "./PeriodInfo";
+import { NotTodayWarning } from "./PeriodInfo";
 import AttendanceHeader from "./AttendanceHeader";
 import PeriodAttendanceSkeleton from "./PeriodAttendanceSkeleton";
 import { useAttendanceFlow } from "@/hooks/useAttendanceFlow";
-import { useSizeClass } from "@/hooks/useMediaQuery";
-
-const WEEKDAY = ["日", "一", "二", "三", "四", "五", "六"];
+import { checkedSummary, groupAttendanceRows } from "@/hooks/attendanceRows";
 
 type PeriodAttendanceFormProps = {
   defaultSelectedIds?: number[];
   selfCheckInStudentIds?: number[];
   /** 學生 id → 自助簽到時留給老師的話。 */
   studentNotes?: Map<number, string>;
-  /** 在課程頁體驗名單上登記、還沒上過的人——排在「預計今天會到」、標「體驗報名」，不預設勾選。 */
+  /** 在課程頁體驗名單上登記、還沒上過的人——排在「預計會來」、第二行寫「體驗報名」，不預設勾選。 */
   trialStudentIds?: number[];
-  /** `leaveStudentIds` 只在這門課開了整期時才有：沒來的整期學生裡標「請假」的人。 */
-  onSubmit: (studentIds: number[], leaveStudentIds?: number[]) => Promise<void>;
+  /**
+   * `leaveStudentIds` 只在這門課開了整期時才有：沒來的整期學生裡標「請假」的人。
+   * `cardChoices`：老師在「這堂用哪張卡？」選的（學生 id 字串 → studentCardId），沒有就是 undefined。
+   */
+  onSubmit: (
+    studentIds: number[],
+    leaveStudentIds?: number[],
+    cardChoices?: Record<string, number>
+  ) => Promise<void>;
   submitLabel?: string;
   error?: string | null;
   isLoading?: boolean;
@@ -49,9 +49,7 @@ const PeriodAttendanceForm = ({
   isRecordsLoading = false,
 }: PeriodAttendanceFormProps) => {
   const { id, periodId } = useParams();
-  const isExpanded = useSizeClass() === "expanded";
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [isReviewOpen, setIsReviewOpen] = useState(false);
   const {
     period,
     lesson,
@@ -61,14 +59,17 @@ const PeriodAttendanceForm = ({
     selectedIds,
     rosterStudents,
     otherStudents,
-    allRosterStudents,
     rowTags,
     cardLines,
+    cardPreviews,
+    rosterPresence,
+    cardChoices,
+    chooseCard,
+    cardChoicesToSubmit,
     progress,
     keyword,
     search,
     addStudent,
-    removeStudent,
     toggleStudent,
     setMany,
   } = useAttendanceFlow({
@@ -94,7 +95,7 @@ const PeriodAttendanceForm = ({
   const setLeave = (studentId: number, onLeave: boolean) =>
     setLeaveOverride((prev) => new Map(prev).set(studentId, onLeave));
 
-  // 預計會來（老師事先登記的）：最上面一區、標「預計今天會到」，不預設勾選。整期的人在整期區。
+  // 預計會來（老師事先登記的）：最上面一區，不預設勾選。整期的人在整期區。
   const { data: periodBookings } = useGetPeriodBookingsQuery({ id: Number(id), periodId: Number(periodId) });
   const bookingNotes = useMemo(
     () => new Map((periodBookings?.bookings ?? []).map((b) => [b.student.id, b.note])),
@@ -102,224 +103,136 @@ const PeriodAttendanceForm = ({
   );
   const [isBookOpen, setIsBookOpen] = useState(false);
 
-  const desktopHeader = (
-    <div className="flex items-center gap-3 px-8 pt-6 pb-4">
-      <Link
-        href={`/lessons/${id}`}
-        className="text-neutral-400 hover:text-neutral-600 transition-colors"
-      >
-        <ArrowLeft className="w-5 h-5" />
-      </Link>
-      <h1 className="text-xl font-bold text-neutral-900">
-        點名
-        {lesson?.name && <span className="ml-2 font-semibold text-neutral-600">{lesson.name}</span>}
-      </h1>
-    </div>
-  );
-
   if (isFlowLoading || isRecordsLoading || !period) {
     return (
-      <>
-        {isExpanded ? (
-          desktopHeader
-        ) : (
-          <SubNavbar title={"點名"} backUrl={`/lessons/${id}`} />
-        )}
-        <PeriodAttendanceSkeleton variant={isExpanded ? "expanded" : "compact"} />
-      </>
+      <div className="mx-auto w-full max-w-[560px]">
+        <SubNavbar title={"點名"} backUrl={`/lessons/${id}`} />
+        <PeriodAttendanceSkeleton />
+      </div>
     );
   }
 
   const count = selectedStudents.length;
   const selected = new Set(selectedIds);
-  const missingRosterStudents = allRosterStudents.filter((student) => !selected.has(student.id));
-  const start = new Date(period.startTime);
-  const reviewSubtitle = [
-    lesson?.name,
-    `${format(start, "M/d")}（${WEEKDAY[start.getDay()]}）${format(start, "HH:mm")}`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
 
   const submit = () =>
     onSubmit(
       selectedIds,
-      term?.offered ? [...leaveIds].filter((studentId) => !selected.has(studentId)) : undefined
+      term?.offered ? [...leaveIds].filter((studentId) => !selected.has(studentId)) : undefined,
+      cardChoicesToSubmit
     );
   // 整期的人全請假、沒人來也能送出（那堂一樣要點名定案，收入照算）。
   const canSubmit = count > 0 || enrolled.length > 0;
 
-  const searchbar = (
-    <Searchbar
-      value={keyword}
-      error={error || null}
-      onSearch={search}
-      onCreateClick={() => setIsCreateOpen(true)}
-    />
-  );
+  // 勾了卻沒卡（不是整期）的人：底部「，Winnie 要收錢」。跟列上「沒卡 · 可以先點名再補」同一條規則。
+  const needPayNames = selectedStudents
+    .filter(
+      (student) =>
+        !enrolledIds.has(student.id) &&
+        rowTags.get(student.id)?.tone === "warning" &&
+        !cardLines.has(student.id)
+    )
+    .map((student) => student.name);
 
-  // 預計今天會到 = 預約的人 ＋ 體驗名單上登記的人（整期的人在整期區）。都不預設勾選。
-  const expectedIds = new Set([...bookingNotes.keys(), ...trialStudentIds]);
-  const isBooked = (studentId: number) => expectedIds.has(studentId) && !enrolledIds.has(studentId);
-  const inMainList = (studentId: number) => !enrolledIds.has(studentId) && !expectedIds.has(studentId);
-  const bookedStudents = [...rosterStudents, ...otherStudents].filter((student) => isBooked(student.id));
+  // 預計會來 = 預約的人 ＋ 體驗名單上登記的人（整期的人在整期區）。都不預設勾選。
+  const expectedIds = [...bookingNotes.keys(), ...trialStudentIds];
+  const regularity = new Map([...rosterPresence].map(([studentId, r]) => [studentId, r.regularity]));
+  const groups = groupAttendanceRows({
+    students: [...rosterStudents, ...otherStudents],
+    rosterIds: attendStudentIds,
+    expectedIds,
+    enrolledIds,
+    regularity,
+  });
   const canBook = !period.attendanceTakenAt;
-  const list = (
-    <StudentSelectList
-      rosterStudents={rosterStudents.filter((student) => inMainList(student.id))}
-      otherStudents={otherStudents.filter((student) => inMainList(student.id))}
-      bookedStudents={bookedStudents}
-      bookingNotes={bookingNotes}
-      onBookClick={canBook ? () => setIsBookOpen(true) : undefined}
-      selectedIds={selectedIds}
-      keyword={keyword}
-      rowTags={rowTags}
-      cardLines={cardLines}
-      selfCheckInStudentIds={selfCheckInStudentIds}
-      studentNotes={studentNotes}
-      trialStudentIds={trialStudentIds}
-      onToggle={toggleStudent}
-      onSetMany={setMany}
-      onCreateClick={() => setIsCreateOpen(true)}
-    />
-  );
-
-  const termSection =
-    term?.offered && enrolled.length > 0 ? (
-      <TermAttendanceSection
-        term={term}
-        selectedIds={selectedIds}
-        leaveIds={leaveIds}
-        selfCheckInStudentIds={selfCheckInStudentIds}
-        studentNotes={studentNotes}
-        keyword={keyword}
-        onToggle={toggleStudent}
-        onLeaveChange={setLeave}
-      />
-    ) : null;
-
-  const bookDrawer = canBook ? (
-    <PeriodBookingDrawer
-      lessonId={Number(id)}
-      periodId={Number(periodId)}
-      excludeIds={[...bookingNotes.keys(), ...enrolledIds]}
-      open={isBookOpen}
-      onClose={() => setIsBookOpen(false)}
-    />
-  ) : null;
-
-  const review = (
-    <AttendanceReview
-      selectedStudents={selectedStudents}
-      missingRosterStudents={missingRosterStudents}
-      rosterIds={attendStudentIds}
-      onAdd={addStudent}
-      onRemove={removeStudent}
-    />
-  );
-
-  const createStudent = (
-    <CreateStudent
-      open={isCreateOpen}
-      onClose={() => setIsCreateOpen(false)}
-      defaultName={keyword}
-      onCreate={(student) => {
-        addStudent(student.id);
-        search("");
-      }}
-    />
-  );
-
-  // 桌面：左邊勾名單、右邊就是送出前的對照（沒勾的、勾了的）＋送出。
-  // 側邊欄已經是導航，所以不出手機的綠色 app-bar；右欄 sticky，不必捲到底。
-  if (isExpanded) {
-    return (
-      <>
-        {desktopHeader}
-        <div className="px-8 pb-8 grid grid-cols-[minmax(0,1fr)_360px] gap-8 items-start">
-          <div className="flex flex-col gap-4 min-w-0">
-            <PeriodInfo period={period} />
-            <PreviousLeavesBanner previous={term?.previousLeaves ?? null} />
-            {searchbar}
-            {termSection}
-            {list}
-          </div>
-          <div className="flex flex-col gap-4 sticky top-6">
-            {review}
-            <Button
-              onClick={submit}
-              disabled={!canSubmit}
-              isLoading={isLoading}
-              size="lg"
-              className="w-full"
-            >
-              {submitLabel}
-              {count > 0 && `（${count} 人）`}
-            </Button>
-          </div>
-        </div>
-        {createStudent}
-        {bookDrawer}
-      </>
-    );
-  }
 
   return (
     <>
-      <AttendanceHeader
-        backUrl={`/lessons/${id}`}
-        lessonName={lesson?.name ?? ""}
-        period={period}
-        arrived={progress.arrived}
-        expected={progress.expected}
-      />
-      <div className="px-5 pt-4 pb-32 flex flex-col gap-3">
-        <NotTodayWarning
+      <div className="mx-auto w-full max-w-[560px]">
+        <AttendanceHeader
+          backUrl={`/lessons/${id}`}
+          lessonName={lesson?.name ?? ""}
           period={period}
-          className="rounded-2xl border border-warning-300 bg-warning-50 px-4 py-3"
+          arrived={progress.arrived}
+          expected={progress.expected}
         />
-        <PreviousLeavesBanner previous={term?.previousLeaves ?? null} />
-        {searchbar}
-        {termSection}
-        {list}
+        <div className="flex flex-col gap-3 px-5 pt-4 pb-32">
+          <NotTodayWarning
+            period={period}
+            className="rounded-2xl border border-warning-300 bg-warning-50 px-4 py-3"
+          />
+          <PreviousLeavesBanner previous={term?.previousLeaves ?? null} />
+          <Searchbar
+            value={keyword}
+            error={error || null}
+            onSearch={search}
+            onCreateClick={() => setIsCreateOpen(true)}
+          />
+          {term?.offered && enrolled.length > 0 && (
+            <TermAttendanceSection
+              term={term}
+              selectedIds={selectedIds}
+              leaveIds={leaveIds}
+              selfCheckInStudentIds={selfCheckInStudentIds}
+              studentNotes={studentNotes}
+              keyword={keyword}
+              onToggle={toggleStudent}
+              onLeaveChange={setLeave}
+            />
+          )}
+          <StudentSelectList
+            groups={groups}
+            rosterIds={attendStudentIds}
+            selectedIds={selectedIds}
+            initialSelectedIds={defaultSelectedIds}
+            keyword={keyword}
+            rowTags={rowTags}
+            cardLines={cardLines}
+            cardPreviews={cardPreviews}
+            cardChoices={cardChoices}
+            onChooseCard={chooseCard}
+            rosterPresence={rosterPresence}
+            bookingNotes={bookingNotes}
+            onBookClick={canBook ? () => setIsBookOpen(true) : undefined}
+            selfCheckInStudentIds={selfCheckInStudentIds}
+            studentNotes={studentNotes}
+            trialStudentIds={trialStudentIds}
+            onToggle={toggleStudent}
+            onSetMany={setMany}
+            onCreateClick={() => setIsCreateOpen(true)}
+          />
+        </div>
       </div>
-      {/* 點名頁不掛 BottomNav（見 BottomNav.tsx），動作列直接貼底、留安全區。 */}
-      <div className="fixed inset-x-0 bottom-0 z-30 flex gap-2.5 border-t border-neutral-200 bg-white px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <Button
-          variant="secondary"
-          size="lg"
-          className="px-3.5 text-[15px]"
-          aria-haspopup="dialog"
-          onClick={() => setIsReviewOpen(true)}
-        >
-          已勾 {count} 人
-          <ChevronUp className="size-4" aria-hidden="true" />
-        </Button>
-        <Button
-          onClick={submit}
-          disabled={!canSubmit}
-          isLoading={isLoading}
-          size="lg"
-          className="flex-1"
-        >
-          {submitLabel}
-        </Button>
+      {/* 點名頁不掛 BottomNav（見 BottomNav.tsx），動作列直接貼底、留安全區。
+          桌面讓開側邊欄（app/(main)/layout.tsx 的 lg:w-64），內容跟名單同寬置中。 */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-neutral-200 bg-white lg:left-64">
+        <div className="mx-auto flex max-w-[560px] items-center gap-3 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <p className="min-w-0 flex-1 text-[13px] leading-snug text-neutral-600" aria-live="polite">
+            {checkedSummary(count, needPayNames)}
+          </p>
+          <Button onClick={submit} disabled={!canSubmit} isLoading={isLoading} size="lg" className="shrink-0 px-6">
+            {submitLabel}
+          </Button>
+        </div>
       </div>
-      <Drawer
-        open={isReviewOpen}
-        onClose={() => setIsReviewOpen(false)}
-        title={`已勾 ${count} 人`}
-        subtitle={reviewSubtitle}
-        secondaryText="繼續勾"
-        submitText={`${submitLabel}（${count} 人）`}
-        disabled={!canSubmit}
-        isLoading={isLoading}
-        onSubmit={submit}
-      >
-        <div className="pb-4">{review}</div>
-      </Drawer>
-      {createStudent}
-      {bookDrawer}
+      <CreateStudent
+        open={isCreateOpen}
+        onClose={() => setIsCreateOpen(false)}
+        defaultName={keyword}
+        onCreate={(student) => {
+          addStudent(student.id);
+          search("");
+        }}
+      />
+      {canBook && (
+        <PeriodBookingDrawer
+          lessonId={Number(id)}
+          periodId={Number(periodId)}
+          excludeIds={[...bookingNotes.keys(), ...enrolledIds]}
+          open={isBookOpen}
+          onClose={() => setIsBookOpen(false)}
+        />
+      )}
     </>
   );
 };

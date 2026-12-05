@@ -1,42 +1,44 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import StudentAvatar from "@/components/StudentAvatar";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { format } from "date-fns";
-import {
-  recentCells,
-  sortRosterRows,
-  type RosterRow,
-  type RosterSort,
-} from "@/domains/attendance/rosterInsights";
+import { recentPresence, type RosterRow } from "@/domains/attendance/rosterInsights";
 import { studentDetailHref } from "@/lib/studentNav";
 import CardStatusPill from "./CardStatusPill";
 import EmptyState from "@/components/EmptyState";
 import SortMenu, { type SortOption } from "@/components/SortMenu";
+import PresenceDots from "@/components/PresenceDots";
+import { PRESENCE_DOTS, groupRosterRows, rosterSubline, type StudentsTabSort } from "./studentsTab";
 
-/** Squares a phone row has room for — the most recent ones (see recentCells). */
-const COMPACT_CELLS = 4;
-
-const SORTS: SortOption<RosterSort>[] = [
-  { value: "attention", label: "需要注意優先", short: "需要注意" },
-  { value: "rate", label: "出席率低的優先", short: "出席率" },
+export const ROSTER_SORTS: SortOption<StudentsTabSort>[] = [
+  { value: "grouped", label: "依來的頻率分組", short: "依頻率分組" },
+  { value: "attention", label: "卡況要留意的優先", short: "卡況" },
+  { value: "rate", label: "來得少的優先", short: "來的次數" },
   { value: "name", label: "依姓名", short: "姓名" },
 ];
 
-const CELL_STYLES = {
-  attended: "bg-primary-500",
-  absent: "bg-danger-400",
-  not_started: "border border-dashed border-neutral-300",
-} as const;
-const CELL_LABELS = { attended: "出席", absent: "缺席", not_started: "還沒點名" } as const;
+/** 「最近 8 堂 ● 有來 ○ 沒來」——手機名單和桌面表格共用。 */
+export const PresenceLegend = ({ count = PRESENCE_DOTS, className }: { count?: number; className?: string }) => (
+  <span className={`flex items-center gap-1.5 text-xs text-ink-3 ${className ?? ""}`}>
+    最近 {count} 堂
+    <span className="inline-block size-[7px] rounded-full bg-primary-600" />
+    有來
+    <span className="inline-block size-[7px] rounded-full border-[1.5px] border-neutral-300" />
+    沒來
+  </span>
+);
 
-// The phone roster: one line per student with the latest few squares (dated in
-// the legend) and the card status. Desktop uses RosterTable instead.
+/** 每列圓點區塊的寬度：8 顆 7px＋7 個 3px 間距，讓沒幾堂的人也對齊。 */
+const DOTS_WIDTH = PRESENCE_DOTS * 7 + (PRESENCE_DOTS - 1) * 3;
+
+// 手機名單：依「常來／偶爾來／一個月以上沒來」分組，每列 名字＋上次來＋最近 8 堂圓點＋卡況。
+// 用卡的人沒有「缺席」——空心點只是沒來，不是紅色。桌面用 RosterTable。
 const RosterList = ({ rows }: { rows: RosterRow[] }) => {
-  const [sort, setSort] = useState<RosterSort>("attention");
+  const [sort, setSort] = useState<StudentsTabSort>("grouped");
   const pathname = usePathname();
+  const groups = useMemo(() => groupRosterRows(rows, sort), [rows, sort]);
 
   if (rows.length === 0) {
     return (
@@ -47,85 +49,55 @@ const RosterList = ({ rows }: { rows: RosterRow[] }) => {
     );
   }
 
-  const sorted = sortRosterRows(rows, sort);
-  const shownCells = recentCells(sorted[0].cells, COMPACT_CELLS);
-  const range =
-    shownCells.length > 0
-      ? [shownCells[0], shownCells.at(-1)!]
-          .map((cell) => format(new Date(cell.startTime), "M/d"))
-          .filter((label, index, all) => all.indexOf(label) === index)
-          .join(" → ")
-      : null;
-
   return (
     <section>
-      <div className="flex items-center justify-between gap-2 mb-2.5">
-        <h3 className="text-[17px] font-semibold text-ink">
-          名單 <span className="font-medium text-neutral-500">{rows.length} 位</span>
-        </h3>
-        <SortMenu sort={sort} options={SORTS} onChange={setSort} />
+      <div className="flex items-center justify-between gap-2">
+        <PresenceLegend />
+        <SortMenu sort={sort} options={ROSTER_SORTS} onChange={setSort} />
       </div>
 
-      <div className="overflow-hidden">
-        <div className="flex h-9 items-center gap-2.5 bg-neutral-50 px-3.5 text-[13px] text-neutral-500">
-          <span className="flex-1">學生</span>
-          <span className="w-[76px]">出席</span>
-          <span className="w-[84px] text-right">本課課卡</span>
-        </div>
-        {sorted.map((row) => (
-          <div
-            key={row.student.id}
-            className="flex h-13 items-center gap-2.5 border-t border-neutral-100 px-3.5"
-          >
-            <span className="flex min-w-0 flex-1 items-center gap-2.5">
-              <StudentAvatar
-                src={row.student.avatarUrl}
-                alt=""
-                width={30}
-                height={30}
-                className="rounded-full shrink-0"
-              />
-              <Link
-                href={studentDetailHref(row.student.id, pathname)}
-                className="truncate text-sm font-semibold text-neutral-900 hover:text-primary-700"
+      {groups.map((group) => (
+        <div key={group.key}>
+          {group.title && (
+            <h4 className="m-0 pt-3 pb-0.5 text-[13px] font-semibold text-ink-2">
+              {group.title} <span className="font-medium text-ink-3">{group.rows.length}</span>
+            </h4>
+          )}
+          <ul className="m-0 list-none p-0">
+            {group.rows.map((row) => (
+              <li
+                key={row.student.id}
+                className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-line py-2"
               >
-                {row.student.name}
-              </Link>
-            </span>
-            <span className="flex w-[76px] gap-[3px]">
-              {recentCells(row.cells, COMPACT_CELLS).map((cell) => {
-                const label = `${format(new Date(cell.startTime), "M/d")} ${CELL_LABELS[cell.status]}`;
-                return (
-                  <span
-                    key={cell.periodId}
-                    role="img"
-                    aria-label={label}
-                    title={label}
-                    className={`size-3.5 rounded-[3px] ${CELL_STYLES[cell.status]}`}
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <StudentAvatar
+                    src={row.student.avatarUrl}
+                    alt=""
+                    width={30}
+                    height={30}
+                    className="shrink-0 rounded-full"
                   />
-                );
-              })}
-            </span>
-            <CardStatusPill status={row.student.cardStatus} variant="compact" />
-          </div>
-        ))}
-      </div>
-
-      <div className="flex items-center gap-3.5 mt-2.5 text-xs text-neutral-500">
-        <Legend className={CELL_STYLES.attended} label="出席" />
-        <Legend className={CELL_STYLES.absent} label="缺席" />
-        <Legend className={`bg-white ${CELL_STYLES.not_started}`} label="還沒點名" />
-        <span className="ml-auto">{range}</span>
-      </div>
+                  <span className="flex min-w-0 flex-col">
+                    <Link
+                      href={studentDetailHref(row.student.id, pathname)}
+                      className="truncate text-[15px] font-semibold text-ink hover:text-primary-700"
+                    >
+                      {row.student.name}
+                    </Link>
+                    <span className="truncate text-xs text-ink-3">{rosterSubline(row)}</span>
+                  </span>
+                </span>
+                <span className="flex justify-end" style={{ width: DOTS_WIDTH }}>
+                  <PresenceDots presence={recentPresence(row.student.attendances, PRESENCE_DOTS)} />
+                </span>
+                <CardStatusPill status={row.student.cardStatus} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
     </section>
   );
 };
-
-const Legend = ({ className, label }: { className: string; label: string }) => (
-  <span className="flex items-center gap-1">
-    <span className={`size-2.5 rounded-[3px] ${className}`} />
-    {label}
-  </span>
-);
 
 export default RosterList;

@@ -9,14 +9,26 @@ const MAX_EXTRA_STUDENTS = 200;
 export type CardPreview =
   /** 這個時段已經有紀錄、而且付掉了（多半是自助簽到當下扣的）。完成點名不會再扣。 */
   | { kind: "covered"; cardName: string | null; remaining: number | null }
-  /** 完成點名時引擎會自己扣這張。 */
-  | { kind: "auto"; cardName: string; remainingAfter: number }
-  /** 有好幾張能用，引擎不替老師決定——點完名到完成頁選。 */
-  | { kind: "choose"; count: number }
+  /**
+   * 完成點名時引擎會自己扣這張。`options` 有兩張以上 = 還有別張能用（例如複習卡優先時
+   * 手上也有一般卡），點名頁讓老師換；只有一張時是空陣列。
+   */
+  | { kind: "auto"; studentCardId: number; cardName: string; remainingAfter: number; options: CardOption[] }
+  /** 有好幾張能用，引擎不替老師決定——點名頁當場選（`cardChoices`），沒選就到完成頁選。 */
+  | { kind: "choose"; count: number; options: CardOption[] }
   /** 報了整期、這堂在他報的堂數內：不扣卡。`index` = 第幾堂（1 起算）。 */
   | { kind: "enrolled"; index: number; sessions: number }
   /** 沒有能用的卡（或這個時段已有一筆沒綁卡的紀錄，引擎不會動它）。 */
   | { kind: "none" };
+
+/** 點名頁「這堂用哪張卡？」的一個選項，順序＝引擎推薦的順序。 */
+export type CardOption = {
+  studentCardId: number;
+  cardName: string;
+  /** 扣這堂之前的剩餘堂數。 */
+  remaining: number;
+  expiredAt: string | null;
+};
 
 /**
  * 點名頁每一列的「會扣哪張卡、扣完剩幾堂」。
@@ -104,14 +116,25 @@ export async function previewPeriodCards({
       continue;
     }
     const { usable, autoPick } = cardOptionsFor(student, lesson);
+    const options: CardOption[] =
+      usable.length > 1
+        ? usable.map((c) => ({
+            studentCardId: c.id,
+            cardName: c.card.name,
+            remaining: c.remainingSessions,
+            expiredAt: c.expiredAt ? new Date(c.expiredAt).toISOString() : null,
+          }))
+        : [];
     previews[student.id] = autoPick
       ? {
           kind: "auto",
+          studentCardId: autoPick.id,
           cardName: autoPick.card.name,
           remainingAfter: autoPick.remainingSessions - lesson.sessionsPerAttendance,
+          options,
         }
       : usable.length > 1
-        ? { kind: "choose", count: usable.length }
+        ? { kind: "choose", count: usable.length, options }
         : { kind: "none" };
   }
   return previews;
