@@ -259,23 +259,19 @@ const SeriesRow = ({
                 />
               </button>
             )}
-            {/* 手機的兩行摘要：舞種·這一期·幾位學生；下一堂（或排下一堂）·老師。 */}
-            <span className="block truncate text-[13px] text-ink-2 lg:hidden">
-              {[styleTermLabel(lead, series), running && `${students} 位學生`].filter(Boolean).join(" · ")}
-            </span>
-            {scheduleButton ? (
-              <span className="mt-2 flex flex-col items-start gap-1 lg:hidden">
-                {scheduleButton}
-                {people && <span className="block truncate text-[13px] text-ink-2">老師 {people}</span>}
-              </span>
+            {/* 手機只留一行：下一堂（或一顆文字樣式的「排下一堂」）。舞種、期別、人數、老師都在
+                課程頁裡，列表上放了只是雜訊（2026-12 使用者回饋）。 */}
+            {suggestion ? (
+              <button
+                type="button"
+                onClick={quickSchedule}
+                disabled={isScheduling}
+                className="relative z-10 -my-1 flex min-h-9 max-w-full cursor-pointer items-center truncate text-[13px] font-semibold text-primary-800 hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-300 disabled:opacity-60 lg:hidden"
+              >
+                <span className="truncate">{suggestion.label}</span>
+              </button>
             ) : (
-              (nextText || people) && (
-                <span className="block truncate text-[13px] text-ink-2 lg:hidden">
-                  {nextNode}
-                  {nextText && people && " · "}
-                  {people && `老師 ${people}`}
-                </span>
-              )
+              nextText && <span className="block truncate text-[13px] text-ink-2 lg:hidden">{nextNode}</span>
             )}
           </span>
         </span>
