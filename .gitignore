@@ -45,3 +45,7 @@ next-env.d.ts
 .playwright-cli/
 # Impeccable skill cache / critiques
 .impeccable/
+
+# Claude Code local state
+.claude/settings.local.json
+.claude/worktrees/
