@@ -1,46 +1,63 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ChevronRight, Plus } from "lucide-react";
 import { Student } from "@/store/slices/students";
 import type { RowTag } from "@/hooks/attendanceFlow";
+import {
+  cardOptionsOf,
+  currentCardId,
+  moreRowLabel,
+  pickableCardLine,
+  type AttendanceGroups,
+} from "@/hooks/attendanceRows";
+import type { CardPreview } from "@/service/attendancePreview";
+import type { Regularity } from "@/domains/attendance/rosterInsights";
 import { Button } from "@/components/ui/button";
 import EmptyState from "@/components/EmptyState";
-import { cn } from "@/lib/utils";
-import StudentOption from "./StudentOption";
+import StudentOption, { type RowDisplayTag } from "./StudentOption";
 import BuyCardDrawer from "../BuyCardDrawer";
 
 /**
- * 點名名單：先「這門課的學生」，再收合的「其他學生」。
- * 搜尋時「其他學生」自動展開（只列符合的）；這門課還沒有名冊時直接展開。
+ * 點名名單（2026-12 改版）：「預計會來」→「最近常來」→ 收起來的一列
+ * 「很久沒來 N 人 · 教室其他學生 M 人 ›」。搜尋時全部攤開（只列符合的）；
+ * 上面兩組都沒有人（第一堂）時直接攤開；一進來就勾著的人（自助簽到…）在收起來那段時也攤開。
  */
 const StudentSelectList = ({
-  rosterStudents,
-  otherStudents,
+  groups,
+  rosterIds,
   selectedIds,
+  initialSelectedIds = [],
   keyword,
   rowTags,
   cardLines,
+  cardPreviews,
+  cardChoices,
+  onChooseCard,
+  rosterPresence,
   selfCheckInStudentIds = [],
   studentNotes,
   trialStudentIds = [],
-  bookedStudents = [],
   bookingNotes,
   onBookClick,
   onToggle,
   onSetMany,
   onCreateClick,
 }: {
-  rosterStudents: Student[];
-  otherStudents: Student[];
+  groups: AttendanceGroups<Student>;
+  rosterIds: number[];
   selectedIds: number[];
+  /** 進頁時就勾著的人（既有紀錄）。 */
+  initialSelectedIds?: number[];
   keyword: string;
   rowTags: Map<number, RowTag>;
-  /** 學生 id → 「進階6堂 · 扣完剩 3 堂」（伺服器預覽）。 */
+  /** 學生 id → 「Hustle 8 堂 · 扣完剩 1 堂」（伺服器預覽）。 */
   cardLines: Map<number, string>;
+  cardPreviews?: Record<number, CardPreview>;
+  cardChoices: Map<number, number>;
+  onChooseCard: (studentId: number, studentCardId: number) => void;
+  rosterPresence: Map<number, { presence: boolean[]; regularity: Regularity }>;
   selfCheckInStudentIds?: number[];
   studentNotes?: Map<number, string>;
   trialStudentIds?: number[];
-  /** 預計今天會到（老師事先登記的）——最上面一區，**不預設勾選**。 */
-  bookedStudents?: Student[];
   bookingNotes?: Map<number, string | null>;
   /** 「＋ 預計會來」（只在還沒點名的堂）。 */
   onBookClick?: () => void;
@@ -48,11 +65,25 @@ const StudentSelectList = ({
   onSetMany: (studentIds: number[], checked: boolean) => void;
   onCreateClick: () => void;
 }) => {
-  const [othersOpen, setOthersOpen] = useState(false);
+  const { booked, recent, lapsed, others } = groups;
   const isSearching = keyword.trim().length > 0;
   const selected = new Set(selectedIds);
+  const roster = new Set(rosterIds);
+  const [moreOpen, setMoreOpen] = useState(() => {
+    const initial = new Set(initialSelectedIds);
+    return [...lapsed, ...others].some((student) => initial.has(student.id));
+  });
+  /** 換卡清單打開的列。 */
+  const [openPickers, setOpenPickers] = useState<Set<number>>(new Set());
+  const setPickerOpen = (studentId: number, open: boolean) =>
+    setOpenPickers((prev) => {
+      const next = new Set(prev);
+      if (open) next.add(studentId);
+      else next.delete(studentId);
+      return next;
+    });
 
-  if (isSearching && rosterStudents.length === 0 && otherStudents.length === 0) {
+  if (isSearching && booked.length + recent.length + lapsed.length + others.length === 0) {
     const name = keyword.trim();
     return (
       <EmptyState
@@ -67,27 +98,66 @@ const StudentSelectList = ({
     );
   }
 
-  const renderRow = (student: Student, inRoster: boolean) => {
+  // 勾 choose 的列（好幾張卡、引擎不替老師決定）時，當場展開讓老師選；取消勾就收起來。
+  const toggle = (studentId: number) => {
+    const willCheck = !selected.has(studentId);
+    const preview = cardPreviews?.[studentId];
+    if (!willCheck) setPickerOpen(studentId, false);
+    else if (preview?.kind === "choose" && currentCardId(preview, cardChoices.get(studentId)) === null)
+      setPickerOpen(studentId, true);
+    onToggle(studentId);
+  };
+
+  const renderRow = (student: Student, showCardInfo: boolean) => {
     const isChecked = selected.has(student.id);
+    const isRoster = roster.has(student.id);
     // 名冊外的人多半沒有這堂課能用的卡，整串「沒卡」只是雜訊——勾了才標。
-    const tag = inRoster || isChecked ? rowTags.get(student.id) : undefined;
-    const cardLine = inRoster || isChecked ? cardLines.get(student.id) : undefined;
-    // 勾了卻沒卡：當場就能買（買完引擎會自己挑到那張）。選卡留在點名完成頁。
-    const canBuyNow = isChecked && tag?.tone === "warning" && !cardLine;
+    const withCard = showCardInfo || isChecked;
+    const preview = withCard ? cardPreviews?.[student.id] : undefined;
+    const choice = cardChoices.get(student.id);
+    const options = cardOptionsOf(preview);
+    const pickLine = pickableCardLine(preview, choice);
+    const cardLine = withCard ? (pickLine ?? cardLines.get(student.id)) : undefined;
+    const problem = withCard ? rowTags.get(student.id) : undefined;
+    const choosing = preview?.kind === "choose" && currentCardId(preview, choice) === null;
+    // 第二行還沒講「N 張卡」時才標。
+    const tag: RowDisplayTag | undefined =
+      problem ?? (options.length > 1 && !choosing ? { tone: "neutral", label: `${options.length} 張卡` } : undefined);
+    // 勾了卻沒卡：當場就能買（買完引擎會自己挑到那張）。
+    const canBuyNow = isChecked && problem?.tone === "warning" && !cardLine;
     return (
       <StudentOption
         key={student.id}
         student={student}
         isChecked={isChecked}
-        onClick={() => onToggle(student.id)}
-        isFirstTime={!inRoster && isChecked}
+        onClick={() => toggle(student.id)}
+        isFirstTime={!isRoster && isChecked}
         isSelfCheckIn={selfCheckInStudentIds.includes(student.id)}
         studentNote={studentNotes?.get(student.id)}
         isTrial={trialStudentIds.includes(student.id)}
-        isBooked={bookingNotes?.has(student.id) ?? false}
         bookingNote={bookingNotes?.get(student.id)}
         tag={tag}
         cardLine={cardLine}
+        presence={rosterPresence.get(student.id)?.presence}
+        picker={
+          options.length > 0
+            ? {
+                options,
+                selectedId: currentCardId(preview, choice),
+                open: openPickers.has(student.id),
+                onLineClick: () => {
+                  if (!isChecked) {
+                    onToggle(student.id);
+                    setPickerOpen(student.id, true);
+                  } else setPickerOpen(student.id, !openPickers.has(student.id));
+                },
+                onPick: (studentCardId) => {
+                  onChooseCard(student.id, studentCardId);
+                  setPickerOpen(student.id, false);
+                },
+              }
+            : undefined
+        }
         action={
           canBuyNow ? (
             <BuyCardDrawer
@@ -104,92 +174,100 @@ const StudentSelectList = ({
     );
   };
 
-  const allRosterChecked =
-    rosterStudents.length > 0 && rosterStudents.every((student) => selected.has(student.id));
-  const showRoster = rosterStudents.length > 0;
-  // 這門課還沒有人（第一堂）時，「其他學生」就是全部，不用再按一下才看得到。
-  const othersExpanded = isSearching || !showRoster || othersOpen;
+  const header = (title: string, count: number | null, right?: ReactNode) => (
+    <div className="flex min-h-10 items-end justify-between px-5 pt-3 pb-1.5">
+      <h2 className="text-[13px] font-semibold text-neutral-600">
+        {title}
+        {count !== null && <span className="font-medium text-neutral-500"> {count}</span>}
+      </h2>
+      {right}
+    </div>
+  );
 
-  const bookedPresent = bookedStudents.filter((s) => selected.has(s.id)).length;
+  const allRecentChecked = recent.length > 0 && recent.every((student) => selected.has(student.id));
+  const showBooked = booked.length > 0 || (onBookClick && !isSearching);
+  const hasMore = lapsed.length + others.length > 0;
+  // 上面沒有人可勾（這門課還沒有人來過）時，收起來就什麼都看不到——直接攤開。
+  const moreExpanded = isSearching || (booked.length === 0 && recent.length === 0) || moreOpen;
+  const othersTitle = roster.size > 0 ? "教室其他學生" : "學生";
+
   return (
-    <div className="flex flex-col gap-1.5">
-      {(bookedStudents.length > 0 || (onBookClick && !isSearching)) && (
-        <>
-          <div className="flex h-9 items-center justify-between">
-            <h2 className="text-sm font-bold text-neutral-700">
-              預計今天會到
-              {bookedStudents.length > 0 && (
-                <span className="font-medium text-neutral-500">
-                  {" "}
-                  · {bookedPresent} / {bookedStudents.length}
-                </span>
-              )}
-            </h2>
-            {onBookClick && (
+    <div className="-mx-5 flex flex-col border-b border-neutral-100">
+      {showBooked && (
+        <section>
+          {header(
+            "預計會來",
+            booked.length,
+            onBookClick && (
               <Button variant="ghost" size="sm" className="-mr-2 font-bold text-primary-900" onClick={onBookClick}>
                 <Plus className="size-4" />
                 預計會來
               </Button>
-            )}
-          </div>
-          {bookedStudents.map((student) => renderRow(student, true))}
-          {(showRoster || otherStudents.length > 0) && <div className="mt-1 border-t border-neutral-200" />}
-        </>
+            )
+          )}
+          {booked.map((student) => renderRow(student, true))}
+        </section>
       )}
-      {showRoster && (
-        <>
-          <div className="flex h-9 items-center justify-between">
-            <h2 className="text-sm font-bold text-neutral-700">
-              這門課的學生
-              <span className="font-medium text-neutral-500"> · {rosterStudents.length}</span>
-            </h2>
+      {recent.length > 0 && (
+        <section>
+          {header(
+            "最近常來",
+            recent.length,
             <Button
               variant="ghost"
               size="sm"
-              className="-mr-2 text-primary-900 font-bold"
+              className="-mr-2 font-bold text-primary-900"
               onClick={() =>
                 onSetMany(
-                  rosterStudents.map((student) => student.id),
-                  !allRosterChecked
+                  recent.map((student) => student.id),
+                  !allRecentChecked
                 )
               }
             >
-              {allRosterChecked ? "全不選" : "全選"}
+              {allRecentChecked ? "全不選" : "全選"}
             </Button>
-          </div>
-          {rosterStudents.map((student) => renderRow(student, true))}
+          )}
+          {recent.map((student) => renderRow(student, true))}
+        </section>
+      )}
+      {hasMore && !moreExpanded && (
+        <button
+          type="button"
+          aria-expanded={false}
+          onClick={() => setMoreOpen(true)}
+          className="flex min-h-12 cursor-pointer items-center gap-1 border-t border-neutral-100 px-5 py-3 text-left text-sm font-medium text-primary-900 hover:bg-neutral-50"
+        >
+          {moreRowLabel(lapsed.length, others.length)}
+          <ChevronRight aria-hidden="true" className="size-4" />
+        </button>
+      )}
+      {hasMore && moreExpanded && (
+        <>
+          {lapsed.length > 0 && (
+            <section>
+              {header("很久沒來", lapsed.length)}
+              {lapsed.map((student) => renderRow(student, true))}
+            </section>
+          )}
+          {others.length > 0 && (
+            <section>
+              {header(othersTitle, others.length)}
+              {others.map((student) => renderRow(student, false))}
+            </section>
+          )}
+          {moreOpen && !isSearching && booked.length + recent.length > 0 && (
+            <button
+              type="button"
+              aria-expanded
+              onClick={() => setMoreOpen(false)}
+              className="flex min-h-12 cursor-pointer items-center gap-1 border-t border-neutral-100 px-5 py-3 text-left text-sm text-neutral-600 hover:bg-neutral-50"
+            >
+              收起來
+              <ChevronRight aria-hidden="true" className="size-4 -rotate-90" />
+            </button>
+          )}
         </>
       )}
-
-      {otherStudents.length > 0 &&
-        (showRoster || isSearching ? (
-          <button
-            type="button"
-            aria-expanded={othersExpanded}
-            disabled={isSearching}
-            onClick={() => setOthersOpen((open) => !open)}
-            className={cn(
-              "flex h-12 items-center gap-1.5 px-1 text-sm text-neutral-600",
-              showRoster && "mt-1 border-t border-neutral-200",
-              isSearching ? "cursor-default" : "cursor-pointer"
-            )}
-          >
-            其他學生
-            <span className="text-neutral-500">{otherStudents.length}</span>
-            {!isSearching && (
-              <ChevronRight
-                aria-hidden="true"
-                className={cn("size-4 transition-transform", othersExpanded && "rotate-90")}
-              />
-            )}
-          </button>
-        ) : (
-          <h2 className="flex h-9 items-center text-sm font-bold text-neutral-700">
-            學生
-            <span className="font-medium text-neutral-500"> · {otherStudents.length}</span>
-          </h2>
-        ))}
-      {othersExpanded && otherStudents.map((student) => renderRow(student, false))}
     </div>
   );
 };

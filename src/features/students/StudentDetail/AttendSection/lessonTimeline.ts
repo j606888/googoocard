@@ -13,7 +13,7 @@ type Slot = LessonAttendance["studentAttendances"][number];
 
 export type PeriodStatus = "attended" | "absent" | "unchecked";
 
-/** 出席（含自助簽到待定案）／老師點過名但沒來＝缺席／還沒點名。 */
+/** 出席（含自助簽到待定案）／老師點過名但沒來（`absent`，畫面上叫「沒來」，不叫缺席）／還沒點名。 */
 export function periodStatus(slot: Pick<Slot, "studentAttend" | "periodAttendantCheck">): PeriodStatus {
   if (slot.studentAttend) return "attended";
   if (slot.periodAttendantCheck) return "absent";
@@ -23,11 +23,11 @@ export function periodStatus(slot: Pick<Slot, "studentAttend" | "periodAttendant
 export interface LessonSummary {
   attended: number;
   absent: number;
-  /** 出席＋缺席，也就是已經有結果的堂數 */
+  /** 出席＋沒來，也就是已經有結果的堂數 */
   checked: number;
   /** 0–100；還沒有任何一堂有結果時是 null */
   rate: number | null;
-  /** 最長的連續缺課（中間的未點名不算中斷）；少於 `minStreak` 堂是 null */
+  /** 最長的連續沒來（中間的未點名不算中斷）；少於 `minStreak` 堂是 null */
   longestAbsence: { length: number; from: Slot; to: Slot } | null;
 }
 
@@ -106,7 +106,7 @@ export function buildTimelineAxis(lessons: LessonAttendance[], now = new Date())
 /** `gap` = 這門課開課期間、但那週沒排課；`none` = 不在這門課的期間。 */
 export type WeekCell = PeriodStatus | "gap" | "none";
 
-/** 同一週有缺就算缺，其次出席，最後未點名。 */
+/** 同一週有沒來就算沒來，其次出席，最後未點名。 */
 const CELL_PRIORITY: Record<PeriodStatus, number> = { absent: 3, attended: 2, unchecked: 1 };
 
 export function lessonWeekCells(lesson: Pick<LessonAttendance, "studentAttendances">, axis: TimelineAxis): WeekCell[] {

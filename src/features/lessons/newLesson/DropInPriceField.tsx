@@ -144,6 +144,7 @@ const DropInPriceField = ({
   plans,
   onPlansChange,
   error,
+  hideToggle = false,
 }: {
   enabled: boolean;
   amount: string;
@@ -152,6 +153,8 @@ const DropInPriceField = ({
   plans: DropInPlans;
   onPlansChange: (plans: DropInPlans) => void;
   error?: string;
+  /** 開關由外面畫（課程設定的「學生怎麼付錢」那一列自己有開關＋標題）。 */
+  hideToggle?: boolean;
 }) => {
   const id = useId();
   const hasPlans = plans.extras.length > 0;
@@ -160,10 +163,12 @@ const DropInPriceField = ({
     onPlansChange({ ...plans, extras: [...plans.extras, { name: "", amount: "", note: "" }] });
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-center justify-between gap-3">
-        <FieldLabel htmlFor={`${id}-switch`}>開放單堂付費</FieldLabel>
-        <Switch id={`${id}-switch`} checked={enabled} onCheckedChange={onEnabledChange} />
-      </div>
+      {!hideToggle && (
+        <div className="flex items-center justify-between gap-3">
+          <FieldLabel htmlFor={`${id}-switch`}>開放單堂付費</FieldLabel>
+          <Switch id={`${id}-switch`} checked={enabled} onCheckedChange={onEnabledChange} />
+        </div>
+      )}
       {enabled && !hasPlans && <PriceInput value={amount} onChange={onAmountChange} invalid={Boolean(error)} />}
       {enabled && hasPlans && (
         <div className="flex flex-col gap-2">

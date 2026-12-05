@@ -155,6 +155,21 @@ export function cardOptionsFor(
   return { usable, autoPick: usable.length === 1 ? usable[0] : null };
 }
 
+/**
+ * 點名頁上老師直接指定這堂扣哪張卡（有好幾張能用時）。只能是引擎認可的候選卡之一
+ * （`cardOptionsFor().usable`：這堂課收的卡、有資格、堂數夠）——指定一張不能用的卡
+ * 整筆拒絕，不偷偷改扣別張。
+ */
+function chosenCardFor(
+  student: StudentWithCards,
+  lesson: LessonWithCards,
+  studentCardId: number
+): CandidateCard {
+  const card = cardOptionsFor(student, lesson).usable.find((c) => c.id === studentCardId);
+  if (!card) throw new Error("Chosen card is not usable for this lesson");
+  return card;
+}
+
 function selectStudentCard(student: StudentWithCards, lesson: LessonWithCards): CandidateCard | null {
   return cardOptionsFor(student, lesson).autoPick;
 }
@@ -314,7 +329,8 @@ async function processStudentAttendance(
   lesson: LessonWithCards,
   lessonPeriodId: number,
   student: StudentWithCards,
-  enrollmentId: number | null
+  enrollmentId: number | null,
+  chosenStudentCardId?: number
 ) {
   // 報了整期、這堂在他報的堂數內：不扣卡（手上有課卡也一樣，整期優先）。
   if (enrollmentId !== null) {
@@ -332,7 +348,10 @@ async function processStudentAttendance(
     return;
   }
 
-  const studentCard = selectStudentCard(student, lesson);
+  const studentCard =
+    chosenStudentCardId === undefined
+      ? selectStudentCard(student, lesson)
+      : chosenCardFor(student, lesson, chosenStudentCardId);
 
   const attendanceRecord = await createAttendanceRecord(
     tx,
@@ -435,7 +454,8 @@ async function reconcileAndFinalize(
   lesson: LessonWithCards,
   lessonPeriodId: number,
   studentIds: number[],
-  leaveStudentIds?: number[]
+  leaveStudentIds?: number[],
+  cardChoices: Record<number, number> = {}
 ) {
   // Get valid card IDs for this lesson
   const validCardIds = lesson.cards.map((card) => card.cardId);
@@ -471,7 +491,15 @@ async function reconcileAndFinalize(
   await prisma.$transaction(async (tx) => {
     // Add new attendance records
     for (const student of newStudents) {
-      await processStudentAttendance(tx, lesson, lessonPeriodId, student, covering.get(student.id)?.id ?? null);
+      await processStudentAttendance(
+        tx,
+        lesson,
+        lessonPeriodId,
+        student,
+        covering.get(student.id)?.id ?? null,
+        // 整期學生不扣卡，指定了也不理。
+        covering.has(student.id) ? undefined : cardChoices[student.id]
+      );
     }
 
     // Remove attendance records and refund cards
@@ -515,12 +543,15 @@ export async function takeAttendance({
   lessonPeriodId,
   studentIds,
   leaveStudentIds,
+  cardChoices,
 }: {
   lessonId: number;
   lessonPeriodId: number;
   studentIds: number[];
   /** 整期學生裡這堂請假的人；省略 = 不動既有的請假。 */
   leaveStudentIds?: number[];
+  /** studentId → 這堂指定扣的 studentCardId（只對這次新增的出席有效；已有紀錄的人不動）。 */
+  cardChoices?: Record<number, number>;
 }) {
   // Validate request (blocks re-finalizing an already-taken period)
   const { lesson, lessonPeriod } = await validateAttendanceRequest(
@@ -528,7 +559,7 @@ export async function takeAttendance({
     lessonPeriodId
   );
 
-  await reconcileAndFinalize(lesson, lessonPeriod.id, studentIds, leaveStudentIds);
+  await reconcileAndFinalize(lesson, lessonPeriod.id, studentIds, leaveStudentIds, cardChoices);
 }
 
 export async function updateAttendance({
@@ -536,12 +567,15 @@ export async function updateAttendance({
   lessonPeriodId,
   studentIds,
   leaveStudentIds,
+  cardChoices,
 }: {
   lessonId: number;
   lessonPeriodId: number;
   studentIds: number[];
   /** 整期學生裡這堂請假的人；省略 = 不動既有的請假。 */
   leaveStudentIds?: number[];
+  /** studentId → 這堂指定扣的 studentCardId（只對這次新增的出席有效；已有紀錄的人不動）。 */
+  cardChoices?: Record<number, number>;
 }) {
   // Validate request
   const { lesson, lessonPeriod } = await validateUpdateAttendanceRequest(
@@ -549,7 +583,7 @@ export async function updateAttendance({
     lessonPeriodId
   );
 
-  await reconcileAndFinalize(lesson, lessonPeriod.id, studentIds, leaveStudentIds);
+  await reconcileAndFinalize(lesson, lessonPeriod.id, studentIds, leaveStudentIds, cardChoices);
 }
 
 // A P2002 from the @@unique([lessonPeriodId, studentId]) constraint means a

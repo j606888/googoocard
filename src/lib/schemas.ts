@@ -138,6 +138,8 @@ export const bookPeriodSchema = z
 export const takeAttendanceSchema = z.object({
   studentIds: z.array(positiveInt),
   leaveStudentIds: z.array(positiveInt).optional(),
+  /** studentId（字串 key）→ 這堂指定扣的 studentCardId。 */
+  cardChoices: z.record(z.string().regex(/^\d+$/), positiveInt).optional(),
 });
 
 export const convertStudentCardSchema = z.object({

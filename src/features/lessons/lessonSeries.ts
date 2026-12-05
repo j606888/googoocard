@@ -1,4 +1,6 @@
+import { format } from "date-fns";
 import type { LessonSummary } from "@/store/slices/lessons";
+import { needsNextPeriod, nextPeriodDefault } from "./lessonGrouping";
 
 /**
  * 課種 → 期。一個 `LessonGroup` 就是一個課種（Bachata Level 1），底下每門課是一期；
@@ -194,4 +196,27 @@ export const sectionByLocation = (
     }),
   }));
   return sections.filter((section) => section.series.length > 0);
+};
+
+const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
+
+/** 列表上的日期時間：「12/11（五）19:30」。 */
+export const slotDateLabel = (date: Date): string =>
+  `${format(date, "M/d")}（${WEEKDAYS[date.getDay()]}）${format(date, "HH:mm")}`;
+
+export interface ScheduleSuggestion {
+  /** null = 還沒有上一堂可以照著排，只能開抽屜自己挑。 */
+  slot: { startTime: Date; endTime: Date } | null;
+  /** 按鈕上的字：「＋ 排下一堂 · 12/11（五）19:30」。 */
+  label: string;
+}
+
+/**
+ * 列表那一列要不要給「＋ 排下一堂」、排在哪：持續開課、沒排下一堂時，
+ * 照上一堂的星期與時間往後推（`nextPeriodDefault`）。有下一堂、或不需要排時回 null。
+ */
+export const scheduleSuggestion = (lesson: LessonSummary, now: Date): ScheduleSuggestion | null => {
+  if (!needsNextPeriod(lesson)) return null;
+  const slot = nextPeriodDefault(lesson.lastPeriodStart, lesson.lastPeriodEnd, now);
+  return { slot, label: slot ? `＋ 排下一堂 · ${slotDateLabel(slot.startTime)}` : "＋ 排下一堂" };
 };

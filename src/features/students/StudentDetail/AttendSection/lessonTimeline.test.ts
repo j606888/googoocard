@@ -34,7 +34,7 @@ const lesson = (lessonId: number, specs: SlotSpec[], extra: Partial<LessonAttend
 });
 
 describe("periodStatus", () => {
-  it("出席（含自助簽到待定案）、點過名沒來是缺席、其餘未點名", () => {
+  it("出席（含自助簽到待定案）、點過名沒來是 absent（沒來）、其餘未點名", () => {
     expect(periodStatus({ studentAttend: true, periodAttendantCheck: true })).toBe("attended");
     expect(periodStatus({ studentAttend: true, periodAttendantCheck: false })).toBe("attended");
     expect(periodStatus({ studentAttend: false, periodAttendantCheck: true })).toBe("absent");
@@ -48,7 +48,7 @@ describe("summarizeLesson", () => {
     expect(summary).toMatchObject({ attended: 2, absent: 1, checked: 3, rate: 67, longestAbsence: null });
   });
 
-  it("最長連續缺課：未點名不中斷、出席才中斷，未滿門檻是 null", () => {
+  it("最長連續沒來：未點名不中斷、出席才中斷，未滿門檻是 null", () => {
     const summary = summarizeLesson(
       lesson(1, [
         ["2026-04-17", "n"],
@@ -103,7 +103,7 @@ describe("buildTimelineAxis / lessonWeekCells", () => {
     expect(lessonWeekCells(lesson(1, [["2024-01-05", "y"]]), axis).every((cell) => cell === "none")).toBe(true);
   });
 
-  it("期間內沒排課的週是 gap，同週兩堂有缺就算缺", () => {
+  it("期間內沒排課的週是 gap，同週兩堂有一堂沒來就算沒來", () => {
     const target = lesson(1, [
       ["2026-09-03", "y"],
       ["2026-09-17", "y"],

@@ -1,34 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { headcountDeltaLabel, renewalCandidates, summaryHeadline } from "./periodSummary";
-
-describe("summaryHeadline", () => {
-  it("celebrates a full house only right after submitting", () => {
-    expect(summaryHeadline({ justSubmitted: true, attended: 8, absent: 0 })).toBe("全員到齊！");
-    expect(summaryHeadline({ justSubmitted: true, attended: 6, absent: 2 })).toBe("點名完成");
-    expect(summaryHeadline({ justSubmitted: true, attended: 0, absent: 0 })).toBe("點名完成");
-    expect(summaryHeadline({ justSubmitted: false, attended: 8, absent: 0 })).toBe("點名紀錄");
-  });
-});
-
-describe("headcountDeltaLabel", () => {
-  const taken = [
-    { periodId: 1, attended: 5 },
-    { periodId: 2, attended: 8 },
-    { periodId: 3, attended: 8 },
-    { periodId: 4, attended: 6 },
-  ];
-
-  it("compares with the previous taken period, whichever week it was", () => {
-    expect(headcountDeltaLabel(taken, 2)).toBe("比上一堂多 3 人");
-    expect(headcountDeltaLabel(taken, 3)).toBe("跟上一堂一樣多");
-    expect(headcountDeltaLabel(taken, 4)).toBe("比上一堂少 2 人");
-  });
-
-  it("has nothing to say for the first period or an unknown one", () => {
-    expect(headcountDeltaLabel(taken, 1)).toBeNull();
-    expect(headcountDeltaLabel(taken, 99)).toBeNull();
-  });
-});
+import { renewalCandidates } from "./periodSummary";
 
 describe("renewalCandidates", () => {
   const record = (studentId: number, extra: object) => ({

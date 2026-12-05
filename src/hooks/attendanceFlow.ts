@@ -83,7 +83,7 @@ export type RowTag = { tone: "warning" | "danger"; label: string };
 
 /**
  * 點名列尾端的狀態標籤：最多一個，只在有問題時出現。
- * 優先序：沒卡／資格不符 → 未付 $X → 剩 1 堂。卡況正常的學生什麼都不顯示。
+ * 優先序：沒卡／資格不符 → 未付 $X → 最後 1 堂。卡況正常的學生什麼都不顯示。
  *
  * `cardCovered`：這個時段已經有紀錄、而且扣到卡了（例如自助簽到時扣的）——
  * 今天這堂已經付掉，剩幾堂不是這一刻的問題，不標沒卡／剩 1 堂。
@@ -110,27 +110,40 @@ export const attendanceRowTag = ({
     return { tone: "danger", label: `未付 $${formatMoney(unpaidAmount)}` };
   }
   if (cardStatus && !cardCovered && cardStatus.level === "low") {
-    return { tone: "warning", label: `剩 ${cardStatus.usableSessions} 堂` };
+    return { tone: "warning", label: "最後 1 堂" };
   }
   return null;
 };
 
 /**
- * 點名列第二行：完成點名時會扣哪張卡。答案來自伺服器的預覽
- * （`GET …/card-preview`，跟引擎同一支選卡），這裡只負責講成一句話。
+ * 卡快用完的那一句（2026-12 使用者決定：剩幾堂平常不重要，只有「扣完剩 1 堂」或
+ * 「這次用完就沒了」才講）。`remainingAfter` = 扣完這堂之後剩幾堂。點名列、單堂紀錄共用。
+ */
+export const cardRunningOutNote = (remainingAfter: number | null | undefined): string | null => {
+  if (remainingAfter === null || remainingAfter === undefined) return null;
+  if (remainingAfter <= 0) return "這次用完就沒了";
+  if (remainingAfter === 1) return "扣完剩 1 堂";
+  return null;
+};
+
+/**
+ * 點名列第二行：完成點名時會扣哪張卡——只寫卡名，快用完才多一句（`cardRunningOutNote`）。
+ * 答案來自伺服器的預覽（`GET …/card-preview`，跟引擎同一支選卡），這裡只負責講成一句話。
  * 沒卡的不講——列尾的「沒卡／資格不符」標籤已經說了。
  */
 export const rowCardLine = (preview: CardPreview | undefined): string | null => {
   if (!preview) return null;
+  const withNote = (name: string, remainingAfter: number | null) => {
+    const note = cardRunningOutNote(remainingAfter);
+    return note ? `${name} · ${note}` : name;
+  };
   switch (preview.kind) {
     case "auto":
-      return `${preview.cardName} · 扣完剩 ${preview.remainingAfter} 堂`;
+      return withNote(preview.cardName, preview.remainingAfter);
     case "covered":
-      return preview.cardName === null
-        ? "已付單堂"
-        : `${preview.cardName} · 已扣，剩 ${preview.remaining} 堂`;
+      return preview.cardName === null ? "已付單堂" : withNote(`${preview.cardName} · 已扣`, preview.remaining);
     case "choose":
-      return `${preview.count} 張卡可用 · 點完再選`;
+      return `${preview.count} 張卡 · 選一張`;
     case "enrolled":
       return `整期 · 第 ${preview.index} / ${preview.sessions} 堂，不扣卡`;
     default:

@@ -69,7 +69,11 @@ const CheckPeriod = () => {
   );
 
   const hasEnrolled = Boolean(term?.offered && term.enrolled.length > 0);
-  const handleSubmit = async (studentIds: number[], leaveStudentIds?: number[]) => {
+  const handleSubmit = async (
+    studentIds: number[],
+    leaveStudentIds?: number[],
+    cardChoices?: Record<string, number>
+  ) => {
     if (studentIds.length === 0 && !hasEnrolled) {
       setError("請至少選一位學生");
       return;
@@ -90,6 +94,7 @@ const CheckPeriod = () => {
         ...target,
         studentIds: [...new Set([...studentIds, ...arrivedSince])],
         leaveStudentIds,
+        cardChoices,
       }).unwrap();
     } catch (err) {
       const { alreadyTaken, message } = describeAttendanceSubmitError(err);

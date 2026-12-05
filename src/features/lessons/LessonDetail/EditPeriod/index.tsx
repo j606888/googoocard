@@ -22,7 +22,11 @@ const EditPeriod = () => {
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
 
-  const handleSubmit = async (studentIds: number[], leaveStudentIds?: number[]) => {
+  const handleSubmit = async (
+    studentIds: number[],
+    leaveStudentIds?: number[],
+    cardChoices?: Record<string, number>
+  ) => {
     // 整期課可以全員請假（leaveStudentIds 有值 = 這門課有整期學生）。
     if (studentIds.length === 0 && leaveStudentIds === undefined) {
       setError("請至少選一位學生");
@@ -35,6 +39,7 @@ const EditPeriod = () => {
         periodId: Number(periodId),
         studentIds,
         leaveStudentIds,
+        cardChoices,
       }).unwrap();
     } catch (err) {
       toast.error(`儲存失敗：${describeAttendanceSubmitError(err).message}`);

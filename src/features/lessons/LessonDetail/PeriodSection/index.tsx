@@ -1,6 +1,7 @@
 import {
   Lesson,
   Period,
+  useGetPeriodBookingsQuery,
   useResetAttendanceMutation,
 } from "@/store/slices/lessons";
 import AddPeriodForm from "./AddPeriodForm";
@@ -8,44 +9,78 @@ import EditPeriodTimeForm from "./EditPeriodTimeForm";
 import { differenceInCalendarDays, endOfDay, format, isToday } from "date-fns";
 import Menu from "@/components/Menu";
 import {
-  Check,
+  ChevronRight,
   EllipsisVertical,
   Trash,
   Eraser,
   PencilLine,
   CalendarCog,
+  ClipboardList,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useDeletePeriodMutation } from "@/store/slices/lessons";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import KiwiMascot from "@/components/KiwiMascot";
 import { formatMoney } from "@/lib/money";
 import { buildTimeline } from "../termPage";
+import { scheduleDeviationLabel, usualSchedule, type UsualSchedule } from "./usualSchedule";
 
 const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
 
-/** Which period gets the 點名 call. 修改／重置 are offered on every attended period. */
-const periodMarkers = (periods: Period[]) => ({
-  firstPendingPeriodId: periods.find((period) => !period.attendanceTakenAt)?.id,
-});
+/** 手機上一開始露出幾列已上的堂；更早的收在「看更早的 N 堂」。 */
+const RECENT_SHOWN = 5;
+
+const byStart = (a: Period, b: Period) =>
+  new Date(a.startTime).getTime() - new Date(b.startTime).getTime() || a.id - b.id;
+
+// 月日不補零，跟今天頁、點名頁、收款卡片同一種寫法。
+const dateLabel = (date: Date) => `${format(date, "M/d")}（${WEEKDAYS[date.getDay()]}）`;
+
+const monthLabel = (date: Date) =>
+  date.getFullYear() === new Date().getFullYear() ? `${date.getMonth() + 1} 月` : format(date, "yyyy 年 M 月");
+
+/** 照月份分組，順序跟傳進來的一樣。 */
+const groupByMonth = (periods: Period[]) => {
+  const months: { key: string; label: string; periods: Period[] }[] = [];
+  for (const period of periods) {
+    const start = new Date(period.startTime);
+    const key = format(start, "yyyy-MM");
+    let month = months.at(-1);
+    if (!month || month.key !== key) {
+      month = { key, label: monthLabel(start), periods: [] };
+      months.push(month);
+    }
+    month.periods.push(period);
+  }
+  return months;
+};
+
+/** 跟平常不一樣的那一堂：一個淡黃小標籤（「改週三 20:00」「20:00 開始」）。 */
+const DeviationTag = ({ period, usual }: { period: Period; usual: UsualSchedule | null }) => {
+  const label = scheduleDeviationLabel(period, usual);
+  if (!label) return null;
+  return (
+    <span className="shrink-0 rounded-[5px] bg-warning-100 px-1.5 py-px text-[11px] font-medium text-warning-900">
+      {label}
+    </span>
+  );
+};
 
 /**
- * Phone: the term as a timeline, oldest first. Taken periods carry the headcount
- * and what the class earned; the first one that still needs 點名 is the loud card
- * in its place; later ones are dimmed. Long lessons fold around that card
- * (`buildTimeline`) so an ongoing class with thirty periods doesn't push it away.
+ * 手機「時段」分頁（2026-12 改版）：最上面是下一堂（大顆點名＋預計會來幾人），接著一行
+ * 「已上幾堂 · 平均 · 收入」＋加一堂，再來是已上的堂，新的在上、照月份分組。平常的時間在課名下
+ * 講過一次，列上只寫日期；不一樣的那堂才多一個小標籤。整列點下去就是那堂的點名紀錄。
  */
 const PeriodSection = ({
   lesson,
-  periods,
+  periods: unsortedPeriods,
   headcounts,
   revenues,
-  termRevenues,
   note,
 }: {
-  /** 標題下的一行灰字：這一期上到哪、平均幾人、收多少。 */
+  /** 「已上 9 堂 · 平均 7.4 人 · 累計 $20,825」。 */
   note?: React.ReactNode;
   lesson: Lesson;
   periods: Period[];
@@ -53,65 +88,95 @@ const PeriodSection = ({
   headcounts: Map<number, number>;
   /** Revenue per period id (taken periods only) — empty while it loads. */
   revenues: Map<number, number>;
-  /** 整期攤進這堂的收入（含在 revenues 裡）：「整期 5 人 $1,600」。 */
-  termRevenues?: Map<number, { amount: number; count: number }>;
 }) => {
   const [showEarlier, setShowEarlier] = useState(false);
   const [showLater, setShowLater] = useState(false);
-  const timeline = buildTimeline(periods, { showEarlier, showLater, now: new Date() });
-  const lastId = lesson.kind === "fixed" && periods.length > 1 ? periods.at(-1)?.id : undefined;
+  const periods = useMemo(() => [...unsortedPeriods].sort(byStart), [unsortedPeriods]);
+  const usual = useMemo(() => usualSchedule(periods), [periods]);
+  const focusId = buildTimeline(periods, { now: new Date() }).focusId;
+  const focusIndex = periods.findIndex((p) => p.id === focusId);
+  const focus = focusIndex === -1 ? null : periods[focusIndex];
+  const dueBy = endOfDay(new Date()).getTime();
+
+  // 已上的（含過期還沒點的）新的在上；還沒到的收在下一堂卡片下面。
+  const past = periods.filter((p) => p.id !== focusId && (p.attendanceTakenAt || new Date(p.startTime).getTime() <= dueBy)).reverse();
+  const later = periods.filter((p) => p.id !== focusId && !p.attendanceTakenAt && new Date(p.startTime).getTime() > dueBy);
+  const shownPast = showEarlier ? past : past.slice(0, RECENT_SHOWN);
+  const hiddenPast = past.slice(shownPast.length);
+  const hiddenMonths = [...new Set(hiddenPast.map((p) => monthLabel(new Date(p.startTime))))];
+  const numberOf = (period: Period) => periods.indexOf(period) + 1;
 
   return (
-    <div className="flex flex-col px-5 pt-3">
-      <div className="flex items-center justify-between">
-        <h3 className="text-[17px] font-semibold text-ink">
-          時段 <span className="font-normal text-ink-3">{periods.length} 堂</span>
-        </h3>
-        <AddPeriodForm lessonId={lesson.id} periods={periods} />
-      </div>
-      {note && <p className="text-[13px] tabular-nums text-ink-3">{note}</p>}
+    <div className="flex flex-col px-5 pt-4">
       {periods.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 py-8">
-          <KiwiMascot pose="stand-34" className="w-20" />
-          <p className="text-sm text-neutral-600">還沒有排任何時段</p>
-        </div>
+        <>
+          <div className="flex justify-end">
+            <AddPeriodForm lessonId={lesson.id} periods={periods} />
+          </div>
+          <div className="flex flex-col items-center gap-2 py-8">
+            <KiwiMascot pose="stand-34" className="w-20" />
+            <p className="text-sm text-neutral-600">還沒有排任何時段</p>
+          </div>
+        </>
       ) : (
         <>
-          {timeline.earlierHidden > 0 && (
+          {focus && (
+            <ol>
+              <FocusPeriodCard period={focus} number={focusIndex + 1} usual={usual} />
+            </ol>
+          )}
+          {later.length > 0 && (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="mt-1 self-start px-2 text-primary-900"
+                aria-expanded={showLater}
+                onClick={() => setShowLater(!showLater)}
+              >
+                {showLater ? "收起之後的時段" : `之後還有 ${later.length} 堂`}
+              </Button>
+              {showLater && (
+                <ol className="flex flex-col">
+                  {later.map((period) => (
+                    <PeriodRow key={period.id} period={period} number={numberOf(period)} usual={usual} />
+                  ))}
+                </ol>
+              )}
+            </>
+          )}
+
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <p className="min-w-0 text-[13px] tabular-nums text-ink-3">{note}</p>
+            <AddPeriodForm lessonId={lesson.id} periods={periods} />
+          </div>
+
+          {groupByMonth(shownPast).map((month) => (
+            <section key={month.key} aria-label={month.label}>
+              <h4 className="pt-3 pb-1 text-[13px] font-bold text-ink-2">{month.label}</h4>
+              <ol className="flex flex-col">
+                {month.periods.map((period) => (
+                  <PeriodRow
+                    key={period.id}
+                    period={period}
+                    number={numberOf(period)}
+                    usual={usual}
+                    attended={headcounts.get(period.id)}
+                    revenue={revenues.get(period.id)}
+                  />
+                ))}
+              </ol>
+            </section>
+          ))}
+          {hiddenPast.length > 0 && (
             <Button
               variant="ghost"
               size="sm"
               className="mt-1 self-start px-2 text-primary-900"
               onClick={() => setShowEarlier(true)}
             >
-              看更早的 {timeline.earlierHidden} 堂
-            </Button>
-          )}
-          <ol className="mt-1 flex flex-col">
-            {timeline.rows.map(({ period, number }) =>
-              period.id === timeline.focusId ? (
-                <FocusPeriodCard key={period.id} period={period} number={number} />
-              ) : (
-                <PeriodRow
-                  key={period.id}
-                  period={period}
-                  number={number}
-                  isLast={period.id === lastId}
-                  attended={headcounts.get(period.id)}
-                  revenue={revenues.get(period.id)}
-                  termRevenue={termRevenues?.get(period.id)}
-                />
-              )
-            )}
-          </ol>
-          {timeline.laterHidden > 0 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="mt-1 self-start px-2 text-primary-900"
-              onClick={() => setShowLater(true)}
-            >
-              之後還有 {timeline.laterHidden} 堂
+              看更早的 {hiddenPast.length} 堂
+              {hiddenMonths.length > 0 && hiddenMonths.length <= 2 && `（${hiddenMonths.join("、")}）`}
             </Button>
           )}
         </>
@@ -125,10 +190,11 @@ const PeriodSection = ({
  * Fixed-term lessons read like a timetable — oldest first, so the periods
  * already taught sit above the ones still to come (a term is at most a handful
  * of periods). Ongoing lessons grow without end, so they stay newest first.
+ * 下一堂（大顆點名＋預計會來）放在最上面，跟手機同一張卡。
  */
 export const PeriodColumn = ({
   lesson,
-  periods,
+  periods: unsortedPeriods,
   headcounts,
   activePeriodId,
   onViewRecord,
@@ -150,20 +216,12 @@ export const PeriodColumn = ({
   onViewRecord?: (periodId: number) => void;
   className?: string;
 }) => {
-  const { firstPendingPeriodId } = periodMarkers(periods);
-
-  const months: { key: string; label: string; periods: Period[] }[] = [];
-  for (const period of lesson.kind === "fixed" ? periods : [...periods].reverse()) {
-    const start = new Date(period.startTime);
-    const key = format(start, "yyyy-MM");
-    let month = months.at(-1);
-    if (!month || month.key !== key) {
-      const sameYear = start.getFullYear() === new Date().getFullYear();
-      month = { key, label: sameYear ? `${start.getMonth() + 1} 月` : format(start, "yyyy 年 M 月"), periods: [] };
-      months.push(month);
-    }
-    month.periods.push(period);
-  }
+  const periods = useMemo(() => [...unsortedPeriods].sort(byStart), [unsortedPeriods]);
+  const usual = useMemo(() => usualSchedule(periods), [periods]);
+  const firstPendingPeriodId = periods.find((period) => !period.attendanceTakenAt)?.id;
+  const focusId = buildTimeline(periods, { now: new Date() }).focusId;
+  const focusIndex = periods.findIndex((p) => p.id === focusId);
+  const months = groupByMonth(lesson.kind === "fixed" ? periods : [...periods].reverse());
 
   return (
     <section
@@ -179,6 +237,11 @@ export const PeriodColumn = ({
         </div>
         <AddPeriodForm lessonId={lesson.id} periods={periods} />
       </div>
+      {focusIndex !== -1 && (
+        <ol className="mt-1 max-w-md">
+          <FocusPeriodCard period={periods[focusIndex]} number={focusIndex + 1} usual={usual} />
+        </ol>
+      )}
       {periods.length === 0 ? (
         <p className="py-6 text-sm text-ink-3">還沒有排任何時段</p>
       ) : (
@@ -202,6 +265,7 @@ export const PeriodColumn = ({
                     <DensePeriodRow
                       key={period.id}
                       period={period}
+                      usual={usual}
                       attended={headcounts.get(period.id)}
                       canCheck={period.id === firstPendingPeriodId}
                       active={period.id === activePeriodId}
@@ -219,7 +283,10 @@ export const PeriodColumn = ({
   );
 };
 
-/** Everything a period row can do — shared by the phone timeline and the desktop column. */
+const MENU_ITEM =
+  "flex gap-2 items-center rounded-lg px-2.5 py-2 text-sm text-neutral-700 hover:bg-neutral-100 cursor-pointer";
+
+/** Everything a period row can do — shared by the phone list and the desktop column. */
 const usePeriodActions = (period: Period, onViewRecord?: (periodId: number) => void) => {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -257,6 +324,7 @@ const usePeriodActions = (period: Period, onViewRecord?: (periodId: number) => v
   };
 
   const handleViewAttendance = () => {
+    setMenuOpen(false);
     if (onViewRecord) {
       onViewRecord(period.id);
       return;
@@ -308,40 +376,35 @@ const usePeriodActions = (period: Period, onViewRecord?: (periodId: number) => v
         onClose={() => setMenuOpen(false)}
       >
         <div className="flex flex-col gap-1 p-1.5">
+          {/* 整列點下去就是點名紀錄；選單裡也放一個，不知道列可以點的人才找得到。 */}
+          {attended && (
+            <button className={MENU_ITEM} onClick={handleViewAttendance}>
+              <ClipboardList className="w-4 h-4" />
+              看點名紀錄
+            </button>
+          )}
           {/* Re-dating stays available after 點名: moving a period keeps its
               records (see the PATCH route), and the mis-dated ones are exactly
               the periods that need moving. */}
-          <button
-            className="flex gap-2 items-center rounded-lg px-2.5 py-2 text-sm text-neutral-700 hover:bg-neutral-100 cursor-pointer"
-            onClick={handleEditTime}
-          >
+          <button className={MENU_ITEM} onClick={handleEditTime}>
             <CalendarCog className="w-4 h-4" />
-            修改時間
+            改日期／時間
           </button>
           {!attended && (
-            <button
-              className="flex gap-2 items-center rounded-lg px-2.5 py-2 text-sm text-neutral-700 hover:bg-neutral-100 cursor-pointer"
-              onClick={handleDelete}
-            >
+            <button className={MENU_ITEM} onClick={handleDelete}>
               <Trash className="w-4 h-4" />
               刪除
             </button>
           )}
           {attended && (
             <>
-              <button
-                className="flex gap-2 items-center rounded-lg px-2.5 py-2 text-sm text-neutral-700 hover:bg-neutral-100 cursor-pointer"
-                onClick={handleUpdate}
-              >
+              <button className={MENU_ITEM} onClick={handleUpdate}>
                 <PencilLine className="w-4 h-4" />
-                修改
+                修改點名
               </button>
-              <button
-                className="flex gap-2 items-center rounded-lg px-2.5 py-2 text-sm text-neutral-700 hover:bg-neutral-100 cursor-pointer"
-                onClick={handleReset}
-              >
+              <button className={MENU_ITEM} onClick={handleReset}>
                 <Eraser className="w-4 h-4" />
-                重置
+                重置點名
               </button>
             </>
           )}
@@ -363,6 +426,7 @@ const usePeriodActions = (period: Period, onViewRecord?: (periodId: number) => v
 
 const DensePeriodRow = ({
   period,
+  usual,
   attended: attendedCount,
   canCheck,
   active = false,
@@ -370,6 +434,7 @@ const DensePeriodRow = ({
   revenue,
 }: {
   period: Period;
+  usual: UsualSchedule | null;
   attended: number | undefined;
   canCheck: boolean;
   active?: boolean;
@@ -404,11 +469,12 @@ const DensePeriodRow = ({
               : "border-[1.5px] border-neutral-300"
         }`}
       />
-      <span className="w-20 shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums text-neutral-900">
+      <span className="shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums text-neutral-900">
         {format(startTime, "M/d")}（{WEEKDAYS[startTime.getDay()]}）
       </span>
-      <span className={`min-w-0 truncate tabular-nums text-ink-3 ${wide ? "w-28 text-sm" : "flex-1 text-xs"}`}>
-        {format(startTime, "HH:mm")}–{format(new Date(period.endTime), "HH:mm")}
+      {/* 平常的時間寫在課名下；這裡只標跟平常不一樣的。 */}
+      <span className={`flex min-w-0 items-center ${wide ? "w-36" : "flex-1"}`}>
+        <DeviationTag period={period} usual={usual} />
       </span>
       {attended ? (
         <span className={`tabular-nums text-neutral-600 ${wide ? "w-20 text-sm" : "text-[13px]"}`}>{attendedCount ?? 0} 人</span>
@@ -437,6 +503,10 @@ const DensePeriodRow = ({
           {attended && revenue != null ? `$${formatMoney(revenue)}` : <span className="text-ink-3">—</span>}
         </span>
       )}
+      <ChevronRight
+        aria-hidden="true"
+        className={`size-4 shrink-0 ${attended ? "text-ink-3" : "invisible"} ${wide ? "" : "ml-auto"}`}
+      />
       {menuButton(
         `size-8 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 ${menuOpen ? "opacity-100" : ""}`
       )}
@@ -449,17 +519,23 @@ const DensePeriodRow = ({
   );
 };
 
-// 月日不補零，跟今天頁、點名頁、收款卡片同一種寫法。
-const dateLabel = (date: Date) => `${format(date, "M/d")}（${WEEKDAYS[date.getDay()]}）`;
-const timeLabel = (period: Period) =>
-  `${format(new Date(period.startTime), "HH:mm")}–${format(new Date(period.endTime), "HH:mm")}`;
-
 /**
- * Phone: the one period that can be checked right now. Overdue or today → the
- * loud 點名; a future one is just "下一堂", still checkable early.
+ * The one period that can be checked right now. Overdue or today → the loud 點名;
+ * a future one is just "下一堂", still checkable early. 有人登記「預計會來」就寫幾個人。
  */
-const FocusPeriodCard = ({ period, number }: { period: Period; number: number }) => {
+const FocusPeriodCard = ({
+  period,
+  number,
+  usual,
+}: {
+  period: Period;
+  number: number;
+  usual: UsualSchedule | null;
+}) => {
   const { handleCheck, menuButton, overlays } = usePeriodActions(period);
+  // 只查這一堂（一個請求），不是每列都查。
+  const { data: bookings } = useGetPeriodBookingsQuery({ id: period.lessonId, periodId: period.id });
+  const bookedCount = bookings?.bookings.length ?? 0;
   const startTime = new Date(period.startTime);
   const today = isToday(startTime);
   const isDue = startTime.getTime() <= endOfDay(new Date()).getTime();
@@ -473,7 +549,7 @@ const FocusPeriodCard = ({ period, number }: { period: Period; number: number })
   return (
     <li
       aria-label={isDue ? "還沒點名" : "下一堂"}
-      className={`-mx-3 my-1 flex items-center gap-2.5 rounded-xl py-3 pr-1.5 pl-3 ${
+      className={`-mx-3 my-1 flex list-none items-center gap-2.5 rounded-xl py-3 pr-1.5 pl-3 ${
         isDue && !today ? "bg-warning-100" : "bg-primary-50"
       }`}
     >
@@ -487,10 +563,12 @@ const FocusPeriodCard = ({ period, number }: { period: Period; number: number })
         >
           {label} · 第 {number} 堂
         </p>
-        <p className="mt-0.5 truncate text-[17px] font-bold tabular-nums text-neutral-900">
-          {dateLabel(startTime)}
-          <span className="ml-1.5 text-sm font-medium text-neutral-700">{format(startTime, "HH:mm")}</span>
+        <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[17px] font-bold tabular-nums text-neutral-900">
+          <span className="truncate">{dateLabel(startTime)}</span>
+          {today && <span className="text-sm font-medium text-neutral-700">{format(startTime, "HH:mm")}</span>}
+          <DeviationTag period={period} usual={usual} />
         </p>
+        {bookedCount > 0 && <p className="mt-0.5 text-[13px] text-ink-2">預計會來 {bookedCount} 人</p>}
       </div>
       <Button variant={isDue ? "primary" : "secondary"} onClick={handleCheck}>
         點名
@@ -502,23 +580,21 @@ const FocusPeriodCard = ({ period, number }: { period: Period; number: number })
 };
 
 /**
- * Phone: one line per period. Taken ones show the headcount and revenue and open
- * the record; the rest say whether they are overdue or how far away they are.
+ * Phone: one line per period — 日期（週）、異動標籤、人數、收入、›。已點名的整列點下去看紀錄；
+ * 過期還沒點的給「補點名」，還沒到的寫幾天後。
  */
 const PeriodRow = ({
   period,
   number,
-  isLast,
+  usual,
   attended: attendedCount,
   revenue,
-  termRevenue,
 }: {
   period: Period;
   number: number;
-  isLast: boolean;
-  attended: number | undefined;
-  revenue: number | undefined;
-  termRevenue?: { amount: number; count: number };
+  usual: UsualSchedule | null;
+  attended?: number;
+  revenue?: number;
 }) => {
   const { handleCheck, handleViewAttendance, menuButton, overlays } = usePeriodActions(period);
   const startTime = new Date(period.startTime);
@@ -529,42 +605,27 @@ const PeriodRow = ({
 
   return (
     <li
-      className={`-mx-2 flex min-h-13 items-center gap-2.5 rounded-lg border-b border-line pr-1 pl-2 last:border-b-0 ${
+      data-period-number={number}
+      className={`-mx-2 flex min-h-13 items-center gap-2.5 rounded-lg border-b border-line pl-2 last:border-b-0 ${
         attended ? "cursor-pointer hover:bg-primary-50" : ""
       }`}
       onClick={attended ? handleViewAttendance : undefined}
     >
       <span
-        aria-hidden="true"
-        className={`grid size-7 shrink-0 place-items-center rounded-full ${
-          attended
-            ? "bg-primary-100 text-primary-900"
-            : overdue
-              ? "border-2 border-warning-500"
-              : "border-2 border-dashed border-neutral-300"
+        className={`flex min-w-0 flex-1 items-center gap-1.5 text-[15px] font-semibold tabular-nums ${
+          attended ? "text-neutral-900" : "text-neutral-600"
         }`}
       >
-        {attended && <Check className="size-4" strokeWidth={3} />}
+        <span className="shrink-0">{dateLabel(startTime)}</span>
+        <DeviationTag period={period} usual={usual} />
       </span>
-      <div className="min-w-0 flex-1 tabular-nums">
-        <p className={`truncate text-[15px] font-semibold ${attended ? "text-neutral-900" : "text-neutral-600"}`}>
-          {dateLabel(startTime)}
-          <span className="ml-1.5 text-xs font-normal text-neutral-600">
-            第 {number} 堂{isLast && " · 最後一堂"}
-          </span>
-        </p>
-        {/* 時間只在跟別堂不一樣時才有用；每堂都印會把一整欄變成重複的噪音，所以收進一行小字。 */}
-        <p className="truncate text-xs text-neutral-600">
-          {timeLabel(period)}
-          {attended && termRevenue && ` · 整期 $${formatMoney(termRevenue.amount)}`}
-        </p>
-      </div>
       {attended ? (
-        <span className="flex shrink-0 items-center gap-2.5 text-sm tabular-nums">
+        <span className="flex shrink-0 items-center gap-3 text-sm tabular-nums">
           <span className="text-neutral-700">{attendedCount ?? 0} 人</span>
-          {revenue !== undefined && (
-            <span className="min-w-14 text-right font-bold text-neutral-900">${formatMoney(revenue)}</span>
-          )}
+          <span className="min-w-14 text-right font-semibold text-neutral-900">
+            {revenue !== undefined ? `$${formatMoney(revenue)}` : ""}
+          </span>
+          <ChevronRight aria-hidden="true" className="size-4 text-ink-3" />
         </span>
       ) : overdue ? (
         // 醒目的那張卡只有一張；其他已經到了卻沒點名的時段也要有入口，不然只能從今天頁繞。
@@ -578,7 +639,7 @@ const PeriodRow = ({
       )}
       {/* Every row keeps its menu: any period can be mis-dated, including ones
           already checked — that is the Bailamore case. */}
-      {menuButton()}
+      {menuButton("text-ink-3")}
       <span className="contents" onClick={(e) => e.stopPropagation()}>
         {overlays}
       </span>

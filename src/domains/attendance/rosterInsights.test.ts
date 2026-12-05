@@ -6,6 +6,9 @@ import {
   headcountByPeriod,
   lastAttendedStartTime,
   lessonAttendanceRate,
+  missedThisTime,
+  recentPresence,
+  regularityOf,
   recentCells,
   sortRosterRows,
   trailingAbsenceRun,
@@ -300,7 +303,8 @@ describe("buildRosterRows / sortRosterRows", () => {
     const rows = buildRosterRows(roster, P);
     const snapshot = rows.map((r) => r.student.id);
 
-    expect(sortRosterRows(rows, "attention").map((r) => r.student.id)).toEqual([3, 2, 1]);
+    // 用卡的人沒來不往前排（只有整期學生的曠課算），所以 2 號不再排在 1 號前面。
+    expect(sortRosterRows(rows, "attention").map((r) => r.student.id)).toEqual([3, 1, 2]);
     expect(sortRosterRows(rows, "rate")[0].student.id).toBe(2);
     expect(sortRosterRows(rows, "name").map((r) => r.student.name)).toEqual([
       "王柏宇",
@@ -346,14 +350,16 @@ describe("lessonAttendanceRate", () => {
 });
 
 describe("attentionItems severity", () => {
-  it("no card is a warning; only drifting is danger", () => {
+  it("no card is a warning; drifting is only danger for 整期 students", () => {
     const items = attentionItems([
       student(1, "甲", cells(P, ["attended", "attended", "attended"]), okCards(0)),
       student(2, "乙", cells(P, ["attended", "absent", "absent"])),
+      student(3, "丙", cells(P, ["attended", "absent", "absent"]), { ...okCards(5), term: true }),
     ]);
-    expect(items.map((i) => [i.kind, i.severity])).toEqual([
-      ["no_card", "warning"],
-      ["consecutive_absence", "danger"],
+    expect(items.map((i) => [i.student.name, i.kind, i.severity])).toEqual([
+      ["甲", "no_card", "warning"],
+      ["丙", "consecutive_absence", "danger"],
+      ["乙", "consecutive_absence", "warning"],
     ]);
   });
 });
@@ -376,5 +382,30 @@ describe("recentCells", () => {
 
   it("shows the last ones once everything is taken", () => {
     expect(recentCells(row(Array(6).fill("attended")), 4).map((c) => c.periodId)).toEqual([2, 3, 4, 5]);
+  });
+});
+
+describe("recentPresence / regularityOf / missedThisTime", () => {
+  const W = [1, 2, 3, 4, 5, 6].map((i) => period(i, `2026-11-${String(i * 4).padStart(2, "0")}T11:30:00.000Z`));
+  const now = new Date("2026-11-26T00:00:00.000Z");
+
+  it("最近 4 堂點過名的，舊→新；還沒點的不算", () => {
+    const c = cells(W, ["attended", "absent", "attended", "attended", "absent", "not_started"]);
+    expect(recentPresence(c)).toEqual([false, true, true, false]);
+  });
+
+  it("常來＝最近 4 堂來 2 堂以上且 4 週內來過；4 週沒來＝很久沒來", () => {
+    expect(regularityOf(cells(W, ["absent", "absent", "attended", "absent", "attended", "not_started"]), now)).toBe("regular");
+    expect(regularityOf(cells(W, ["absent", "absent", "absent", "absent", "attended", "not_started"]), now)).toBe("occasional");
+    expect(regularityOf(cells(W, ["attended", "absent", "absent", "absent", "absent", "not_started"]), new Date("2026-12-31T00:00:00.000Z"))).toBe("lapsed");
+    expect(regularityOf(cells(W, ["absent", "absent", "absent", "absent", "absent", "not_started"]), now)).toBe("lapsed");
+  });
+
+  it("這堂沒來、之前 4 堂來了 2 堂以上才算「常來這次沒來」", () => {
+    const c = cells(W, ["attended", "attended", "absent", "absent", "attended", "not_started"]);
+    expect(missedThisTime(c, 3)).toBe(true);
+    expect(missedThisTime(c, 4)).toBe(true);
+    expect(missedThisTime(c, 5)).toBe(false); // 有來
+    expect(missedThisTime(cells(W, ["absent", "attended", "absent", "absent", "absent", "absent"]), 3)).toBe(false);
   });
 });

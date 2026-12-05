@@ -334,6 +334,10 @@ export async function POST(
       if (error instanceof CardExhaustedError) {
         return NextResponse.json({ error: "card_exhausted" }, { status: 409 });
       }
+      if (error.message === "Chosen card is not usable for this lesson") {
+        // 點名頁指定的卡不能用在這堂（過期、用完、資格不符）——整筆沒寫。
+        return NextResponse.json({ error: "card_not_usable" }, { status: 400 });
+      }
       if (error.message === "Attendance already taken") {
         // 另一位老師／小幫手先點完了——前端據此說明原因並帶去結果頁。
         return NextResponse.json({ error: "attendance_already_taken" }, { status: 409 });
@@ -379,6 +383,10 @@ export async function PUT(
       }
       if (error instanceof CardExhaustedError) {
         return NextResponse.json({ error: "card_exhausted" }, { status: 409 });
+      }
+      if (error.message === "Chosen card is not usable for this lesson") {
+        // 點名頁指定的卡不能用在這堂（過期、用完、資格不符）——整筆沒寫。
+        return NextResponse.json({ error: "card_not_usable" }, { status: 400 });
       }
     }
     console.error("[attendance] PUT failed", error);

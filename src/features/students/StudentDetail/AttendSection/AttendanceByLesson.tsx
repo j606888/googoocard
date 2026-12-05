@@ -19,7 +19,7 @@ const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
 
 const CELL_CLASS: Record<WeekCell, string> = {
   attended: "bg-primary-600",
-  absent: "bg-white border-2 border-danger-600",
+  absent: "bg-white border-[1.5px] border-neutral-300",
   unchecked: "bg-white border border-dashed border-ink-3/60",
   gap: "bg-[radial-gradient(circle,var(--color-neutral-300)_1.5px,transparent_2px)]",
   none: "",
@@ -27,17 +27,20 @@ const CELL_CLASS: Record<WeekCell, string> = {
 
 const CELL_TITLE: Record<WeekCell, string> = {
   attended: "出席",
-  absent: "缺席",
+  absent: "沒來",
   unchecked: "未點名",
   gap: "該週沒課",
   none: "",
 };
 
-/** 每一堂的狀態寫成字，不用膠囊：待確認要處理（琥珀）、缺席紅字、未點名淡字。 */
+/**
+ * 每一堂的狀態寫成字，不用膠囊：待確認要處理（琥珀）、沒來和未點名淡字。用卡上課的人想來再來，
+ * 沒來不是「缺席」、不用紅色（2026-12）。這份資料分不出整期的請假／曠課，整期的看課程頁「整期名單」。
+ */
 const STATUS_TEXT: Record<PeriodStatus | "pending", { label: string; className: string }> = {
   attended: { label: "出席", className: "text-ink-2" },
   pending: { label: "待確認", className: "font-semibold text-warning-800" },
-  absent: { label: "缺席", className: "font-semibold text-danger-700" },
+  absent: { label: "沒來", className: "text-ink-3" },
   unchecked: { label: "未點名", className: "text-ink-3" },
 };
 
@@ -47,8 +50,8 @@ const LANE_COLS = "grid-cols-[minmax(0,1fr)_auto] @lg:grid-cols-[200px_minmax(0,
 const shortDate = (date: string | Date) => format(new Date(date), "M/d");
 
 /**
- * 依課程：所有上過的課共用一條週軸，每門課一列、每週一格（出席／缺席／未點名／
- * 該週沒課）。點一列展開那門課的明細：出席數字、最長連續缺課、每一堂扣了哪張卡。
+ * 依課程：所有上過的課共用一條週軸，每門課一列、每週一格（出席／沒來／未點名／
+ * 該週沒課）。點一列展開那門課的明細：出席數字、最長連續沒來、每一堂扣了哪張卡。
  */
 const AttendanceByLesson = ({
   attendancesByLesson,
@@ -206,8 +209,8 @@ const LessonLane = ({
             {summary.attended}
             <span className="text-[13px] font-medium text-ink-3">/{summary.checked}</span>
           </span>
-          <span className={`text-[13px] ${summary.absent ? "text-danger-700" : "text-primary-800"}`}>
-            {summary.absent ? `缺 ${summary.absent}` : summary.checked ? "全勤" : "尚未點名"}
+          <span className={`text-[13px] ${summary.absent ? "text-ink-3" : "text-primary-800"}`}>
+            {summary.absent ? `沒來 ${summary.absent}` : summary.checked ? "每堂都來" : "尚未點名"}
           </span>
         </span>
       </button>
@@ -235,14 +238,14 @@ const LessonDetail = ({
         共 {lesson.totalPeriods} 堂 · 已點名 {summary.checked} 堂 · {range}
       </p>
       <p className="m-0 text-[15px] tabular-nums text-ink">
-        出席 <b className="font-semibold">{summary.attended}</b> 堂 · 缺席{" "}
-        <b className={`font-semibold ${summary.absent ? "text-danger-700" : ""}`}>{summary.absent}</b> 堂 · 出席率{" "}
+        出席 <b className="font-semibold">{summary.attended}</b> 堂 · 沒來{" "}
+        <b className="font-semibold">{summary.absent}</b> 堂 · 出席率{" "}
         <b className="font-semibold">{summary.rate === null ? "—" : `${summary.rate}%`}</b>
       </p>
       {streak && (
         <p className="m-0 flex items-center gap-2 text-[13px] text-ink-2">
           <CircleAlert aria-hidden="true" className="size-4 shrink-0 text-ink-3" />
-          {shortDate(streak.from.periodStartTime)} – {shortDate(streak.to.periodStartTime)} 連續缺了 {streak.length} 堂
+          {shortDate(streak.from.periodStartTime)} – {shortDate(streak.to.periodStartTime)} 連續 {streak.length} 堂沒來
           （第 {streak.from.periodNumber}–{streak.to.periodNumber} 堂）
         </p>
       )}

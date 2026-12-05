@@ -1,15 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { differenceInCalendarDays } from "date-fns";
-import { BookOpenText, ChevronDown, Copy, PencilLine, Plus, Trash } from "lucide-react";
+import { BookOpenText, CalendarPlus, ChevronDown, Copy, MoreHorizontal, PencilLine, Trash } from "lucide-react";
 import { toast } from "sonner";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import Drawer from "@/components/Drawer";
 import Field from "@/components/Field";
+import Menu from "@/components/Menu";
 import {
   useDeleteLessonGroupMutation,
   useRenameLessonGroupMutation,
@@ -17,11 +18,12 @@ import {
 import { Button } from "@/components/ui/button";
 import DanceStyleDot from "@/components/DanceStyleDot";
 import { danceStyleMeta } from "@/lib/danceStyleColors";
-import type { LessonSummary } from "@/store/slices/lessons";
-import { needsNextPeriod } from "./lessonGrouping";
+import { type LessonSummary, useCreatePeriodsMutation } from "@/store/slices/lessons";
 import { stashLessonClone } from "./lessonClone";
 import NextPeriodDrawer from "./NextPeriodDrawer";
 import {
+  scheduleSuggestion,
+  slotDateLabel,
   termProgress,
   termSummary,
   UNCLASSIFIED_KEY,
@@ -30,14 +32,12 @@ import {
   type SeriesTerm,
 } from "./lessonSeries";
 
-const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
-
 /**
- * 桌面的欄位：課種＋老師｜舞種·這一期｜幾位學生｜下一堂｜動作。不放表頭——每一格都寫成
+ * 桌面的欄位：課種＋老師｜舞種·這一期｜幾位學生｜下一堂｜⋯。不放表頭——每一格都寫成
  * 一句話（「Bachata · 第 7 期，上了 0 / 5 堂」「5 位學生」「下一堂 …」）。手機收成名稱下面兩行。
  */
 const COLS =
-  "lg:grid lg:grid-cols-[minmax(0,2.2fr)_minmax(0,2fr)_88px_minmax(0,1.3fr)_128px] lg:gap-4";
+  "lg:grid lg:grid-cols-[minmax(0,2.2fr)_minmax(0,2fr)_88px_minmax(0,1.6fr)_44px] lg:gap-4";
 
 const day = (iso: string, now: Date) => {
   const date = new Date(iso);
@@ -45,10 +45,7 @@ const day = (iso: string, now: Date) => {
 };
 
 const nextLabel = (lesson: LessonSummary, now: Date) => {
-  if (lesson.nextSessionDate) {
-    const next = new Date(lesson.nextSessionDate);
-    return `${format(next, "M/d")}（${WEEKDAYS[next.getDay()]}）${format(next, "HH:mm")}`;
-  }
+  if (lesson.nextSessionDate) return slotDateLabel(new Date(lesson.nextSessionDate));
   if (lesson.status === "finished") {
     return lesson.lastPeriodEnd ? `${day(lesson.lastPeriodEnd, now)} 結束` : "已結束";
   }
@@ -70,38 +67,40 @@ const peopleLabel = (lesson: LessonSummary) => {
 const styleTermLabel = (lesson: LessonSummary | null, series: LessonSeries) =>
   [lesson ? danceStyleMeta(lesson.danceStyle).label : null, termSummary(series)].filter(Boolean).join(" · ");
 
-const TermRow = ({ term, series, now }: { term: SeriesTerm; series: LessonSeries; now: Date }) => {
-  const { lesson, number } = term;
-  const running = lesson.status === "inProgress";
-  const title = number !== null ? `第 ${number} 期` : lesson.name;
-  return (
-    <li>
-      <Link
-        href={`/lessons/${lesson.id}`}
-        className={`flex min-h-12 items-center gap-3 border-t border-line py-2 pl-5 pr-2 text-[13px] text-ink-2 hover:bg-primary-50 lg:pl-0 ${COLS}`}
-      >
-        <span className="min-w-0 flex-1 lg:pl-5">
-          <span className="font-semibold text-ink">{title}</span>
-          {number !== null && lesson.name !== series.name && (
-            <span className="ml-2 text-neutral-600">{lesson.name}</span>
-          )}
-          <span className="block truncate text-xs text-neutral-600 lg:hidden">
-            {rangeLabel(lesson, now)} · {termProgress(lesson)}
-          </span>
-        </span>
-        <span className="hidden truncate tabular-nums lg:block">
+/** 打開「排一堂」抽屜：`editing` = 改剛一鍵排好的那一堂。 */
+export type ScheduleRequest = { lesson: LessonSummary; editing?: { startTime: Date; endTime: Date } };
+
+/** 「未分類」（沒歸課種、已結束的課）攤開後的一門課。 */
+const LooseLessonRow = ({ lesson, now }: { lesson: LessonSummary; now: Date }) => (
+  <li>
+    <Link
+      href={`/lessons/${lesson.id}`}
+      className={`flex min-h-12 items-center gap-3 border-t border-line py-2 pl-5 pr-2 text-[13px] text-ink-2 hover:bg-primary-50 lg:pl-0 ${COLS}`}
+    >
+      <span className="min-w-0 flex-1 lg:pl-5">
+        <span className="font-semibold text-ink">{lesson.name}</span>
+        <span className="block truncate text-xs text-neutral-600 lg:hidden">
           {rangeLabel(lesson, now)} · {termProgress(lesson)}
         </span>
-        <span className="hidden tabular-nums lg:block">{lesson.studentCount} 位學生</span>
-        <span className={`shrink-0 font-medium ${running ? "text-primary-700" : "text-neutral-600"}`}>
-          {running ? "進行中" : "已結束"}
-        </span>
-        <span aria-hidden="true" className="hidden lg:block" />
-      </Link>
-    </li>
-  );
-};
+      </span>
+      <span className="hidden truncate tabular-nums lg:block">
+        {rangeLabel(lesson, now)} · {termProgress(lesson)}
+      </span>
+      <span className="hidden tabular-nums lg:block">{lesson.studentCount} 位學生</span>
+      <span className="shrink-0 font-medium text-neutral-600">已結束</span>
+      <span aria-hidden="true" className="hidden lg:block" />
+    </Link>
+  </li>
+);
 
+const MENU_ITEM =
+  "flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 text-left text-sm text-ink hover:bg-primary-50";
+
+/**
+ * 一個課種一列。整列點了進「這一列代表的那一期」；下一堂排好了就寫日期，
+ * 持續開課沒排的話給一顆「＋ 排下一堂 · 12/11（五）19:30」，一按就排好（toast 上可以「改時間」）。
+ * 其他動作（排別的日期、開新一期、歷屆各期、改名、刪除）都收在列尾的 ⋯。
+ */
 const SeriesRow = ({
   series,
   now,
@@ -109,13 +108,14 @@ const SeriesRow = ({
 }: {
   series: LessonSeries;
   now: Date;
-  onSchedule: (lesson: LessonSummary) => void;
+  onSchedule: (request: ScheduleRequest) => void;
 }) => {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLButtonElement>(null);
   const lead = series.lead?.lesson ?? null;
-  // 沒歸課種的單一門課沒有「各期」可展開，整列直接進那門課。
-  const isSingle = series.groupId === null && series.key !== UNCLASSIFIED_KEY;
+  const isUnclassified = series.key === UNCLASSIFIED_KEY;
   const students = series.active.reduce((sum, term) => sum + term.lesson.studentCount, 0);
   const panelId = `series-${series.key}`;
   const [renaming, setRenaming] = useState(false);
@@ -123,6 +123,7 @@ const SeriesRow = ({
   const [newName, setNewName] = useState(series.name);
   const [renameGroup, { isLoading: isRenaming }] = useRenameLessonGroupMutation();
   const [deleteGroup, { isLoading: isDeleting }] = useDeleteLessonGroupMutation();
+  const [createPeriods, { isLoading: isScheduling }] = useCreatePeriodsMutation();
 
   const handleRename = async () => {
     const name = newName.trim();
@@ -150,180 +151,241 @@ const SeriesRow = ({
     }
   };
 
-  // 只有一期在開的課種，整列直接進那一期——不用先展開再選期。
-  const direct = isSingle ? lead : series.active.length === 1 ? series.active[0].lesson : null;
   const running = series.active.length > 0;
+  // 整列進哪裡：這一列代表的那一期；課種還沒有任何一期就進課種頁。「未分類」是攤開。
+  const href = isUnclassified
+    ? null
+    : lead
+      ? `/lessons/${lead.id}`
+      : series.groupId !== null
+        ? `/lessons/groups/${series.groupId}`
+        : null;
   const nextToday =
-    lead?.nextSessionDate && running && series.key !== UNCLASSIFIED_KEY
+    lead?.nextSessionDate && running && !isUnclassified
       ? differenceInCalendarDays(new Date(lead.nextSessionDate), now) === 0
       : false;
-  const next = lead && series.key !== UNCLASSIFIED_KEY ? nextLabel(lead, now) : "";
+  const next = lead && !isUnclassified ? nextLabel(lead, now) : "";
   const people = lead && running ? peopleLabel(lead) : "";
-  const cells = (
+  const suggestion = lead && running && !isUnclassified ? scheduleSuggestion(lead, now) : null;
+
+  const quickSchedule = async () => {
+    if (!lead || !suggestion) return;
+    if (!suggestion.slot) {
+      onSchedule({ lesson: lead });
+      return;
+    }
+    const slot = suggestion.slot;
+    try {
+      await createPeriods({
+        id: lead.id,
+        periods: [{ startTime: slot.startTime.toISOString(), endTime: slot.endTime.toISOString() }],
+      }).unwrap();
+    } catch {
+      toast.error("排課失敗，請再試一次");
+      return;
+    }
+    toast.success(`已排「${lead.name}」${slotDateLabel(slot.startTime)}`, {
+      action: { label: "改時間", onClick: () => onSchedule({ lesson: lead, editing: slot }) },
+    });
+  };
+
+  const nextText = next
+    ? nextToday
+      ? `今天 ${format(new Date(lead!.nextSessionDate!), "HH:mm")}`
+      : running
+        ? next === "還沒排"
+          ? "還沒排下一堂"
+          : `下一堂 ${next}`
+        : next
+    : "";
+
+  const scheduleButton = suggestion && (
+    <button
+      type="button"
+      onClick={quickSchedule}
+      disabled={isScheduling}
+      className="relative z-10 flex min-h-10 max-w-full cursor-pointer items-center truncate rounded-[10px] border border-primary-300 bg-primary-50 px-3.5 text-sm font-semibold text-primary-800 hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-300 disabled:opacity-60"
+    >
+      <span className="truncate">{suggestion.label}</span>
+    </button>
+  );
+  const nextNode = scheduleButton || (
+    <span className={nextToday ? "font-semibold text-primary-800" : ""}>{nextText}</span>
+  );
+
+  // ⋯ 裡的動作：以前「＋下一堂」與展開鈕底下的那些，一個都沒少。
+  const otherRunning = series.active.filter((term) => term.lesson.id !== lead?.id);
+  const latestNumber = series.terms[0]?.number ?? null;
+  const canNewTerm = !isUnclassified;
+  const canScheduleOther = Boolean(lead && running && !lead.endedAt);
+  const hasMenu = canScheduleOther || canNewTerm || series.groupId !== null || otherRunning.length > 0;
+  const menuAction = (action: () => void) => () => {
+    setMenuOpen(false);
+    action();
+  };
+
+  const titleClass =
+    "block truncate text-base font-medium text-ink lg:text-[15px] after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:rounded-lg focus-visible:after:ring-[3px] focus-visible:after:ring-inset focus-visible:after:ring-primary-300";
+  const title = (
     <>
-      <span className="flex min-w-0 flex-1 items-center gap-3">
-        <DanceStyleDot style={lead?.danceStyle} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-base font-medium text-ink lg:text-[15px]">
-            {series.name}
-            {people && <span className="ml-2 hidden text-[13px] font-normal text-ink-3 lg:inline">老師 {people}</span>}
-          </span>
-          {/* 手機的兩行摘要：舞種·這一期·幾位學生；下一堂·老師。 */}
-          <span className="block truncate text-[13px] text-ink-2 lg:hidden">
-            {[styleTermLabel(lead, series), running && `${students} 位學生`].filter(Boolean).join(" · ")}
-          </span>
-          {(next || people) && (
-            <span className="block truncate text-[13px] text-ink-2 lg:hidden">
-              {next && (
-                <span className={nextToday ? "font-semibold text-primary-800" : ""}>
-                  {nextToday
-                    ? `今天 ${format(new Date(lead!.nextSessionDate!), "HH:mm")}`
-                    : next === "還沒排"
-                      ? "還沒排下一堂"
-                      : running
-                        ? `下一堂 ${next}`
-                        : next}
-                </span>
-              )}
-              {next && people && " · "}
-              {people && `老師 ${people}`}
-            </span>
-          )}
-        </span>
-      </span>
-      <span className="hidden truncate text-[13px] text-ink-2 lg:block">{styleTermLabel(lead, series)}</span>
-      <span className="hidden text-[13px] tabular-nums text-ink-2 lg:block">{running ? `${students} 位學生` : ""}</span>
-      <span
-        className={`hidden truncate text-[13px] tabular-nums lg:block ${
-          nextToday ? "font-semibold text-primary-800" : "text-ink-2"
-        }`}
-      >
-        {next && (running ? (next === "還沒排" ? "還沒排下一堂" : `下一堂 ${next}`) : next)}
-      </span>
-      {/* 列尾動作疊在這一格上面（見下方）；手機只留展開鈕的位置。 */}
-      <span aria-hidden="true" className={`shrink-0 lg:w-[128px] max-lg:w-8`} />
+      {series.name}
+      {people && <span className="ml-2 hidden text-[13px] font-normal text-ink-3 lg:inline">老師 {people}</span>}
     </>
   );
 
-  const rowClass = `flex min-h-16 w-full cursor-pointer items-center gap-3 py-3 text-left hover:bg-primary-50 lg:min-h-13 lg:py-2.5 ${COLS}`;
-  const schedule = lead && series.active.length === 1 && needsNextPeriod(lead);
-
   return (
-    <li className="relative border-t border-line first:border-t-0">
-      {direct ? (
-        <Link href={`/lessons/${direct.id}`} className={rowClass}>
-          {cells}
-        </Link>
-      ) : (
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={() => setOpen(!open)}
-          className={rowClass}
-        >
-          {cells}
-        </button>
-      )}
-
-      {/* 動作疊在列尾：放在列的連結／按鈕裡面會變成互動元素包互動元素。 */}
-      <div className="absolute top-3 right-0 flex h-9 items-center gap-1 lg:top-2.5">
-        {schedule ? (
-          <Button
-            variant="text"
-            size="sm"
-            className="gap-1 max-lg:hidden"
-            onClick={() => onSchedule(lead)}
-          >
-            <Plus className="size-4" />
-            下一堂
-          </Button>
-        ) : (
-          isSingle &&
-          lead && (
-            <Button
-              variant="ghost"
-              size="iconSm"
-              className="text-neutral-600"
-              aria-label={`複製「${lead.name}」開新一期`}
-              title="開新一期"
-              onClick={openNewTerm}
-            >
-              <Copy className="size-4" />
-            </Button>
-          )
-        )}
-        {!isSingle && (
-          <Button
-            variant="ghost"
-            size="iconSm"
-            className="text-neutral-600"
-            aria-label={`${open ? "收起" : "展開"}「${series.name}」的各期與動作`}
-            aria-expanded={open}
-            aria-controls={panelId}
-            onClick={() => setOpen(!open)}
-          >
-            <ChevronDown className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} />
-          </Button>
-        )}
+    <li className="border-t border-line first:border-t-0">
+      <div className={`relative flex min-h-16 items-start gap-3 py-3 hover:bg-primary-50 lg:min-h-13 lg:items-center lg:py-2.5 ${COLS}`}>
+        <span className="flex min-w-0 flex-1 items-start gap-3 lg:items-center">
+          <DanceStyleDot style={lead?.danceStyle} className="mt-2 lg:mt-0" />
+          <span className="min-w-0 flex-1">
+            {/* 名稱是整列的連結（撐滿整列，見 after:inset-0）；列上的按鈕疊在它上面。 */}
+            {href ? (
+              <Link href={href} className={titleClass}>
+                {title}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={panelId}
+                onClick={() => setOpen(!open)}
+                className={`${titleClass} w-full cursor-pointer text-left`}
+              >
+                {title}
+                <ChevronDown
+                  aria-hidden="true"
+                  className={`ml-1 inline size-4 text-ink-3 transition-transform ${open ? "rotate-180" : ""}`}
+                />
+              </button>
+            )}
+            {/* 手機只留一行：下一堂（或一顆文字樣式的「排下一堂」）。舞種、期別、人數、老師都在
+                課程頁裡，列表上放了只是雜訊（2026-12 使用者回饋）。 */}
+            {suggestion ? (
+              <button
+                type="button"
+                onClick={quickSchedule}
+                disabled={isScheduling}
+                className="relative z-10 -my-1 flex min-h-9 max-w-full cursor-pointer items-center truncate text-[13px] font-semibold text-primary-800 hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-300 disabled:opacity-60 lg:hidden"
+              >
+                <span className="truncate">{suggestion.label}</span>
+              </button>
+            ) : (
+              nextText && <span className="block truncate text-[13px] text-ink-2 lg:hidden">{nextNode}</span>
+            )}
+          </span>
+        </span>
+        <span className="hidden truncate text-[13px] text-ink-2 lg:block">{styleTermLabel(lead, series)}</span>
+        <span className="hidden text-[13px] tabular-nums text-ink-2 lg:block">{running ? `${students} 位學生` : ""}</span>
+        <span className="hidden min-w-0 truncate text-[13px] tabular-nums text-ink-2 lg:block">{nextNode}</span>
+        <span className="relative z-10 -mt-1 -mr-2 shrink-0 lg:m-0 lg:justify-self-end">
+          {hasMenu && (
+            <>
+              <Button
+                ref={menuRef}
+                variant="ghost"
+                size="icon"
+                aria-label={`「${series.name}」的更多動作`}
+                aria-expanded={menuOpen}
+                aria-haspopup="menu"
+                onClick={() => setMenuOpen(!menuOpen)}
+                className="text-ink-2"
+              >
+                <MoreHorizontal className="size-5" />
+              </Button>
+              <Menu
+                open={menuOpen}
+                anchorEl={menuRef.current}
+                onClose={() => setMenuOpen(false)}
+                placement="bottom-end"
+                className="z-50 flex w-60 flex-col rounded-2xl bg-white p-1.5 shadow-[0_12px_40px_-12px_rgba(27,94,74,0.45)]"
+              >
+                <div role="menu" aria-label={`「${series.name}」的更多動作`} className="flex flex-col">
+                  {canScheduleOther && lead && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={MENU_ITEM}
+                      onClick={menuAction(() => onSchedule({ lesson: lead }))}
+                    >
+                      <CalendarPlus className="size-4 shrink-0" />
+                      排其他日期的一堂…
+                    </button>
+                  )}
+                  {canNewTerm && (
+                    <button type="button" role="menuitem" className={MENU_ITEM} onClick={menuAction(openNewTerm)}>
+                      <Copy className="size-4 shrink-0" />
+                      <span className="flex-1">開新一期</span>
+                      {latestNumber !== null && (
+                        <span className="text-xs text-ink-3">目前第 {latestNumber} 期</span>
+                      )}
+                    </button>
+                  )}
+                  {otherRunning.map((term) => (
+                    <Link
+                      key={term.lesson.id}
+                      role="menuitem"
+                      href={`/lessons/${term.lesson.id}`}
+                      className={MENU_ITEM}
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      <span className="size-4 shrink-0" aria-hidden="true" />
+                      <span className="flex-1 truncate">
+                        {term.number !== null ? `第 ${term.number} 期` : term.lesson.name}
+                      </span>
+                      <span className="text-xs text-primary-700">也在進行中</span>
+                    </Link>
+                  ))}
+                  {series.groupId !== null && (
+                    <>
+                      <Link
+                        role="menuitem"
+                        href={`/lessons/groups/${series.groupId}`}
+                        className={MENU_ITEM}
+                        onClick={() => setMenuOpen(false)}
+                      >
+                        <BookOpenText className="size-4 shrink-0" />
+                        <span className="flex-1">看歷屆各期</span>
+                        <span className="text-xs text-ink-3">課種頁</span>
+                      </Link>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={MENU_ITEM}
+                        onClick={menuAction(() => {
+                          setNewName(series.name);
+                          setRenaming(true);
+                        })}
+                      >
+                        <PencilLine className="size-4 shrink-0" />
+                        改名
+                      </button>
+                      {series.terms.length === 0 && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className={`${MENU_ITEM} text-danger-700 hover:bg-danger-50`}
+                          onClick={menuAction(() => setDeleting(true))}
+                        >
+                          <Trash className="size-4 shrink-0" />
+                          刪除
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              </Menu>
+            </>
+          )}
+        </span>
       </div>
 
-      {!isSingle && open && (
-        <div id={panelId}>
-          <ul>
-            {series.terms.map((term) => (
-              <TermRow key={term.lesson.id} term={term} series={series} now={now} />
-            ))}
-          </ul>
-          {series.groupId !== null && (
-            <div className="flex flex-wrap items-center gap-1 border-t border-line py-1.5 pl-3 lg:pl-3">
-              <Button variant="ghost" size="sm" className="gap-1 text-primary-700" asChild>
-                <Link href={`/lessons/groups/${series.groupId}`}>
-                  <BookOpenText className="size-4" />
-                  課種頁
-                </Link>
-              </Button>
-              <Button variant="ghost" size="sm" className="gap-1 text-primary-700" onClick={openNewTerm}>
-                <Plus className="size-4" />
-                開新一期
-              </Button>
-              {schedule && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="gap-1 text-primary-700 lg:hidden"
-                  onClick={() => onSchedule(lead)}
-                >
-                  <Plus className="size-4" />
-                  排下一堂
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="sm"
-                className="gap-1 text-neutral-600"
-                onClick={() => {
-                  setNewName(series.name);
-                  setRenaming(true);
-                }}
-              >
-                <PencilLine className="size-4" />
-                改名
-              </Button>
-              {series.terms.length === 0 && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="gap-1 text-danger-700"
-                  onClick={() => setDeleting(true)}
-                >
-                  <Trash className="size-4" />
-                  刪除
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
+      {isUnclassified && open && (
+        <ul id={panelId}>
+          {series.terms.map((term: SeriesTerm) => (
+            <LooseLessonRow key={term.lesson.id} lesson={term.lesson} now={now} />
+          ))}
+        </ul>
       )}
 
       {renaming && (
@@ -361,8 +423,8 @@ const SeriesRow = ({
 };
 
 /**
- * 「所有課程」：一個課種一列（手機是一張卡）。只有一期在開的課種，點了直接進那一期；
- * 其他期與課種的動作（課種頁、開新一期、改名）收在列尾的展開鈕裡。
+ * 「所有課程」：一個課種一列（手機是一張卡）。整列點了進正在開的那一期；
+ * 列尾 ⋯ 收著排別的日期、開新一期、歷屆各期、改名。「未分類」（沒歸課種的舊課）點了攤開。
  * 手機與桌面同一棵樹——手機把後面幾欄收成名稱下面的兩行摘要。
  */
 const SeriesList = ({
@@ -375,7 +437,15 @@ const SeriesList = ({
   /** 「開課中」依分部分區（`sectionByLocation`）；不傳就是一整張表。 */
   sections?: LocationSection[];
 }) => {
-  const [scheduling, setScheduling] = useState<LessonSummary | null>(null);
+  const [scheduling, setScheduling] = useState<ScheduleRequest | null>(null);
+  const drawer = scheduling && (
+    <NextPeriodDrawer
+      key={`${scheduling.lesson.id}-${scheduling.editing?.startTime.getTime() ?? "new"}`}
+      lesson={scheduling.lesson}
+      editing={scheduling.editing}
+      onClose={() => setScheduling(null)}
+    />
+  );
   if (sections) {
     return (
       <div className="flex flex-col gap-6">
@@ -385,14 +455,14 @@ const SeriesList = ({
             <SeriesTable series={section.series} now={now} onSchedule={setScheduling} />
           </section>
         ))}
-        {scheduling && <NextPeriodDrawer lesson={scheduling} onClose={() => setScheduling(null)} />}
+        {drawer}
       </div>
     );
   }
   return (
     <>
       <SeriesTable series={series} now={now} onSchedule={setScheduling} />
-      {scheduling && <NextPeriodDrawer lesson={scheduling} onClose={() => setScheduling(null)} />}
+      {drawer}
     </>
   );
 };
@@ -404,7 +474,7 @@ const SeriesTable = ({
 }: {
   series: LessonSeries[];
   now: Date;
-  onSchedule: (lesson: LessonSummary) => void;
+  onSchedule: (request: ScheduleRequest) => void;
 }) => {
   return (
     <div>

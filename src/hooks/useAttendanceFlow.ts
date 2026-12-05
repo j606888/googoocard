@@ -6,7 +6,14 @@ import {
   useGetAttendanceCardPreviewQuery,
   useGetAttendanceQuery,
   useGetLessonQuery,
+  useGetLessonStudentsQuery,
 } from "@/store/slices/lessons";
+import {
+  recentPresence,
+  regularityOf,
+  type Regularity,
+} from "@/domains/attendance/rosterInsights";
+import { cardChoicesPayload } from "./attendanceRows";
 import {
   attendanceProgress,
   attendanceRowTag,
@@ -40,6 +47,10 @@ export const useAttendanceFlow = ({
   const { data: lesson, isLoading: isLessonLoading } = useGetLessonQuery(lessonId);
   // 外殼（CheckPeriod / EditPeriod）也抓同一份，RTK Query 會共用快取、不會多打一次。
   const { data: records } = useGetAttendanceQuery({ id: Number(lessonId), periodId });
+  // 名冊每個人每堂有沒有來：點名列的小圓點、「最近常來／很久沒來」分組。名冊外的人沒有。
+  const { data: lessonStudents, isLoading: isLessonStudentsLoading } = useGetLessonStudentsQuery({
+    id: Number(lessonId),
+  });
 
   const [selectedIds, setSelectedIds] = useState<number[]>(defaultSelectedIds);
   const [keyword, setKeyword] = useState("");
@@ -108,6 +119,28 @@ export const useAttendanceFlow = ({
     }
     return lines;
   }, [cardPreviews]);
+  /** 學生 id → 最近 4 堂有沒有來（舊→新）＋來的頻率。只有名冊上的人。 */
+  const rosterPresence = useMemo(() => {
+    const now = new Date();
+    const map = new Map<number, { presence: boolean[]; regularity: Regularity }>();
+    for (const student of lessonStudents ?? []) {
+      map.set(student.id, {
+        presence: recentPresence(student.attendances),
+        regularity: regularityOf(student.attendances, now),
+      });
+    }
+    return map;
+  }, [lessonStudents]);
+
+  // 「這堂用哪張卡？」老師選的（學生 id → studentCardId）。送出時只帶有勾、有得選的人。
+  const [cardChoices, setCardChoices] = useState<Map<number, number>>(new Map());
+  const chooseCard = (studentId: number, studentCardId: number) =>
+    setCardChoices((prev) => new Map(prev).set(studentId, studentCardId));
+  const cardChoicesToSubmit = useMemo(
+    () => cardChoicesPayload(selectedIds, cardPreviews, cardChoices),
+    [selectedIds, cardPreviews, cardChoices]
+  );
+
   const progress = useMemo(
     () => attendanceProgress(selectedIds, attendStudentIds),
     [selectedIds, attendStudentIds]
@@ -138,7 +171,7 @@ export const useAttendanceFlow = ({
     /** 這次要點名的時段；undefined 代表 lesson 還沒載入或時段不屬於這堂課。 */
     period,
     /** 名單或課程還在第一次載入——外殼用來顯示骨架，免得名單先空白再跳出來。 */
-    isLoading: isStudentsLoading || isLessonLoading,
+    isLoading: isStudentsLoading || isLessonLoading || isLessonStudentsLoading,
     /** 已在課程名冊上的學生 id。 */
     attendStudentIds,
     /** 目前勾選的學生（維持 students 的原始順序）。 */
@@ -155,6 +188,15 @@ export const useAttendanceFlow = ({
     rowTags,
     /** 學生 id → 「進階6堂 · 扣完剩 3 堂」；沒有可講的不在裡面。 */
     cardLines,
+    /** 伺服器的選卡預覽原樣（換卡要看 `options`）。 */
+    cardPreviews,
+    /** 學生 id → 最近幾堂有沒有來＋來的頻率（只有名冊上的人）。 */
+    rosterPresence,
+    /** 老師換過的卡：學生 id → studentCardId。 */
+    cardChoices,
+    chooseCard,
+    /** 送出點名時的 `cardChoices`；沒有就是 undefined。 */
+    cardChoicesToSubmit,
     /** 頁首的「幾個人到了／應到幾個」。 */
     progress,
     lesson,

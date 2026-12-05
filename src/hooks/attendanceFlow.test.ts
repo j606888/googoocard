@@ -182,10 +182,10 @@ describe("attendanceRowTag", () => {
     ).toEqual({ tone: "danger", label: "未付 $3,200" });
   });
 
-  it("剩 1 堂", () => {
+  it("最後 1 堂", () => {
     expect(
       attendanceRowTag({ cardStatus: status({ usableSessions: 1, level: "low" }) })
-    ).toEqual({ tone: "warning", label: "剩 1 堂" });
+    ).toEqual({ tone: "warning", label: "最後 1 堂" });
   });
 
   it("這個時段已扣到卡：不標沒卡／剩幾堂，但仍標未付", () => {
@@ -202,14 +202,18 @@ describe("attendanceRowTag", () => {
 
 describe("rowCardLine", () => {
   it("says which card finishing attendance will use, in one line", () => {
-    expect(rowCardLine({ kind: "auto", cardName: "進階6堂", remainingAfter: 3 })).toBe(
-      "進階6堂 · 扣完剩 3 堂"
-    );
-    expect(rowCardLine({ kind: "covered", cardName: "進階6堂", remaining: 2 })).toBe(
-      "進階6堂 · 已扣，剩 2 堂"
+    const auto = (remainingAfter: number) =>
+      rowCardLine({ kind: "auto", studentCardId: 1, cardName: "進階6堂", remainingAfter, options: [] });
+    // 剩很多不講，快用完才講。
+    expect(auto(3)).toBe("進階6堂");
+    expect(auto(1)).toBe("進階6堂 · 扣完剩 1 堂");
+    expect(auto(0)).toBe("進階6堂 · 這次用完就沒了");
+    expect(rowCardLine({ kind: "covered", cardName: "進階6堂", remaining: 2 })).toBe("進階6堂 · 已扣");
+    expect(rowCardLine({ kind: "covered", cardName: "進階6堂", remaining: 0 })).toBe(
+      "進階6堂 · 已扣 · 這次用完就沒了"
     );
     expect(rowCardLine({ kind: "covered", cardName: null, remaining: null })).toBe("已付單堂");
-    expect(rowCardLine({ kind: "choose", count: 2 })).toBe("2 張卡可用 · 點完再選");
+    expect(rowCardLine({ kind: "choose", count: 2, options: [] })).toBe("2 張卡 · 選一張");
   });
 
   it("stays quiet when there is no card (the row tag already says so) or no preview yet", () => {

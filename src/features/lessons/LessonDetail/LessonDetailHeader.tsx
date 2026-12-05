@@ -10,6 +10,7 @@ import { lessonLevelLabel } from "@/lib/danceLevels";
 import { Button } from "@/components/ui/button";
 import InfoTip from "@/components/InfoTip";
 import { weeklyScheduleLabel } from "../lessonSchedule";
+import { usualSchedule, usualScheduleLabel } from "./PeriodSection/usualSchedule";
 
 /**
  * 這門課的基本資料（舞種、型態、老師、分部、時間、單堂價）：平常用不到，收在課名旁的 ⓘ，
@@ -49,6 +50,19 @@ export const LessonInfoTip = ({ lesson }: { lesson: Lesson }) => {
       </dl>
     </InfoTip>
   );
+};
+
+/**
+ * 課名下的一行：「每週四 19:30–20:30 · 老師 暘、又嘉」。平常的時間只在這裡講一次，
+ * 時段列就只寫日期、跟平常不一樣的才標（`scheduleDeviationLabel`）。電腦、手機頁首共用。
+ */
+export const LessonSubtitle = ({ lesson, className = "" }: { lesson: Lesson; className?: string }) => {
+  const parts = [
+    usualScheduleLabel(usualSchedule(lesson.periods ?? [])),
+    lesson.teachers.length > 0 ? `老師 ${lesson.teachers.map((t) => t.name).join("、")}` : null,
+  ].filter(Boolean);
+  if (parts.length === 0) return null;
+  return <p className={`text-sm tabular-nums text-ink-2 ${className}`}>{parts.join(" · ")}</p>;
 };
 
 /** 狀態寫成字，不用膠囊：進行中＝綠粗體，已結束＝灰。 */
@@ -94,12 +108,15 @@ const LessonDetailHeader = ({ lesson }: { lesson: Lesson }) => {
       </nav>
 
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-2">
-          <h1 className="min-w-0 truncate text-[26px] font-semibold leading-tight tracking-[-0.01em] text-ink">
-            {lesson.name}
-          </h1>
-          <LessonInfoTip lesson={lesson} />
-          <LessonStatusText finished={isFinished} />
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <h1 className="min-w-0 truncate text-[26px] font-semibold leading-tight tracking-[-0.01em] text-ink">
+              {lesson.name}
+            </h1>
+            <LessonInfoTip lesson={lesson} />
+            <LessonStatusText finished={isFinished} />
+          </div>
+          <LessonSubtitle lesson={lesson} />
         </div>
         {todayPeriod && (
           <Button asChild>

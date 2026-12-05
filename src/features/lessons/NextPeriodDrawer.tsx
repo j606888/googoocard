@@ -9,6 +9,8 @@ import {
   LessonSummary,
   useCreatePeriodsMutation,
   useEndLessonMutation,
+  useGetLessonQuery,
+  useUpdatePeriodMutation,
 } from "@/store/slices/lessons";
 import { nextPeriodDefault } from "./lessonGrouping";
 import { Button } from "@/components/ui/button";
@@ -22,18 +24,23 @@ const timeOption = (date: Date): Option | null =>
   generateTimeOptions().find((o) => o.value === format(date, "HH:mm")) ?? null;
 
 /**
- * 列表上的「＋下一堂」：持續開課的課，沿用上一堂的星期與時間一鍵排課。
+ * 列表上的「排其他日期的一堂…」：預設沿用上一堂的星期與時間，可以改日期、一次排幾週。
  * 老師、課卡、舞種都跟著課走，所以這裡只問時間。
+ *
+ * `editing`：列表「＋ 排下一堂」一鍵排好後，toast 上的「改時間」——改的是剛排的那一堂
+ * （照開始時間在課程裡找到它），不是再排一堂。
  */
 const NextPeriodDrawer = ({
   lesson,
   onClose,
+  editing,
 }: {
   lesson: LessonSummary;
   onClose: () => void;
+  editing?: { startTime: Date; endTime: Date };
 }) => {
-  const [defaults] = useState(() =>
-    nextPeriodDefault(lesson.lastPeriodStart, lesson.lastPeriodEnd, new Date())
+  const [defaults] = useState(
+    () => editing ?? nextPeriodDefault(lesson.lastPeriodStart, lesson.lastPeriodEnd, new Date())
   );
   const [date, setDate] = useState<Date | undefined>(defaults?.startTime ?? new Date());
   const [fromTime, setFromTime] = useState<Option | null>(
@@ -46,8 +53,10 @@ const NextPeriodDrawer = ({
   const [error, setError] = useState<string | null>(null);
   const [createPeriods, { isLoading }] = useCreatePeriodsMutation();
   const [endLesson, { isLoading: isEnding }] = useEndLessonMutation();
+  const [updatePeriod, { isLoading: isUpdating }] = useUpdatePeriodMutation();
+  const { data: detail } = useGetLessonQuery(lesson.id, { skip: !editing });
 
-  const weeks = batch ? BATCH_WEEKS : 1;
+  const weeks = batch && !editing ? BATCH_WEEKS : 1;
   const dates = date ? Array.from({ length: weeks }, (_, i) => addDays(date, i * 7)) : [];
 
   const handleSubmit = async () => {
@@ -66,7 +75,23 @@ const NextPeriodDrawer = ({
         endTime: new Date(`${day}T${toTime.value}:00+08:00`).toISOString(),
       };
     });
-    await createPeriods({ id: lesson.id, periods }).unwrap();
+    try {
+      if (editing) {
+        const period = detail?.periods.find(
+          (p) => new Date(p.startTime).getTime() === editing.startTime.getTime()
+        );
+        if (!period) {
+          setError("找不到剛排的那一堂，請到課程頁改時間");
+          return;
+        }
+        await updatePeriod({ id: lesson.id, periodId: period.id, ...periods[0] }).unwrap();
+      } else {
+        await createPeriods({ id: lesson.id, periods }).unwrap();
+      }
+    } catch {
+      setError(editing ? "改時間失敗，請再試一次" : "排課失敗，請再試一次");
+      return;
+    }
     onClose();
   };
 
@@ -79,11 +104,11 @@ const NextPeriodDrawer = ({
   return (
     <Drawer
       open
-      title="排下一堂"
-      submitText={weeks > 1 ? `新增 ${weeks} 堂` : "新增這一堂"}
+      title={editing ? "改時間" : "排一堂"}
+      submitText={editing ? "儲存" : weeks > 1 ? `新增 ${weeks} 堂` : "新增這一堂"}
       onClose={onClose}
       onSubmit={handleSubmit}
-      isLoading={isLoading}
+      isLoading={isLoading || isUpdating}
     >
       <div className="flex flex-col gap-4 pb-2">
         <p className="text-sm text-neutral-500">
@@ -100,7 +125,7 @@ const NextPeriodDrawer = ({
               setDate(d);
             }}
           />
-          {defaults && (
+          {defaults && !editing && (
             <p className="text-xs text-neutral-500">預設沿用上一堂的星期與時間</p>
           )}
         </div>
@@ -128,6 +153,7 @@ const NextPeriodDrawer = ({
           </div>
         </div>
 
+        {!editing && (
         <label className="flex items-start gap-2.5 text-sm text-neutral-700 cursor-pointer">
           <input
             type="checkbox"
@@ -144,10 +170,11 @@ const NextPeriodDrawer = ({
             )}
           </span>
         </label>
+        )}
 
         <FieldError>{error}</FieldError>
 
-        {lesson.kind === "ongoing" && (
+        {lesson.kind === "ongoing" && !editing && (
           <Button
             type="button"
             variant="ghost"

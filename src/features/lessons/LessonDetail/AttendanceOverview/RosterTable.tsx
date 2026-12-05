@@ -1,53 +1,45 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import StudentAvatar from "@/components/StudentAvatar";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { endOfDay, format, isToday } from "date-fns";
 import { Search } from "lucide-react";
-import {
-  sortRosterRows,
-  type RosterRow,
-  type RosterSort,
-} from "@/domains/attendance/rosterInsights";
+import type { RosterRow } from "@/domains/attendance/rosterInsights";
 import { studentDetailHref } from "@/lib/studentNav";
 import EmptyState from "@/components/EmptyState";
-import SegmentedTabs from "@/components/SegmentedTabs";
-import SortMenu, { type SortOption } from "@/components/SortMenu";
+import SortMenu from "@/components/SortMenu";
+import { groupRosterRows, rosterSubline, type StudentsTabSort } from "./studentsTab";
+import { ROSTER_SORTS } from "./RosterList";
+import CardStatusPill from "./CardStatusPill";
 
-const SORTS: SortOption<RosterSort>[] = [
-  { value: "attention", label: "需要注意優先", short: "需要注意" },
-  { value: "rate", label: "出席率低的優先", short: "出席率" },
-  { value: "name", label: "依姓名", short: "姓名" },
-];
-
+// 用卡的人想來再來，沒有「缺席」：有來實心、沒來空心，都不用紅色（整期學生的請假／曠課
+// 在「整期名單」分頁看，這裡的資料分不出請假）。
 const CELL_STYLES = {
-  attended: "bg-primary-500",
-  absent: "bg-danger-400",
-  not_started: "border-[1.5px] border-dashed border-neutral-300",
+  attended: "bg-primary-600",
+  absent: "border-[1.5px] border-neutral-300",
+  not_started: "border-[1.5px] border-dashed border-neutral-200",
 } as const;
-const CELL_LABELS = { attended: "出席", absent: "缺席", not_started: "還沒點名" } as const;
+const CELL_LABELS = { attended: "有來", absent: "沒來", not_started: "還沒點名" } as const;
 
-/** Width of the frozen 學生 column, in px — the 出席 column sticks right after it. */
-const NAME_COL = 200;
+/** Width of the frozen 學生 column, in px — the 來了 column sticks right after it. */
+const NAME_COL = 260;
 
 /**
- * Desktop roster: a spreadsheet with frozen panes. 學生 and 出席 stay put while
+ * Desktop roster: a spreadsheet with frozen panes. 學生 and 來了 stay put while
  * the dates scroll sideways — newest next to the names, older further right —
  * and the header stays put while the rows scroll. Only today and past periods
- * get a column; future ones have nothing to show yet.
+ * get a column; future ones have nothing to show yet. 預設依「常來／偶爾來／
+ * 一個月以上沒來」分組，組標題是表格裡的一列。
  */
 const RosterTable = ({
   rows,
-  attentionIds,
   takenPeriodIds,
   onViewPeriod,
   onOpenStudent,
 }: {
   rows: RosterRow[];
-  /** Students listed under 需要注意 — the 需要注意 filter. */
-  attentionIds: Set<number>;
   /** Periods with attendance taken — their column headers open the record. */
   takenPeriodIds?: Set<number>;
   onViewPeriod?: (periodId: number) => void;
@@ -55,18 +47,18 @@ const RosterTable = ({
   onOpenStudent?: (studentId: number) => void;
 }) => {
   const pathname = usePathname();
-  const [sort, setSort] = useState<RosterSort>("attention");
-  const [onlyAttention, setOnlyAttention] = useState(false);
+  const [sort, setSort] = useState<StudentsTabSort>("grouped");
   const [query, setQuery] = useState("");
 
-  const visible = useMemo(() => {
+  const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return sortRosterRows(rows, sort).filter(
-      (row) =>
-        (!onlyAttention || attentionIds.has(row.student.id)) &&
-        (!q || row.student.name.toLowerCase().includes(q))
-    );
-  }, [rows, sort, onlyAttention, attentionIds, query]);
+    return groupRosterRows(rows, sort)
+      .map((group) => ({
+        ...group,
+        rows: q ? group.rows.filter((row) => row.student.name.toLowerCase().includes(q)) : group.rows,
+      }))
+      .filter((group) => group.rows.length > 0);
+  }, [rows, sort, query]);
 
   if (rows.length === 0) {
     return (
@@ -90,15 +82,6 @@ const RosterTable = ({
         <h2 className="mr-1 text-base font-semibold text-ink">
           名單 <span className="font-normal text-ink-3">{rows.length} 位</span>
         </h2>
-        <SegmentedTabs
-          ariaLabel="名單範圍"
-          value={onlyAttention ? "attention" : "all"}
-          onChange={(value) => setOnlyAttention(value === "attention")}
-          options={[
-            { value: "all", label: "全部" },
-            { value: "attention", label: "需要注意", hint: attentionIds.size },
-          ]}
-        />
         <span className="flex-1" />
         <label className="flex h-9 w-48 items-center gap-2 rounded-lg bg-band px-3 focus-within:ring-[3px] focus-within:ring-primary-300">
           <Search className="size-4 shrink-0 text-ink-3" />
@@ -110,7 +93,7 @@ const RosterTable = ({
             className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-ink-3"
           />
         </label>
-        <SortMenu sort={sort} options={SORTS} onChange={setSort} />
+        <SortMenu sort={sort} options={ROSTER_SORTS} onChange={setSort} />
       </div>
 
       <div className="max-h-[600px] overflow-auto">
@@ -127,7 +110,7 @@ const RosterTable = ({
                 className="sticky top-0 z-30 w-16 min-w-16 border-r border-b border-neutral-200 bg-white px-3.5 py-3 text-right font-medium text-neutral-500 shadow-[6px_0_8px_-6px_rgba(16,28,23,0.18)]"
                 style={{ left: NAME_COL }}
               >
-                出席
+                來了
               </th>
               {columnIndexes.map(({ cell }) => {
                 const today = isToday(new Date(cell.startTime));
@@ -157,71 +140,89 @@ const RosterTable = ({
             </tr>
           </thead>
           <tbody>
-            {visible.map((row) => (
-              <tr key={row.student.id} className="group">
-                <td
-                  className="sticky left-0 z-10 border-b border-neutral-100 bg-white px-4 py-2 group-hover:bg-neutral-50"
-                  style={{ width: NAME_COL, minWidth: NAME_COL, maxWidth: NAME_COL }}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <StudentAvatar src={row.student.avatarUrl} alt="" width={28} height={28} className="shrink-0 rounded-full" />
-                    {onOpenStudent ? (
-                      <button
-                        type="button"
-                        onClick={() => onOpenStudent(row.student.id)}
-                        className="cursor-pointer truncate text-left text-sm font-semibold text-neutral-900 hover:text-primary-700"
-                      >
-                        {row.student.name}
-                      </button>
-                    ) : (
-                      <Link
-                        href={studentDetailHref(row.student.id, pathname)}
-                        className="truncate text-sm font-semibold text-neutral-900 hover:text-primary-700"
-                      >
-                        {row.student.name}
-                      </Link>
-                    )}
-                  </span>
-                </td>
-                <td
-                  className={`sticky z-10 border-r border-b border-neutral-100 border-r-neutral-200 bg-white px-3.5 py-2 text-right font-semibold whitespace-nowrap tabular-nums shadow-[6px_0_8px_-6px_rgba(16,28,23,0.18)] group-hover:bg-neutral-50 ${
-                    row.taken > 0 && row.attended / row.taken < 0.8 ? "text-danger-700" : "text-neutral-700"
-                  }`}
-                  style={{ left: NAME_COL }}
-                >
-                  {row.attended}/{row.taken}
-                </td>
-                {columnIndexes.map(({ cell, index }) => {
-                  const status = row.cells[index].status;
-                  const label = `${format(new Date(cell.startTime), "M/d")} ${CELL_LABELS[status]}`;
-                  return (
-                    <td
-                      key={cell.periodId}
-                      className="border-b border-neutral-100 text-center group-hover:bg-neutral-50"
+            {groups.map((group) => (
+              <Fragment key={group.key}>
+                {group.title && (
+                  <tr>
+                    <th
+                      scope="colgroup"
+                      className="sticky left-0 z-10 border-b border-neutral-100 bg-white px-4 pt-4 pb-1.5 text-left text-[13px] font-semibold text-ink-2"
+                      style={{ width: NAME_COL, minWidth: NAME_COL }}
                     >
-                      <span
-                        role="img"
-                        aria-label={label}
-                        title={label}
-                        className={`inline-block size-3.5 rounded-full align-middle ${CELL_STYLES[status]}`}
-                      />
+                      {group.title} <span className="font-medium text-ink-3">{group.rows.length}</span>
+                    </th>
+                    <td colSpan={columnIndexes.length + 1} className="border-b border-neutral-100" />
+                  </tr>
+                )}
+                {group.rows.map((row) => (
+                  <tr key={row.student.id} className="group">
+                    <td
+                      className="sticky left-0 z-10 border-b border-neutral-100 bg-white px-4 py-2 group-hover:bg-neutral-50"
+                      style={{ width: NAME_COL, minWidth: NAME_COL, maxWidth: NAME_COL }}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <StudentAvatar src={row.student.avatarUrl} alt="" width={28} height={28} className="shrink-0 rounded-full" />
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          {onOpenStudent ? (
+                            <button
+                              type="button"
+                              onClick={() => onOpenStudent(row.student.id)}
+                              className="cursor-pointer truncate text-left text-sm font-semibold text-neutral-900 hover:text-primary-700"
+                            >
+                              {row.student.name}
+                            </button>
+                          ) : (
+                            <Link
+                              href={studentDetailHref(row.student.id, pathname)}
+                              className="truncate text-sm font-semibold text-neutral-900 hover:text-primary-700"
+                            >
+                              {row.student.name}
+                            </Link>
+                          )}
+                          <span className="truncate text-xs text-ink-3">{rosterSubline(row)}</span>
+                        </span>
+                        <CardStatusPill status={row.student.cardStatus} />
+                      </span>
                     </td>
-                  );
-                })}
-              </tr>
+                    <td
+                      className="sticky z-10 border-r border-b border-neutral-100 border-r-neutral-200 bg-white px-3.5 py-2 text-right font-semibold whitespace-nowrap tabular-nums text-neutral-700 shadow-[6px_0_8px_-6px_rgba(16,28,23,0.18)] group-hover:bg-neutral-50"
+                      style={{ left: NAME_COL }}
+                    >
+                      {row.attended}/{row.taken}
+                    </td>
+                    {columnIndexes.map(({ cell, index }) => {
+                      const status = row.cells[index].status;
+                      const label = `${format(new Date(cell.startTime), "M/d")} ${CELL_LABELS[status]}`;
+                      return (
+                        <td
+                          key={cell.periodId}
+                          className="border-b border-neutral-100 text-center group-hover:bg-neutral-50"
+                        >
+                          <span
+                            role="img"
+                            aria-label={label}
+                            title={label}
+                            className={`inline-block size-3 rounded-full align-middle ${CELL_STYLES[status]}`}
+                          />
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </Fragment>
             ))}
           </tbody>
         </table>
-        {visible.length === 0 && (
+        {groups.length === 0 && (
           <p className="px-4 py-6 text-sm text-neutral-500">沒有符合的學生</p>
         )}
       </div>
 
       <div className="flex items-center gap-3.5 text-xs text-neutral-500">
-        <Legend className={CELL_STYLES.attended} label="出席" />
-        <Legend className={CELL_STYLES.absent} label="缺席" />
+        <Legend className={CELL_STYLES.attended} label="有來" />
+        <Legend className={CELL_STYLES.absent} label="沒來" />
         <Legend className={`bg-white ${CELL_STYLES.not_started}`} label="還沒點名" />
-        <span className="ml-auto">出席 / 已點名堂數</span>
+        <span className="ml-auto">來了 / 已點名堂數</span>
       </div>
     </section>
   );
@@ -229,7 +230,7 @@ const RosterTable = ({
 
 const Legend = ({ className, label }: { className: string; label: string }) => (
   <span className="flex items-center gap-1">
-    <span className={`size-2.5 rounded-full ${className}`} />
+    <span className={`box-border size-2.5 rounded-full ${className}`} />
     {label}
   </span>
 );

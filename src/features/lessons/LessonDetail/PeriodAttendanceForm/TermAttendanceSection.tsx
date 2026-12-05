@@ -5,6 +5,7 @@ import type { PeriodTermInfo } from "@/store/slices/lessons";
 import { formatDate } from "@/lib/utils";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { StudentNoteLine } from "./StudentOption";
 
 /** 上一堂誰請假——沒有補課機制，老師請他們提早來補進度。 */
 export const PreviousLeavesBanner = ({ previous }: { previous: PeriodTermInfo["previousLeaves"] }) =>
@@ -52,13 +53,13 @@ const TermAttendanceSection = ({
   const present = term.enrolled.filter((e) => selected.has(e.student.id)).length;
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex h-9 items-center justify-between">
-        <h2 className="text-sm font-bold text-neutral-700">
+    <section className="-mx-5 flex flex-col border-b border-neutral-100">
+      <div className="flex min-h-10 items-end px-5 pt-3 pb-1.5">
+        <h2 className="text-[13px] font-semibold text-neutral-600">
           整期報名
           <span className="font-medium text-neutral-500">
             {" "}
-            · {present} / {term.enrolled.length} · 第 {term.periodIndex + 1} / {sessions} 堂
+            {present} / {term.enrolled.length} · 第 {term.periodIndex + 1} / {sessions} 堂
           </span>
         </h2>
       </div>
@@ -72,49 +73,49 @@ const TermAttendanceSection = ({
           : onLeave
             ? "已請假"
             : "預計今天會到 · 沒來選請假或曠課";
+        const note = studentNotes?.get(student.id);
         return (
           <div
             key={student.id}
             className={cn(
-              "flex min-h-[58px] items-center rounded-xl border-[1.5px] transition-colors",
-              isChecked ? "border-primary-300 bg-primary-50" : "border-neutral-200 bg-white"
+              "relative border-t border-neutral-100 transition-colors",
+              isChecked ? "bg-primary-50" : "bg-white hover:bg-neutral-50"
             )}
           >
+            {/* 整列是一顆勾選按鈕；請假／曠課疊在上面（不要按鈕包按鈕）。 */}
             <button
               type="button"
               role="checkbox"
               aria-checked={isChecked}
               aria-label={`${student.name} 出席（整期）`}
               onClick={() => onToggle(student.id)}
-              className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 self-stretch rounded-xl px-3 py-2 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-primary-300"
-            >
+              className="absolute inset-0 cursor-pointer outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-primary-300"
+            />
+            <div className="pointer-events-none relative flex min-h-[60px] items-center gap-3 px-5 py-2.5">
               <StudentAvatar
-                className="size-9 shrink-0 rounded-full object-cover"
-                width={36}
-                height={36}
+                className="size-10 shrink-0 rounded-full object-cover"
+                width={40}
+                height={40}
                 src={student.avatarUrl}
                 alt=""
               />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5">
                   <span className="truncate text-[15px] font-semibold text-neutral-900">{student.name}</span>
-                  {selfCheckInStudentIds.includes(student.id) && <StatusTag tone="outline">自助簽到</StatusTag>}
-                  {isPaid ? (
-                    <StatusTag tone="positive">整期已付</StatusTag>
-                  ) : (
-                    <StatusTag tone="warning">整期未付 ${formatMoney(price)}</StatusTag>
-                  )}
+                  {isPaid ? null : <StatusTag tone="danger">整期未付 ${formatMoney(price)}</StatusTag>}
                 </span>
-                <span className="block truncate text-xs text-neutral-600">{subtitle}</span>
-                {studentNotes?.get(student.id) && (
-                  <span className="block text-xs leading-snug text-neutral-700">「{studentNotes.get(student.id)}」</span>
-                )}
+                <span className="block truncate text-[13px] text-neutral-600">
+                  {[selfCheckInStudentIds.includes(student.id) && "自助簽到", isPaid && "整期已付", subtitle]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
               </span>
-              {isChecked && <RoundCheckbox isChecked className="size-7 shrink-0" />}
-            </button>
-            {!isChecked && (
-              <div className="flex shrink-0 items-center gap-2 pr-3">
-                <div role="radiogroup" aria-label={`${student.name} 沒來的原因`} className="flex rounded-lg bg-neutral-100 p-0.5">
+              {!isChecked && (
+                <div
+                  role="radiogroup"
+                  aria-label={`${student.name} 沒來的原因`}
+                  className="pointer-events-auto relative flex shrink-0 rounded-lg bg-neutral-100 p-0.5"
+                >
                   {[
                     { value: true, label: "請假", on: "bg-white text-warning-950 shadow-xs" },
                     { value: false, label: "曠課", on: "bg-white text-danger-700 shadow-xs" },
@@ -134,15 +135,18 @@ const TermAttendanceSection = ({
                     </button>
                   ))}
                 </div>
-                <button type="button" tabIndex={-1} aria-hidden="true" className="cursor-pointer" onClick={() => onToggle(student.id)}>
-                  <RoundCheckbox isChecked={false} className="size-7" />
-                </button>
+              )}
+              <RoundCheckbox isChecked={isChecked} className="size-[26px] shrink-0" />
+            </div>
+            {note && (
+              <div className="pointer-events-none relative -mt-1.5 pb-2.5">
+                <StudentNoteLine note={note} />
               </div>
             )}
           </div>
         );
       })}
-    </div>
+    </section>
   );
 };
 

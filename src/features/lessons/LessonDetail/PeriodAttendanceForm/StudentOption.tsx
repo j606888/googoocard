@@ -2,15 +2,35 @@ import type { ReactNode } from "react";
 import { Student } from "@/store/slices/students";
 import RoundCheckbox from "@/components/RoundCheckbox";
 import StudentAvatar from "@/components/StudentAvatar";
+import PresenceDots from "@/components/PresenceDots";
 import { Info, MessageSquareText } from "lucide-react";
-import StatusTag from "@/components/StatusTag";
-import type { RowTag } from "@/hooks/attendanceFlow";
+import StatusTag, { type StatusTone } from "@/components/StatusTag";
+import type { CardOption } from "@/service/attendancePreview";
+import { cardOptionMeta } from "@/hooks/attendanceRows";
 import { cn } from "@/lib/utils";
 
+export type RowDisplayTag = { tone: StatusTone; label: string };
+
+/** 「這堂用哪張卡？」——有兩張以上能用的列才有。 */
+export type CardPicker = {
+  options: CardOption[];
+  /** 目前會扣的那張；choose 還沒選是 null。 */
+  selectedId: number | null;
+  open: boolean;
+  /** 點第二行（「… · 點這裡換卡」）。 */
+  onLineClick: () => void;
+  onPick: (studentCardId: number) => void;
+};
+
 /**
- * 點名名單的一列。名字下面一行是「完成點名會扣哪張卡」（`cardLine`，伺服器算的）；
- * 列尾最多一個狀態標籤（`attendanceRowTag`：沒卡／資格不符 → 未付 → 剩 1 堂），
- * 卡況正常的學生什麼都不標。勾了卻沒卡的人整列換成珊瑚橘，`action` 放「買卡」。
+ * 點名名單的一列（2026-12 改版）：滿版、列與列之間一條細線，不用圓角外框。
+ * 勾了 = 整列淡綠底＋實心勾；勾了卻沒卡 = 淡珊瑚底。
+ *
+ * 名字旁最多一個標籤（沒卡／資格不符／未付／最後 1 堂／N 張卡）；第二行是「會扣哪張卡」，
+ * 前面加上來源（自助簽到、體驗報名、新學員…）。右邊是最近 4 堂的小圓點、勾選框。
+ *
+ * 整列是一顆蓋滿的勾選按鈕（`absolute inset-0`）；換卡那一行、買卡、選卡清單疊在它上面，
+ * 才不會變成按鈕包按鈕。
  */
 const StudentOption = ({
   student,
@@ -20,10 +40,11 @@ const StudentOption = ({
   isSelfCheckIn = false,
   studentNote,
   isTrial = false,
-  isBooked = false,
   bookingNote,
   tag,
   cardLine,
+  presence,
+  picker,
   action,
 }: {
   student: Student;
@@ -33,27 +54,36 @@ const StudentOption = ({
   /** 學生自助簽到時留的話。 */
   studentNote?: string;
   isTrial?: boolean;
-  /** 老師事先登記了「預計會來」這一堂（只是提示，不預設勾選）。 */
-  isBooked?: boolean;
   /** 預約時寫的備註（「先試第一堂」）。 */
   bookingNote?: string | null;
-  tag?: RowTag;
-  /** 「進階6堂 · 扣完剩 3 堂」 */
-  cardLine?: string;
-  /** 列尾、勾選框左邊的動作（買卡）。跟勾選是兩顆按鈕，不包在一起。 */
+  tag?: RowDisplayTag;
+  /** 「Hustle 8 堂」「Hustle 8 堂 · 點這裡換卡」 */
+  cardLine?: string | null;
+  /** 最近 4 堂有沒有來（舊→新）；名冊外的人沒有。 */
+  presence?: boolean[];
+  picker?: CardPicker;
+  /** 勾選框左邊的動作（買卡）。 */
   action?: ReactNode;
   onClick: (student: Student) => void;
 }) => {
   const needsCard = isChecked && tag?.tone === "warning" && !cardLine;
+  const origins = [
+    isSelfCheckIn && "自助簽到",
+    student.lineSelfClaimed && "自助認領",
+    isTrial && "體驗報名",
+    student.isNewStudent && "新學員",
+  ].filter(Boolean);
+  // 沒卡不擋點名：送出後這個人會進完成頁的「待處理」。先講清楚，老師才敢按完成。
+  const line = needsCard
+    ? "沒卡 · 可以先點名再補"
+    : [...origins, cardLine].filter(Boolean).join(" · ");
+  const showTag = tag && !needsCard;
+
   return (
     <div
       className={cn(
-        "flex min-h-[58px] items-center rounded-xl border-[1.5px] transition-colors",
-        needsCard
-          ? "bg-accent-50 border-accent-200"
-          : isChecked
-            ? "bg-primary-50 border-primary-300"
-            : "bg-white border-transparent hover:bg-neutral-50"
+        "relative border-t border-neutral-100 transition-colors",
+        needsCard ? "bg-accent-50" : isChecked ? "bg-primary-50" : "bg-white hover:bg-neutral-50"
       )}
     >
       <button
@@ -61,60 +91,92 @@ const StudentOption = ({
         role="checkbox"
         aria-checked={isChecked}
         aria-label={`${student.name} 出席${tag ? `（${tag.label}）` : ""}`}
-        className="flex min-w-0 flex-1 cursor-pointer flex-col justify-center gap-1 self-stretch rounded-xl px-3 py-2 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-primary-300"
+        className="absolute inset-0 cursor-pointer outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-primary-300"
         onClick={() => onClick(student)}
-      >
-        <div className="flex w-full items-center gap-3">
-          <StudentAvatar
-            className="size-9 shrink-0 rounded-full object-cover"
-            width={36}
-            height={36}
-            src={student.avatarUrl}
-            alt=""
-          />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <span className="max-w-full shrink-0 truncate text-[15px] font-semibold text-neutral-900">
-                {student.name}
-              </span>
-              {isSelfCheckIn && <StatusTag tone="outline">自助簽到</StatusTag>}
-              {student.lineSelfClaimed && <StatusTag tone="warning">自助認領</StatusTag>}
-              {isTrial && <StatusTag tone="outline">體驗報名</StatusTag>}
-              {isBooked && <StatusTag tone="outline">預計今天會到</StatusTag>}
-              {student.isNewStudent && <StatusTag tone="positive">新學員</StatusTag>}
-              {student.note && (
-                <span className="truncate text-sm text-neutral-500">({student.note})</span>
-              )}
-            </div>
-            {cardLine && <p className="truncate text-xs text-neutral-600">{cardLine}</p>}
-            {bookingNote && <p className="truncate text-xs text-neutral-500">預約備註：{bookingNote}</p>}
-            {/* 沒卡不擋點名：送出後這個人會進完成頁的「待處理」。先講清楚，老師才敢按完成。 */}
-            {needsCard && <p className="truncate text-xs font-medium text-accent-900">沒卡 · 可以先點名再補</p>}
+      />
+      <div className="pointer-events-none relative flex min-h-[60px] items-center gap-3 px-5 py-2.5">
+        <StudentAvatar
+          className="size-10 shrink-0 rounded-full object-cover"
+          width={40}
+          height={40}
+          src={student.avatarUrl}
+          alt=""
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span className="max-w-full shrink-0 truncate text-[15px] font-semibold text-neutral-900">
+              {student.name}
+            </span>
+            {student.note && <span className="truncate text-sm text-neutral-500">({student.note})</span>}
+            {showTag && <StatusTag tone={tag.tone}>{tag.label}</StatusTag>}
           </div>
-          {/* 勾了卻沒卡的列，「沒卡」已經寫在第二行，這裡不再重複一顆標籤擠掉名字。 */}
-          {tag && !needsCard && <StatusTag tone={tag.tone}>{tag.label}</StatusTag>}
-          {!action && <RoundCheckbox isChecked={isChecked} className="size-7 shrink-0" />}
+          {line &&
+            (picker && !needsCard ? (
+              <button
+                type="button"
+                aria-expanded={picker.open}
+                className="pointer-events-auto relative -my-1 block max-w-full cursor-pointer truncate py-1 text-left text-[13px] font-medium text-primary-900 underline-offset-2 hover:underline"
+                onClick={picker.onLineClick}
+              >
+                {line}
+              </button>
+            ) : (
+              <p
+                className={cn(
+                  "truncate text-[13px]",
+                  needsCard ? "font-medium text-accent-900" : "text-neutral-600"
+                )}
+              >
+                {line}
+              </p>
+            ))}
+          {bookingNote && <p className="truncate text-xs text-neutral-500">預約備註：{bookingNote}</p>}
         </div>
-        {studentNote && <StudentNoteLine note={studentNote} />}
-        {isFirstTime && (
-          <div className="flex items-center gap-1 pl-12">
-            <Info className="size-3.5 text-primary-700" aria-hidden="true" />
-            <span className="text-xs font-medium text-primary-700">第一次上這門課</span>
-          </div>
-        )}
-      </button>
-      {action && (
-        <div className="flex shrink-0 items-center gap-2 pr-3">
-          {action}
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-hidden="true"
-            className="cursor-pointer"
-            onClick={() => onClick(student)}
-          >
-            <RoundCheckbox isChecked={isChecked} className="size-7" />
-          </button>
+        {presence && <PresenceDots presence={presence} />}
+        {action && <div className="pointer-events-auto relative shrink-0">{action}</div>}
+        <RoundCheckbox isChecked={isChecked} className="size-[26px] shrink-0" />
+      </div>
+      {(studentNote || isFirstTime) && (
+        <div className="pointer-events-none relative -mt-1.5 flex flex-col gap-1 pb-2.5">
+          {studentNote && <StudentNoteLine note={studentNote} />}
+          {isFirstTime && (
+            <div className="flex items-center gap-1 pl-[72px]">
+              <Info className="size-3.5 text-primary-700" aria-hidden="true" />
+              <span className="text-xs font-medium text-primary-700">第一次上這門課</span>
+            </div>
+          )}
+        </div>
+      )}
+      {picker?.open && isChecked && (
+        <div
+          role="radiogroup"
+          aria-label={`${student.name} 這堂用哪張卡`}
+          className="relative flex flex-col pr-5 pb-3 pl-[72px]"
+        >
+          <p className="pb-1 text-xs text-neutral-500">這堂用哪張卡？</p>
+          {picker.options.map((option) => {
+            const isOn = option.studentCardId === picker.selectedId;
+            return (
+              <button
+                key={option.studentCardId}
+                type="button"
+                role="radio"
+                aria-checked={isOn}
+                onClick={() => picker.onPick(option.studentCardId)}
+                className="flex min-h-11 cursor-pointer items-center gap-2.5 border-t border-neutral-200 py-2 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-primary-300"
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "size-[18px] shrink-0 rounded-full",
+                    isOn ? "border-[6px] border-primary-900" : "border-[1.5px] border-neutral-300"
+                  )}
+                />
+                <span className="min-w-0 flex-1 truncate text-sm text-neutral-900">{option.cardName}</span>
+                <span className="shrink-0 text-xs text-neutral-500">{cardOptionMeta(option)}</span>
+              </button>
+            );
+          })}
         </div>
       )}
     </div>
@@ -126,7 +188,7 @@ export default StudentOption;
 /** 學生自助簽到時留給老師的話（點名列、整期列共用）。 */
 export function StudentNoteLine({ note }: { note: string }) {
   return (
-    <div className="flex items-start gap-1 pl-12">
+    <div className="flex items-start gap-1 pl-[72px] pr-5">
       <MessageSquareText className="mt-0.5 size-3.5 shrink-0 text-primary-700" aria-hidden="true" />
       <span className="text-xs leading-snug text-neutral-700">「{note}」</span>
     </div>
