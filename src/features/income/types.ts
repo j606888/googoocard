@@ -83,4 +83,14 @@ export interface SessionMonthlyResponse {
   byDanceStyle: { danceStyle: DanceStyleSummary; revenue: number }[];
   /** 依分部（課程的分部），金額大的在前；`location: null` = 未指定分部。 */
   byLocation: { location: LocationSummary | null; revenue: number }[];
+  /** 依課程，金額大的在前；`periods` 是每個已點名時段（台北日期，舊→新）。 */
+  byLesson: LessonMonthRevenue[];
+}
+
+export interface LessonMonthRevenue {
+  lessonId: number;
+  lessonName: string;
+  danceStyle: DanceStyleSummary;
+  revenue: number;
+  periods: { date: string; revenue: number }[];
 }

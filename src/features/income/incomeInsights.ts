@@ -45,3 +45,49 @@ export const purchasesToCsv = (purchases: CardPurchase[]): string => {
   ];
   return "﻿" + rows.map((row) => row.map(csvCell).join(",")).join("\n");
 };
+
+export interface MonthWeek {
+  /** 這一週落在本月的第一天與最後一天（YYYY-MM-DD）。 */
+  start: string;
+  end: string;
+  /** 「12/1–6」「12/28–31」 */
+  label: string;
+}
+
+/**
+ * 把一個月切成週，週日起算——跟月曆的一排一排對齊，月初、月底那週只算本月的日子。
+ */
+export const monthWeeks = (month: string): MonthWeek[] => {
+  const [year, m] = month.split("-").map(Number);
+  const daysInMonth = new Date(year, m, 0).getDate();
+  const weeks: MonthWeek[] = [];
+  let startDay = 1;
+  while (startDay <= daysInMonth) {
+    const weekday = new Date(year, m - 1, startDay).getDay();
+    const endDay = Math.min(daysInMonth, startDay + (6 - weekday));
+    const key = (day: number) => `${month}-${String(day).padStart(2, "0")}`;
+    weeks.push({
+      start: key(startDay),
+      end: key(endDay),
+      label: startDay === endDay ? `${m}/${startDay}` : `${m}/${startDay}–${endDay}`,
+    });
+    startDay = endDay + 1;
+  }
+  return weeks;
+};
+
+/**
+ * 每堂課每週的收入：一列一堂課，每週一格；那週沒點過名是 null（畫成「–」），
+ * 跟「有上課但 $0」分得開。
+ */
+export const lessonWeekGrid = <L extends { periods: { date: string; revenue: number }[] }>(
+  lessons: L[],
+  weeks: MonthWeek[]
+): { lesson: L; cells: (number | null)[] }[] =>
+  lessons.map((lesson) => ({
+    lesson,
+    cells: weeks.map((week) => {
+      const inWeek = lesson.periods.filter((p) => p.date >= week.start && p.date <= week.end);
+      return inWeek.length === 0 ? null : inWeek.reduce((sum, p) => sum + p.revenue, 0);
+    }),
+  }));
