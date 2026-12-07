@@ -10,6 +10,7 @@ import DanceStyleDot from "@/components/DanceStyleDot";
 import Drawer from "@/components/Drawer";
 import Select from "@/components/Select";
 import SegmentedTabs from "@/components/SegmentedTabs";
+import LessonWeekTable from "./LessonWeekTable";
 import { useSizeClass } from "@/hooks/useMediaQuery";
 import { useLocations } from "@/hooks/useLocations";
 import type { DanceStyleSummary } from "@/lib/danceStyles";
@@ -80,7 +81,7 @@ const shortMonth = (monthKey: string) => `${Number(monthKey.split("-")[1])} 月`
 /**
  * 收入頁本體（去框線）。由上到下：月份切換 → 課程收入／課卡收入分頁 → 這個月的
  * 大數字與上個月對照 → 未付款那一句；下面左邊月曆、右邊是該類型的拆分與明細：
- *   - 課程：依舞種、依分部拆分（session-monthly）＋ 點選日期看當日各堂
+ *   - 課程：每堂課每週、依分部拆分（session-monthly）＋ 點選日期看當日各堂
  *   - 課卡：依卡種拆分 ＋ 整月購買明細（點日期只看那天）＋ 匯出 CSV
  *
  * 分部：教室有兩個以上分部時，頁首多一個分部切換。它只篩「課程收入」（課程的
@@ -296,7 +297,6 @@ export default function IncomeCalendar({
     : monthPurchases;
   const shownPaidTotal = shownPurchases.reduce((sum, p) => (p.isPaid ? sum + p.finalPrice : sum), 0);
   const cardBreakdown = useMemo(() => groupPurchasesByCard(monthPurchases), [monthPurchases]);
-  const styleBreakdown = sessionMonth?.byDanceStyle ?? [];
   // 依分部只在看「所有分部」時有意義；選了某個分部就只剩它自己一列。
   const locationBreakdown = multiLocation && loc === ALL ? sessionMonth?.byLocation ?? [] : [];
 
@@ -513,17 +513,11 @@ export default function IncomeCalendar({
           )}
 
           {/* 拆分 */}
-          {!isLoading && type === "session" && styleBreakdown.length > 0 && (
-            <Breakdown
-              id="income-by-style"
-              title="課程收入 · 依舞種"
-              items={styleBreakdown.map((s) => ({
-                key: String(s.danceStyle.id),
-                label: s.danceStyle.name,
-                value: s.revenue,
-                danceStyle: s.danceStyle,
-              }))}
-            />
+          {!isLoading && type === "session" && sessionMonth && sessionMonth.byLesson.length > 0 && (
+            <>
+              <Band />
+              <LessonWeekTable month={sessionMonth.month} lessons={sessionMonth.byLesson} />
+            </>
           )}
           {!isLoading && type === "session" && locationBreakdown.length > 0 && (
             <Breakdown

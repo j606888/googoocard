@@ -4,14 +4,12 @@ import Link from "next/link";
 import DataView, { DataViewColumn } from "@/components/DataView";
 import { Student } from "@/store/slices/students";
 import { cn } from "@/lib/utils";
-import LineBoundIcon from "@/components/LineBoundIcon";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatMoney } from "@/lib/money";
 import { heatLevel } from "../StudentDetail/AttendSection/attendanceInsights";
 import { HEAT } from "../StudentDetail/AttendSection/AttendInsights";
 import { DanceBadges } from "./DanceBadge";
 import {
-  ACTIVE_DAYS,
   LOW_REMAINING_SESSIONS,
   NEEDS_RENEWAL_LABEL,
   NEEDS_RENEWAL_TAG,
@@ -22,14 +20,25 @@ import {
   remainingSessions,
 } from "./studentFilters";
 
-/** 近 8 週每週一格，跟詳情頁的 13 週方格同一組深淺。 */
+/**
+ * 近 8 週每週一格，跟詳情頁的 13 週方格同一組深淺。8 週都沒來就改寫字
+ * （「45 天前」「尚未上課」）——空方格說不出多久沒來，有卡沒來／已離開分區要的正是這個。
+ */
 const WeekDots = ({ student }: { student: Student }) => {
   const counts = recentWeeks(student);
   const total = counts.reduce((sum, count) => sum + count, 0);
+  if (total === 0) {
+    return (
+      <span className="text-[13px] tabular-nums text-ink-3">
+        {lastAttendLabel(daysSinceLastAttend(student))}
+      </span>
+    );
+  }
   return (
     <span
       role="img"
-      aria-label={`近 ${ROSTER_WEEKS} 週出席 ${total} 堂`}
+      aria-label={`近 ${ROSTER_WEEKS} 週出席 ${total} 堂，最近一次${lastAttendLabel(daysSinceLastAttend(student))}`}
+      title={`最近一次：${lastAttendLabel(daysSinceLastAttend(student))}`}
       className="inline-grid gap-[3px]"
       style={{ gridTemplateColumns: `repeat(${ROSTER_WEEKS}, minmax(0, 1fr))` }}
     >
@@ -47,9 +56,8 @@ const WeekDots = ({ student }: { student: Student }) => {
 /** 表頭與欄寬：名單和它的骨架共用，資料進來時欄位不會跳。 */
 const COLUMN_LAYOUT = {
   name: { header: "學生", width: "minmax(200px,2.2fr)" },
-  styles: { header: "舞種", width: "minmax(0,1.3fr)" },
+  styles: { header: "上完的程度", width: "minmax(0,1.5fr)" },
   remaining: { header: "剩餘", width: "80px" },
-  last: { header: "最近上課", width: "96px" },
   weeks: { header: `近 ${ROSTER_WEEKS} 週出席`, width: "128px" },
   status: { header: "狀態", width: "minmax(0,1fr)" },
 } as const;
@@ -89,7 +97,14 @@ const StudentTable = ({
             <span className="flex items-center gap-1.5 min-w-0">
               <span className="text-[15px] font-medium text-ink truncate">{student.name}</span>
               <span className="text-[13px] tabular-nums text-ink-3 shrink-0">#{student.number}</span>
-              {student.lineBound !== undefined && <LineBoundIcon bound={student.lineBound} />}
+              {student.lineBound && (
+                <span
+                  title="已綁定 LINE，可以收到通知"
+                  className="ml-1 shrink-0 rounded px-1.5 py-px text-[11px] font-semibold leading-4 text-[#06A346] bg-[#E6F8EE]"
+                >
+                  LINE
+                </span>
+              )}
               {otherTag && <span className="text-[13px] text-ink-3 truncate">{otherTag.name}</span>}
             </span>
           </>
@@ -137,18 +152,6 @@ const StudentTable = ({
             )}
           >
             剩 {remaining} 堂
-          </span>
-        );
-      },
-    },
-    {
-      key: "last",
-      ...COLUMN_LAYOUT.last,
-      render: (student) => {
-        const days = daysSinceLastAttend(student);
-        return (
-          <span className={cn("tabular-nums", (days === null || days > ACTIVE_DAYS) && "text-ink-3")}>
-            {lastAttendLabel(days)}
           </span>
         );
       },
@@ -216,7 +219,6 @@ export const StudentTableSkeleton = () => {
       render: () => <Skeleton className="h-3 w-12" />,
     },
     { key: "remaining", ...COLUMN_LAYOUT.remaining, render: () => <Skeleton className="h-3 w-12" /> },
-    { key: "last", ...COLUMN_LAYOUT.last, render: () => <Skeleton className="h-3 w-14" /> },
     {
       key: "weeks",
       ...COLUMN_LAYOUT.weeks,

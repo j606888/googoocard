@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import {
   cardMonthTotal,
   groupPurchasesByCard,
+  lessonWeekGrid,
+  monthWeeks,
   purchasesToCsv,
   sessionMonthTotal,
 } from "./incomeInsights";
@@ -58,5 +60,27 @@ describe("purchasesToCsv", () => {
     ]);
     expect(csv.startsWith("﻿日期,學生,課卡,金額,付款\n")).toBe(true);
     expect(csv).toContain('2026-10-02,"Tiffany ""T"", Adam朋友",體驗課,100,未付款');
+  });
+});
+
+describe("monthWeeks / lessonWeekGrid", () => {
+  it("splits a month into Sunday-start weeks, clipped to the month", () => {
+    // 2026-12-01 是週二，12/31 是週四
+    expect(monthWeeks("2026-12").map((w) => w.label)).toEqual([
+      "12/1–5",
+      "12/6–12",
+      "12/13–19",
+      "12/20–26",
+      "12/27–31",
+    ]);
+  });
+
+  it("sums each lesson's periods per week and leaves weeks without a class empty", () => {
+    const weeks = monthWeeks("2026-12");
+    const [row] = lessonWeekGrid(
+      [{ periods: [{ date: "2026-12-03", revenue: 2125 }, { date: "2026-12-10", revenue: 0 }, { date: "2026-12-12", revenue: 300 }] }],
+      weeks
+    );
+    expect(row.cells).toEqual([2125, 300, null, null, null]);
   });
 });

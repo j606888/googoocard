@@ -15,8 +15,9 @@ type DanceBadgeVariant = "short" | "full" | "plain";
  *   character — 「Ba 中」「國標 初」. Styles sharing a first letter (Bachata /
  *   Breaking) no longer collide the way the old one-letter dot did.
  * - `full` (headers): 「Bachata 中階」.
- * - `plain` (the students roster): the `short` wording as ordinary text after
- *   a `DanceStyleDot`. Colour only says which style; there is no pill.
+ * - `plain` (the students roster): the `full` wording 「Zouk 中階」 as ordinary
+ *   text after a `DanceStyleDot` — two-letter abbreviations read as noise
+ *   there. Colour only says which style; there is no pill.
  *
  * The full wording is always in the tooltip.
  */
@@ -31,8 +32,9 @@ const DanceBadge = ({
 }) => {
   const meta = danceStyleMeta(style);
   const levelLabel = style.hasLevels ? danceLevelLabel(level) : null;
-  const name = variant === "full" ? style.name : meta.abbr;
-  const levelText = levelLabel && (variant === "full" ? levelLabel : levelLabel.charAt(0));
+  const isFull = variant === "full" || variant === "plain";
+  const name = isFull ? style.name : meta.abbr;
+  const levelText = levelLabel && (isFull ? levelLabel : levelLabel.charAt(0));
   const fullLabel = levelLabel ? `${style.name} ${levelLabel}` : style.name;
   if (variant === "plain") {
     return (
@@ -40,7 +42,7 @@ const DanceBadge = ({
         <DanceStyleDot style={style} />
         <span aria-hidden="true">
           {name}
-          {levelText && <span className="ml-0.5 text-ink-3">{levelText}</span>}
+          {levelText && <span className="ml-1 text-ink-3">{levelText}</span>}
         </span>
         <span className="sr-only">{fullLabel}</span>
       </span>

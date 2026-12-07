@@ -88,6 +88,16 @@ describe("GET /api/income/session-monthly/[month]", () => {
     expect(body.byDanceStyle[0].revenue).toBeCloseTo(4000 / 6);
     expect(body.byDanceStyle[1].revenue).toBeCloseTo(100);
     expect(body.totalRevenue).toBeCloseTo(4000 / 6 + 100);
+
+    // byLesson: every taken period of the month, with its Taipei date, adds up to the total.
+    const lessons = body.byLesson as { revenue: number; periods: { date: string; revenue: number }[] }[];
+    expect(lessons.reduce((sum, l) => sum + l.revenue, 0)).toBeCloseTo(body.totalRevenue);
+    expect(lessons.flatMap((l) => l.periods.map((p) => p.date)).sort()).toEqual([
+      "2026-10-01",
+      "2026-10-01",
+      "2026-10-08",
+      "2026-10-08",
+    ]);
   });
 
   it("rejects a malformed month", async () => {
