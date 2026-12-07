@@ -23,6 +23,7 @@ import { stashLessonClone } from "./lessonClone";
 import NextPeriodDrawer from "./NextPeriodDrawer";
 import {
   scheduleSuggestion,
+  sectionByWeekday,
   slotDateLabel,
   termProgress,
   termSummary,
@@ -33,11 +34,10 @@ import {
 } from "./lessonSeries";
 
 /**
- * 桌面的欄位：課種＋老師｜舞種·這一期｜幾位學生｜下一堂｜⋯。不放表頭——每一格都寫成
- * 一句話（「Bachata · 第 7 期，上了 0 / 5 堂」「5 位學生」「下一堂 …」）。手機收成名稱下面兩行。
+ * 桌面的欄位：課種（兩行：名稱＋舞種標籤／老師·這一期）｜下一堂｜⋯。不放表頭，也不放
+ * 幾位學生（2026-12 使用者回饋：不重要，一列擠太多欄反而看不懂）。手機收成名稱下面一行。
  */
-const COLS =
-  "lg:grid lg:grid-cols-[minmax(0,2.2fr)_minmax(0,2fr)_88px_minmax(0,1.6fr)_44px] lg:gap-4";
+const COLS = "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,300px)_44px] lg:gap-6";
 
 const day = (iso: string, now: Date) => {
   const date = new Date(iso);
@@ -63,9 +63,23 @@ const peopleLabel = (lesson: LessonSummary) => {
   return [teachers, assistants && `小幫手 ${assistants}`].filter(Boolean).join(" · ");
 };
 
-/** 「Bachata · 第 7 期，上了 0 / 5 堂」：舞種名跟這一期放一起，分部已經是區塊標題。 */
-const styleTermLabel = (lesson: LessonSummary | null, series: LessonSeries) =>
-  [lesson ? danceStyleMeta(lesson.danceStyle).label : null, termSummary(series)].filter(Boolean).join(" · ");
+/** 桌面第二行：「老師 丁丁、Charlene · 第 7 期，上了 2 / 5 堂」。 */
+const detailLabel = (people: string, series: LessonSeries) =>
+  [people && `老師 ${people}`, termSummary(series)].filter(Boolean).join(" · ");
+
+/** 舞種標籤：一眼分出 Salsa／Bachata。 */
+const StyleChip = ({ lesson }: { lesson: LessonSummary | null }) => {
+  if (!lesson?.danceStyle) return null;
+  const meta = danceStyleMeta(lesson.danceStyle);
+  return (
+    <span
+      className="ml-2 hidden shrink-0 rounded-full px-2 py-0.5 align-[2px] text-xs font-medium lg:inline-block"
+      style={meta.chip}
+    >
+      {meta.label}
+    </span>
+  );
+};
 
 /** 打開「排一堂」抽屜：`editing` = 改剛一鍵排好的那一堂。 */
 export type ScheduleRequest = { lesson: LessonSummary; editing?: { startTime: Date; endTime: Date } };
@@ -79,14 +93,10 @@ const LooseLessonRow = ({ lesson, now }: { lesson: LessonSummary; now: Date }) =
     >
       <span className="min-w-0 flex-1 lg:pl-5">
         <span className="font-semibold text-ink">{lesson.name}</span>
-        <span className="block truncate text-xs text-neutral-600 lg:hidden">
+        <span className="block truncate text-xs text-neutral-600 lg:text-[13px] lg:text-ink-3">
           {rangeLabel(lesson, now)} · {termProgress(lesson)}
         </span>
       </span>
-      <span className="hidden truncate tabular-nums lg:block">
-        {rangeLabel(lesson, now)} · {termProgress(lesson)}
-      </span>
-      <span className="hidden tabular-nums lg:block">{lesson.studentCount} 位學生</span>
       <span className="shrink-0 font-medium text-neutral-600">已結束</span>
       <span aria-hidden="true" className="hidden lg:block" />
     </Link>
@@ -116,7 +126,6 @@ const SeriesRow = ({
   const menuRef = useRef<HTMLButtonElement>(null);
   const lead = series.lead?.lesson ?? null;
   const isUnclassified = series.key === UNCLASSIFIED_KEY;
-  const students = series.active.reduce((sum, term) => sum + term.lesson.studentCount, 0);
   const panelId = `series-${series.key}`;
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -229,15 +238,15 @@ const SeriesRow = ({
   const title = (
     <>
       {series.name}
-      {people && <span className="ml-2 hidden text-[13px] font-normal text-ink-3 lg:inline">老師 {people}</span>}
+      <StyleChip lesson={lead} />
     </>
   );
 
   return (
     <li className="border-t border-line first:border-t-0">
-      <div className={`relative flex min-h-16 items-start gap-3 py-3 hover:bg-primary-50 lg:min-h-13 lg:items-center lg:py-2.5 ${COLS}`}>
+      <div className={`relative -mx-3 flex min-h-16 items-start gap-3 rounded-xl px-3 py-3 hover:bg-primary-50 lg:min-h-16 lg:items-center lg:py-3 ${COLS}`}>
         <span className="flex min-w-0 flex-1 items-start gap-3 lg:items-center">
-          <DanceStyleDot style={lead?.danceStyle} className="mt-2 lg:mt-0" />
+          <DanceStyleDot style={lead?.danceStyle} className="mt-2 lg:hidden" />
           <span className="min-w-0 flex-1">
             {/* 名稱是整列的連結（撐滿整列，見 after:inset-0）；列上的按鈕疊在它上面。 */}
             {href ? (
@@ -273,11 +282,12 @@ const SeriesRow = ({
             ) : (
               nextText && <span className="block truncate text-[13px] text-ink-2 lg:hidden">{nextNode}</span>
             )}
+            <span className="mt-0.5 hidden truncate text-[13px] text-ink-3 lg:block">
+              {detailLabel(people, series)}
+            </span>
           </span>
         </span>
-        <span className="hidden truncate text-[13px] text-ink-2 lg:block">{styleTermLabel(lead, series)}</span>
-        <span className="hidden text-[13px] tabular-nums text-ink-2 lg:block">{running ? `${students} 位學生` : ""}</span>
-        <span className="hidden min-w-0 truncate text-[13px] tabular-nums text-ink-2 lg:block">{nextNode}</span>
+        <span className="hidden min-w-0 truncate text-sm tabular-nums text-ink-2 lg:block">{nextNode}</span>
         <span className="relative z-10 -mt-1 -mr-2 shrink-0 lg:m-0 lg:justify-self-end">
           {hasMenu && (
             <>
@@ -431,11 +441,14 @@ const SeriesList = ({
   series,
   now,
   sections,
+  byWeekday = false,
 }: {
   series: LessonSeries[];
   now: Date;
   /** 「開課中」依分部分區（`sectionByLocation`）；不傳就是一整張表。 */
   sections?: LocationSection[];
+  /** 再依星期分組（週二、週四、週日…），「開課中」用。 */
+  byWeekday?: boolean;
 }) => {
   const [scheduling, setScheduling] = useState<ScheduleRequest | null>(null);
   const drawer = scheduling && (
@@ -451,8 +464,8 @@ const SeriesList = ({
       <div className="flex flex-col gap-6">
         {sections.map((section) => (
           <section key={section.location?.id ?? "none"} className="flex flex-col">
-            <h3 className="text-[13px] font-semibold text-ink-2">{section.location?.name ?? "未設分部"}</h3>
-            <SeriesTable series={section.series} now={now} onSchedule={setScheduling} />
+            <h3 className="text-[15px] font-semibold text-ink">{section.location?.name ?? "未設分部"}</h3>
+            <SeriesTable series={section.series} now={now} onSchedule={setScheduling} byWeekday={byWeekday} />
           </section>
         ))}
         {drawer}
@@ -461,7 +474,7 @@ const SeriesList = ({
   }
   return (
     <>
-      <SeriesTable series={series} now={now} onSchedule={setScheduling} />
+      <SeriesTable series={series} now={now} onSchedule={setScheduling} byWeekday={byWeekday} />
       {drawer}
     </>
   );
@@ -471,18 +484,29 @@ const SeriesTable = ({
   series,
   now,
   onSchedule,
+  byWeekday,
 }: {
   series: LessonSeries[];
   now: Date;
   onSchedule: (request: ScheduleRequest) => void;
+  byWeekday?: boolean;
 }) => {
+  const rows = (items: LessonSeries[]) => (
+    <ul>
+      {items.map((item) => (
+        <SeriesRow key={item.key} series={item} now={now} onSchedule={onSchedule} />
+      ))}
+    </ul>
+  );
+  if (!byWeekday) return rows(series);
   return (
-    <div>
-      <ul>
-        {series.map((item) => (
-          <SeriesRow key={item.key} series={item} now={now} onSchedule={onSchedule} />
-        ))}
-      </ul>
+    <div className="flex flex-col">
+      {sectionByWeekday(series).map((day) => (
+        <div key={day.weekday ?? "none"} className="mt-6 flex flex-col first:mt-2">
+          <h4 className="border-b border-line pb-1.5 text-xs font-semibold tracking-wide text-ink-3">{day.label}</h4>
+          {rows(day.series)}
+        </div>
+      ))}
     </div>
   );
 };

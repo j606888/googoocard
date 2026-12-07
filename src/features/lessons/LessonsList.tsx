@@ -169,14 +169,33 @@ const LessonsList = () => {
     </Button>
   );
 
-  // 不常用的課種動作收進「⋯」，頁面只留一顆主按鈕。
+  // 不常用的課種動作收進「⋯」，頁面只留一顆主按鈕。每一項附一句說明——光看名字想不起來做什麼
+  // （2026-12 使用者回饋）。
+  const moreItem = (icon: React.ReactNode, label: string, hint: string, onClick: () => void) => (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={() => {
+        setMoreOpen(false);
+        onClick();
+      }}
+      className="flex cursor-pointer items-start gap-2.5 rounded-lg px-3 py-2.5 text-left hover:bg-primary-50"
+    >
+      <span className="mt-0.5 shrink-0 text-ink-2">{icon}</span>
+      <span className="min-w-0">
+        <span className="block text-sm font-medium text-ink">{label}</span>
+        <span className="block text-xs leading-snug text-ink-3">{hint}</span>
+      </span>
+    </button>
+  );
   const moreMenu = (
     <>
       <Button
         ref={moreRef}
         variant="ghost"
         size="icon"
-        aria-label="更多：新增課種、翻新精靈"
+        aria-label="更多：新增課種、整理舊課"
+        aria-haspopup="menu"
         aria-expanded={moreOpen}
         onClick={() => setMoreOpen(!moreOpen)}
         className="text-ink-2"
@@ -188,27 +207,22 @@ const LessonsList = () => {
         anchorEl={moreRef.current}
         onClose={() => setMoreOpen(false)}
         placement="bottom-end"
-        className="z-50 flex w-44 flex-col rounded-2xl bg-white p-1.5 shadow-[0_12px_40px_-12px_rgba(27,94,74,0.45)]"
+        className="z-50 flex w-72 flex-col rounded-2xl bg-white p-1.5 shadow-[0_12px_40px_-12px_rgba(27,94,74,0.45)]"
       >
-        <button
-          type="button"
-          onClick={() => {
-            setMoreOpen(false);
-            setCreateGroupOpen(true);
-          }}
-          className="flex h-11 cursor-pointer items-center gap-2.5 rounded-lg px-3 text-left text-sm text-ink hover:bg-primary-50"
-        >
-          <Plus className="size-4" />
-          新增課種
-        </button>
-        <button
-          type="button"
-          onClick={() => router.push("/lessons/organize")}
-          className="flex h-11 cursor-pointer items-center gap-2.5 rounded-lg px-3 text-left text-sm text-ink hover:bg-primary-50"
-        >
-          <Sparkles className="size-4" />
-          翻新精靈
-        </button>
+        <div role="menu" aria-label="更多" className="flex flex-col">
+          {moreItem(
+            <Plus className="size-4" />,
+            "新增課種",
+            "例如「Bachata Lv1」，之後每一期都歸在它底下",
+            () => setCreateGroupOpen(true)
+          )}
+          {moreItem(
+            <Sparkles className="size-4" />,
+            "整理舊課",
+            "把還沒歸類的舊課一次歸到課種，順便補上分部和小幫手",
+            () => router.push("/lessons/organize")
+          )}
+        </div>
       </Menu>
     </>
   );
@@ -280,9 +294,9 @@ const LessonsList = () => {
                 >
                   <Sparkles aria-hidden="true" className="size-5 shrink-0 text-primary-700" />
                   <span className="min-w-0 flex-1 text-sm text-neutral-800">
-                    有 {unorganized} 門舊課還沒歸到課種，用翻新精靈一次整理課種、分部和小幫手
+                    有 {unorganized} 門舊課還沒歸到課種，整理一下就會照課種、分部列出來
                   </span>
-                  <span className="shrink-0 text-sm font-medium text-primary-700">開始</span>
+                  <span className="shrink-0 text-sm font-medium text-primary-700">開始整理</span>
                 </button>
               )}
               <div className="flex flex-wrap items-center gap-2.5 lg:gap-4">
@@ -369,6 +383,7 @@ const LessonsList = () => {
                 <SeriesList
                   series={list.series}
                   now={agenda.now}
+                  byWeekday={list.tab === "active"}
                   sections={
                     list.tab === "active" && scope.locationId === null && allLocations.length > 1
                       ? sectionByLocation(list.series, allLocations)

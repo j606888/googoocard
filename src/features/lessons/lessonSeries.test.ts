@@ -5,6 +5,7 @@ import {
   filterSeries,
   scheduleSuggestion,
   sectionByLocation,
+  sectionByWeekday,
   splitSeries,
   termSummary,
   UNCLASSIFIED_KEY,
@@ -104,6 +105,28 @@ describe("sectionByLocation", () => {
       ["台南", [1]],
       ["高雄", [2]],
       [null, [3]],
+    ]);
+  });
+});
+
+describe("sectionByWeekday", () => {
+  it("groups by the next (else last) lesson's weekday, Monday first, unscheduled last", () => {
+    const row = (key: string, over: Partial<LessonSummary>) => {
+      const l = lesson(over);
+      return { key, groupId: null, name: key, terms: [{ lesson: l, number: null }], active: [{ lesson: l, number: null }], lead: { lesson: l, number: null } };
+    };
+    const sections = sectionByWeekday([
+      row("sun", { nextSessionDate: "2026-12-13T06:00:00Z" }), // 週日 14:00（台北）
+      row("tue-late", { nextSessionDate: "2026-12-08T12:50:00Z" }), // 週二 20:50
+      row("tue", { nextSessionDate: "2026-12-15T11:30:00Z" }), // 下週二 19:30
+      row("thu-last", { lastPeriodStart: "2026-12-03T12:30:00Z" }), // 上一堂週四
+      row("none", {}),
+    ]);
+    expect(sections.map((s) => [s.label, s.series.map((x) => x.key)])).toEqual([
+      ["週二", ["tue", "tue-late"]],
+      ["週四", ["thu-last"]],
+      ["週日", ["sun"]],
+      ["還沒排時間", ["none"]],
     ]);
   });
 });

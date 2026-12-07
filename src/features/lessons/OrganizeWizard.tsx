@@ -492,13 +492,13 @@ const OrganizeWizard = () => {
 
   return (
     <>
-      <SubNavbar title="翻新精靈" backUrl="/lessons" className="lg:hidden" />
+      <SubNavbar title="整理舊課" backUrl="/lessons" className="lg:hidden" />
       <div className="flex w-full max-w-[960px] flex-col gap-5 px-5 pt-4 pb-28 lg:px-8 lg:pt-6">
         <div className="hidden items-center gap-3 lg:flex">
           <Link href="/lessons" aria-label="回課程" className="text-neutral-500 hover:text-neutral-700">
             <ArrowLeft className="size-5" />
           </Link>
-          <h1 className="text-2xl font-bold text-neutral-900">翻新精靈</h1>
+          <h1 className="text-2xl font-bold text-neutral-900">整理舊課</h1>
         </div>
 
         <ol className="flex items-center gap-2 text-[13px]" aria-label="步驟">

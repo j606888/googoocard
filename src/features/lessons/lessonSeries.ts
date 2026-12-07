@@ -220,3 +220,42 @@ export const scheduleSuggestion = (lesson: LessonSummary, now: Date): ScheduleSu
   const slot = nextPeriodDefault(lesson.lastPeriodStart, lesson.lastPeriodEnd, now);
   return { slot, label: slot ? `＋ 排下一堂 · ${slotDateLabel(slot.startTime)}` : "＋ 排下一堂" };
 };
+
+/** 星期一排最前、星期日最後；`null` = 還沒排過任何一堂。 */
+const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+
+/** 這一列是星期幾的課：看下一堂，沒有就看上一堂。都沒有是 null。 */
+export const seriesWeekday = (series: LessonSeries): number | null => {
+  const lesson = series.lead?.lesson;
+  const iso = lesson?.nextSessionDate ?? lesson?.lastPeriodStart ?? null;
+  return iso ? new Date(iso).getDay() : null;
+};
+
+export interface WeekdaySection {
+  weekday: number | null;
+  /** 「週二」；還沒排過的是「還沒排時間」。 */
+  label: string;
+  series: LessonSeries[];
+}
+
+/** 「開課中」再依星期分組（週一→週日），每組裡照下一堂先後排。 */
+export const sectionByWeekday = (series: LessonSeries[]): WeekdaySection[] => {
+  const groups = new Map<number | null, LessonSeries[]>();
+  for (const item of series) {
+    const weekday = seriesWeekday(item);
+    groups.set(weekday, [...(groups.get(weekday) ?? []), item]);
+  }
+  const timeOf = (s: LessonSeries) => {
+    const iso = s.lead?.lesson.nextSessionDate ?? s.lead?.lesson.lastPeriodStart ?? null;
+    if (!iso) return Infinity;
+    const date = new Date(iso);
+    return date.getHours() * 60 + date.getMinutes();
+  };
+  return [...WEEKDAY_ORDER, null]
+    .filter((weekday) => groups.has(weekday))
+    .map((weekday) => ({
+      weekday,
+      label: weekday === null ? "還沒排時間" : `週${WEEKDAYS[weekday]}`,
+      series: [...groups.get(weekday)!].sort((a, b) => timeOf(a) - timeOf(b)),
+    }));
+};
