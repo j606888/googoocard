@@ -1,8 +1,8 @@
 // 更多：切換教室、網站的其他頁面、通知設定、帳號（登出、刪除帳號）
 import { router, useFocusEffect } from 'expo-router';
-import { type SFSymbol, SymbolView } from 'expo-symbols';
+import { CalendarDays, Check, ChevronRight, CreditCard, GraduationCap, ListChecks, type LucideIcon, Settings } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { api, ApiError } from '../../lib/api';
@@ -10,31 +10,31 @@ import { API_URL } from '../../lib/config';
 import { notificationsAllowed, registerForPush } from '../../lib/push';
 import { deleteAccount, signOut, switchClassroom, useSession } from '../../lib/session';
 import { colors } from '../../theme';
+import { Text } from '../../components/Text';
 
 type Classroom = { id: number; name: string; role: string };
 type TodoType = 'UNPAID_CARD' | 'NEEDS_RENEWAL' | 'UNBOUND_ATTENDANCE';
 type Me = { name: string; email: string };
 
-// 跟網頁版 src/features/nav/navConfig.ts 的 SECONDARY_LINKS 一致（「帳號」換成這頁）
-const PAGES: { title: string; path: string; icon: SFSymbol }[] = [
-  { title: '行事曆', path: '/calendar', icon: 'calendar' },
-  { title: '課卡', path: '/cards', icon: 'creditcard' },
-  { title: '簽到 QR', path: '/checkin-qr', icon: 'qrcode' },
-  { title: '老師', path: '/teachers', icon: 'graduationcap' },
-  { title: '舞種', path: '/dance-styles', icon: 'music.note' },
-  { title: '分部', path: '/locations', icon: 'mappin.and.ellipse' },
-  { title: '團隊', path: '/teams', icon: 'person.3' },
+// 跟網頁版「更多」（src/features/nav/MoreSheet.tsx、navConfig.ts）同一個編排：
+// SECONDARY_LINKS 三格磚，下面一列「教室設定」（網頁那四頁共用一條分頁列）。「帳號」是這頁自己。
+const TILES: { title: string; path: string; icon: LucideIcon }[] = [
+  { title: '行事曆', path: '/calendar', icon: CalendarDays },
+  { title: '課卡', path: '/cards', icon: CreditCard },
+  { title: '老師', path: '/teachers', icon: GraduationCap },
 ];
+const SETTINGS = { title: '教室設定', hint: '舞種、分部、團隊、簽到 QR', path: '/dance-styles', icon: Settings };
 
 const NOTIFICATION_TYPES: { type: TodoType; label: string; hint: string }[] = [
   { type: 'UNPAID_CARD', label: '待確認收款', hint: '學生在 LINE 自助購買課卡時' },
-  { type: 'NEEDS_RENEWAL', label: '需續約', hint: '學生的課卡剛用完時' },
+  { type: 'NEEDS_RENEWAL', label: '已經沒卡', hint: '學生的課卡剛用完時' },
   { type: 'UNBOUND_ATTENDANCE', label: '出席沒有課卡', hint: '學生自助簽到但沒有可用的課卡時' },
 ];
 
 const CONFIRM_TEXT = '我確認要刪除';
 
-const openWeb = (path: string) => router.push({ pathname: '/web', params: { path } });
+// 這些頁面在網頁上沒有返回鍵，帶 title 讓 /web 顯示原生標題列
+const openWeb = (path: string, title: string) => router.push({ pathname: '/web', params: { path, title } });
 
 export default function MoreScreen() {
   const { epoch } = useSession();
@@ -111,7 +111,7 @@ export default function MoreScreen() {
                   `你還是這些教室的擁有者：${owned.map((c) => `「${c.name}」`).join('、')}。請先到「團隊」把教室轉給其他成員，或刪除教室。`,
                   [
                     { text: '好', style: 'cancel' },
-                    { text: '前往團隊', onPress: () => openWeb('/teams') },
+                    { text: '前往團隊', onPress: () => openWeb('/teams', '教室設定') },
                   ],
                 );
               } else {
@@ -134,19 +134,32 @@ export default function MoreScreen() {
             {classrooms.classrooms.map((c) => (
               <Row key={c.id} title={c.name} onPress={() => chooseClassroom(c)}>
                 {c.id === classrooms.currentClassroomId && (
-                  <SymbolView name="checkmark" tintColor={colors.primaryDark} size={18} />
+                  <Check color={colors.primaryDark} size={20} />
                 )}
               </Row>
             ))}
           </Section>
         )}
 
-        <Section title={current ? `「${current.name}」` : '網站'}>
-          <Row title="待處理" icon="checklist" onPress={() => router.push('/todos')} chevron />
-          {PAGES.map((p) => (
-            <Row key={p.path} title={p.title} icon={p.icon} onPress={() => openWeb(p.path)} chevron />
-          ))}
-        </Section>
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{current ? `「${current.name}」` : '網站'}</Text>
+          <View style={styles.tiles}>
+            {TILES.map((t) => (
+              <Pressable
+                key={t.path}
+                onPress={() => openWeb(t.path, t.title)}
+                style={({ pressed }) => [styles.tile, pressed && styles.rowPressed]}
+              >
+                <t.icon color={colors.icon} size={24} />
+                <Text style={styles.tileText}>{t.title}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={[styles.card, styles.cardAfterTiles]}>
+            <Row title="待處理" icon={ListChecks} onPress={() => router.push('/todos')} chevron />
+            <Row title={SETTINGS.title} subtitle={SETTINGS.hint} icon={SETTINGS.icon} onPress={() => openWeb(SETTINGS.path, SETTINGS.title)} chevron />
+          </View>
+        </View>
 
         <Section title="通知" footer="有事情需要處理時推播到這支手機。每間教室分開設定。">
           {!allowed && <Row title="開啟通知" onPress={enableNotifications} tint={colors.primaryDark} chevron />}
@@ -156,7 +169,7 @@ export default function MoreScreen() {
                 value={prefs?.[type] ?? true}
                 disabled={!prefs}
                 onValueChange={(v) => togglePref(type, v)}
-                trackColor={{ true: colors.primary }}
+                trackColor={{ true: colors.primaryDark }}
               />
             </Row>
           ))}
@@ -190,7 +203,7 @@ function Section({ title, footer, children }: { title?: string; footer?: string;
 function Row({
   title,
   subtitle,
-  icon,
+  icon: Icon,
   tint,
   chevron,
   onPress,
@@ -198,7 +211,7 @@ function Row({
 }: {
   title: string;
   subtitle?: string;
-  icon?: SFSymbol;
+  icon?: LucideIcon;
   tint?: string;
   chevron?: boolean;
   onPress?: () => void;
@@ -210,13 +223,13 @@ function Row({
       disabled={!onPress}
       style={({ pressed }) => [styles.row, pressed && onPress && styles.rowPressed]}
     >
-      {icon && <SymbolView name={icon} tintColor={colors.primaryDark} size={20} />}
+      {Icon && <Icon color={colors.icon} size={20} />}
       <View style={styles.rowText}>
         <Text style={[styles.rowTitle, tint ? { color: tint } : null]}>{title}</Text>
         {subtitle && <Text style={styles.rowSubtitle}>{subtitle}</Text>}
       </View>
       {children}
-      {chevron && <SymbolView name="chevron.right" tintColor={colors.textMuted} size={14} />}
+      {chevron && <ChevronRight color={colors.iconMuted} size={18} />}
     </Pressable>
   );
 }
@@ -228,13 +241,18 @@ const styles = StyleSheet.create({
   section: { marginTop: 20, paddingHorizontal: 16 },
   sectionTitle: { fontSize: 13, fontWeight: '600', color: colors.textMuted, marginBottom: 6, marginLeft: 4 },
   footer: { fontSize: 12, color: colors.textMuted, marginTop: 6, marginLeft: 4 },
-  card: { backgroundColor: colors.bg, borderRadius: 12, overflow: 'hidden' },
+  card: { backgroundColor: colors.bg, borderRadius: 14, overflow: 'hidden' },
+  cardAfterTiles: { marginTop: 8 },
+  tiles: { flexDirection: 'row', gap: 8 },
+  tile: { flex: 1, minHeight: 76, gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: 16, backgroundColor: colors.bg },
+  tileText: { fontSize: 14, fontWeight: '500', color: colors.text },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    minHeight: 52,
+    paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },

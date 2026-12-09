@@ -1,4 +1,5 @@
 import { api, TAG_TYPES } from "../api";
+import { notifyAppClassroomChanged } from "@/lib/inApp";
 import type { AssignableRole } from "@/lib/roles";
 import type { TeacherKind } from "@/lib/teachers";
 import type { TeacherSummary } from "./teachers";
@@ -66,6 +67,15 @@ const membershipsApi = api.injectEndpoints({
         method: "POST",
       }),
       invalidatesTags: TAG_TYPES,
+      // 在 iOS App 裡加入了一間教室：告訴 App 換教室。
+      onQueryStarted: async (_arg, { queryFulfilled }) => {
+        try {
+          await queryFulfilled;
+          notifyAppClassroomChanged();
+        } catch {
+          // 沒加入成功
+        }
+      },
     }),
     // A teacher link changes what the lessons page shows and who's linked on
     // the teachers list, hence "Teacher".

@@ -1,47 +1,149 @@
 // 用 WebView 顯示網站的某一頁。登入狀態由 /api/app/web-session 交給 WebView（見 lib/web.ts）
 import * as Linking from 'expo-linking';
-import { router } from 'expo-router';
+import { router, useNavigation } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { WebView, type WebViewNavigation } from 'react-native-webview';
 
-import { signOut, useSession } from '../lib/session';
-import { INJECT_BEFORE_LOAD, TAB_ROOTS, USER_AGENT_SUFFIX, isSameSite, pathOf, webSessionSource } from '../lib/web';
+import { bumpEpoch, sessionStillValid, useSession } from '../lib/session';
+import { shareTextFile } from '../lib/share';
+import {
+  INJECT_BEFORE_LOAD,
+  INJECT_HIDE_NAVBAR,
+  TAB_ROOTS,
+  USER_AGENT_SUFFIX,
+  canPullToRefresh,
+  isSameSite,
+  pathOf,
+  tabRouteOf,
+  webSessionSource,
+} from '../lib/web';
 import { colors } from '../theme';
+
+// 網頁回報的狀態（lib/web.ts 的 app:state）
+type PageState = { path: string; dialog: boolean };
 
 // onLeave：推進來的網頁（app/web.tsx）才有。網頁要回到分頁首頁、或按返回已經沒有上一頁時呼叫，
 // 讓 App 關掉這一頁，不會在推進來的畫面裡又開一份列表、也不會疊兩個返回鍵
-export function WebScreen({ path, onLeave }: { path: string; onLeave?: (tabRoot: string | null) => void }) {
+// hideNavbar：這一頁有原生標題列，網頁自己的教室名稱列不要再出現
+export function WebScreen({
+  path,
+  onLeave,
+  hideNavbar,
+}: {
+  path: string;
+  onLeave?: (tabRoot: string | null) => void;
+  hideNavbar?: boolean;
+}) {
   const { token, epoch } = useSession();
+  // 分頁裡的網頁要「回到自己的首頁」時 +1，整個 WebView 重來
+  const [reset, setReset] = useState(0);
+  const [page, setPage] = useState<PageState>({ path, dialog: false });
+  const pageRef = useRef(page);
+  const webRef = useRef<WebView>(null);
+  const lastLoginBounce = useRef(0);
+  const navigation = useNavigation();
+
+  // 再點一次目前的分頁：已經在分頁首頁就捲回最上面，不然回到分頁首頁
+  useEffect(() => {
+    if (onLeave) return;
+    // 推進來的頁面（Stack）沒有 tabPress 這個事件，訂了也不會收到
+    return (navigation as unknown as { addListener: (type: string, cb: () => void) => () => void }).addListener(
+      'tabPress',
+      () => {
+        if (!navigation.isFocused()) return;
+        if (pageRef.current.path === path) {
+          webRef.current?.injectJavaScript("window.scrollTo({ top: 0, behavior: 'smooth' }); true;");
+        } else {
+          setReset((n) => n + 1);
+        }
+      },
+    );
+  }, [navigation, onLeave, path]);
+
   if (!token) return null;
+
+  // 網站遇到 401 會把頁面導去 /login。token 真的失效 → App 一起登出；
+  // 還有效（剛被移出教室、教室被封存…）→ 關掉這一頁，或讓分頁重新進站，不要把人登出
+  const onLoginPage = async () => {
+    if (!(await sessionStillValid())) return;
+    if (onLeave) return onLeave(null);
+    // 重新進站後又被導回登入頁就停手，免得一直轉圈
+    if (Date.now() - lastLoginBounce.current < 15_000) return;
+    lastLoginBounce.current = Date.now();
+    setReset((n) => n + 1);
+  };
 
   const onNavigation = (nav: WebViewNavigation) => {
     const p = pathOf(nav.url);
-    // 在網頁裡按了登出：App 也一起登出，不然會卡在網頁的登入頁
-    if (p.startsWith('/login') || p.startsWith('/signup')) void signOut();
+    if (p.startsWith('/login') || p.startsWith('/signup')) void onLoginPage();
     const pathname = p.split(/[?#]/)[0];
-    if (onLeave && (TAB_ROOTS as readonly string[]).includes(pathname)) onLeave(pathname);
+    if (!(TAB_ROOTS as readonly string[]).includes(pathname)) return;
+    if (onLeave) return onLeave(pathname);
+    // 分頁裡的網頁走到「別的分頁」的首頁（今天頁的「看課程」、點名完的「回今天」）：
+    // 切到那個分頁，這個分頁回到自己的首頁，不要在「今天」底下顯示課程列表
+    if (pathname !== '/' && pathname !== path) {
+      setReset((n) => n + 1);
+      router.navigate(tabRouteOf(pathname) as '/');
+    }
+  };
+
+  const onMessage = (data: string) => {
+    if (data === 'app:back') return onLeave?.(null);
+    if (data.startsWith('app:state')) {
+      try {
+        const next = JSON.parse(data.slice('app:state'.length)) as PageState;
+        pageRef.current = next;
+        setPage(next);
+      } catch {
+        // 格式不對就當沒收到
+      }
+      return;
+    }
+    // 今天頁的「待處理」那一列：網頁的鈴鐺在 App 裡是藏起來的，改開原生的待處理頁
+    // 帶著網頁那邊的範圍（我的課／全教室）和分頁（要處理／提醒）：app:todos?scope=mine&tab=urgent
+    if (data === 'app:todos' || data.startsWith('app:todos?')) {
+      const query = new URLSearchParams(data.split('?')[1] ?? '');
+      router.push({ pathname: '/todos', params: { scope: query.get('scope') ?? '', tab: query.get('tab') ?? '' } });
+      return;
+    }
+    // 網頁裡建立／加入／退出／刪除了教室：「目前的教室」換了，所有分頁和「更多」都要重抓。
+    // 推進來的頁面（教室設定）先關掉，它顯示的是上一間教室
+    if (data === 'app:classroom-changed') {
+      if (onLeave) onLeave(null);
+      bumpEpoch();
+      return;
+    }
+    // 匯出 CSV：WKWebView 不會下載 blob，改由網頁把內容交給 App 開分享面板
+    if (data.startsWith('app:share-file')) {
+      try {
+        const file = JSON.parse(data.slice('app:share-file'.length)) as { name: string; mime: string; content: string };
+        void shareTextFile(file);
+      } catch {
+        // 格式不對就當沒收到
+      }
+    }
   };
 
   return (
     <WebView
+      ref={webRef}
       // 換教室、重新登入就整個重來，拿新的 cookie
-      key={`${epoch}:${path}`}
+      key={`${epoch}:${reset}:${path}`}
       source={webSessionSource(token, path)}
       applicationNameForUserAgent={USER_AGENT_SUFFIX}
-      injectedJavaScriptBeforeContentLoaded={INJECT_BEFORE_LOAD}
+      injectedJavaScriptBeforeContentLoaded={hideNavbar ? INJECT_BEFORE_LOAD + INJECT_HIDE_NAVBAR : INJECT_BEFORE_LOAD}
       onNavigationStateChange={onNavigation}
       onShouldStartLoadWithRequest={(req) => {
         // 站外連結（LINE、mailto、tel…）交給系統開
         if (isSameSite(req.url) || req.url === 'about:blank') return true;
-        void Linking.openURL(req.url);
+        // blob:、data: 這類系統開不了的網址就算了
+        void Linking.openURL(req.url).catch(() => {});
         return false;
       }}
-      onMessage={(e) => {
-        if (e.nativeEvent.data === 'app:back') onLeave?.(null);
-        // 今天頁的「待處理」那一列：網頁的鈴鐺在 App 裡是藏起來的，改開原生的待處理頁
-        if (e.nativeEvent.data === 'app:todos') router.push('/todos');
-      }}
-      pullToRefreshEnabled
+      onMessage={(e) => onMessage(e.nativeEvent.data)}
+      // 開著對話框／抽屜、或在點名和表單頁時不給下拉重新整理，免得把填到一半的東西刷掉
+      pullToRefreshEnabled={!page.dialog && canPullToRefresh(page.path)}
       // 推進來的頁面用 App 的左緣滑動返回，兩個手勢不要打架
       allowsBackForwardNavigationGestures={!onLeave}
       startInLoadingState

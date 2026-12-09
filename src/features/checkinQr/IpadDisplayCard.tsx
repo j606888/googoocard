@@ -58,6 +58,7 @@ const IpadDisplayCard = ({ displayUrl, classroomName }: { displayUrl: string; cl
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <a
+            data-in-app="hide"
             href={displayUrl}
             target="_blank"
             rel="noopener"

@@ -1,14 +1,15 @@
 # Googoocard 老師端 iOS App
 
-Expo 混合式 App：原生畫面是登入、待處理（`src/app/todos.tsx`，從今天頁或更多推進來）、更多（`more.tsx`）；今天（`src/app/(tabs)/index.tsx` → 網站的 `/today`）／課程／學生／收入和其他頁用 WebView 開網站（`src/components/WebScreen.tsx`）。
+Expo 混合式 App：原生畫面是登入、待處理（`src/app/todos.tsx`，從今天頁或更多推進來；內容與就地操作對齊網頁的鈴鐺 `../src/features/TodoBell.tsx`，網頁那邊改了這裡要跟著改）、更多（`more.tsx`）；今天（`src/app/(tabs)/index.tsx` → 網站的 `/today`）／課程／學生／收入和其他頁用 WebView 開網站（`src/components/WebScreen.tsx`）。
 伺服器就是本 repo 的 Next.js；App 怎麼登入、WebView 怎麼拿到 cookie、網頁在 App 裡藏哪些東西，見 `../docs/architecture.md` 的「老師端 iOS App」。
 
 ## 這個 App 的規則
 
 - **App 內不能出現價格、方案、升級或付款**（App Store 3.1.3(f)）。WebView 顯示整個網站，網站加付費功能時要用網站那邊的 `../src/lib/inApp.ts` 在 App 裡藏起來。
+- 原生畫面的 `Text`／`TextInput` 從 `src/components/Text.tsx` import（Poppins），圖示用 `lucide-react-native`，跟網頁同一套。
 - 打 API 一律走 `src/lib/api.ts`（帶 bearer 和 `X-Googoocard-Client: app`）。不要在 App 裡用 cookie。
 - 網站和 App 的「目前教室」是同一個（`User.currentClassroomId`）。App 這邊換教室用 `switchClassroom()`，它會 bump `epoch` 讓 WebView 重新進站。
-- 本機開發：`mobile/.env.local` 設 `EXPO_PUBLIC_API_URL=http://localhost:3000`（模擬器）或電腦的區網 IP（實機），再 `npx expo run:ios`。正式網址在 `eas.json`。
+- 本機開發：`mobile/.env.local` 設 `EXPO_PUBLIC_API_URL=http://localhost:3037`（這個專案固定的 dev port，見 `~/projects/projects.json`）（模擬器）或電腦的區網 IP（實機），再 `npx expo run:ios`。正式網址在 `eas.json`。
 - 推播要實機加 development build 才收得到（伺服器對所有教室都發，沒有白名單了）。
 - 出新版：只改 JS（畫面、文字、邏輯）→ `npx eas-cli@latest update --channel production --message "…"`，約一分鐘，App 重開後套用。改到原生（新套件、權限、圖示、`app.json` 外掛）→ 一定要 `eas build --platform ios --profile production --auto-submit` 走 TestFlight。`runtimeVersion` 用 fingerprint：原生一變，舊 build 就收不到新的 OTA，不會裝到不相容的 JS。頻道：production／preview／development 對應 `eas.json` 的 profile。網頁分頁（WebView）只要部署網站就好。
 

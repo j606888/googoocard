@@ -58,6 +58,25 @@ async function handleUnauthorized() {
   }
 }
 
+// WebView 被網站導到登入頁時用：token 真的失效就登出（回 false），還有效就回 true。
+// 網站遇到任何 401 都會把頁面導去 /login，但 401 也可能只是剛被移出教室、教室被封存
+export async function sessionStillValid(): Promise<boolean> {
+  if (!state.token) return false;
+  try {
+    const res = await fetch(`${API_URL}/api/app/token`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${state.token}` },
+      credentials: 'omit',
+    });
+    if (res.status !== 401) return true;
+    await signOut();
+    return false;
+  } catch {
+    // 沒網路：先不動
+    return true;
+  }
+}
+
 async function setToken(token: string) {
   await SecureStore.setItemAsync(TOKEN_KEY, token);
   setApiToken(token, () => void handleUnauthorized());

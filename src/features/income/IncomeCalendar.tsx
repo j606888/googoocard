@@ -25,6 +25,7 @@ import type {
   SessionMonthlyResponse,
 } from "./types";
 import { formatMoney, monthLabel } from "./format";
+import { postToApp } from "@/lib/inApp";
 import {
   WEEKDAYS_SHORT,
   buildMonthGrid,
@@ -307,11 +308,15 @@ export default function IncomeCalendar({
 
   const downloadCsv = () => {
     if (!monthKey) return;
-    const blob = new Blob([purchasesToCsv(monthPurchases)], { type: "text/csv;charset=utf-8" });
+    const name = `課卡收入-${monthKey}.csv`;
+    const content = purchasesToCsv(monthPurchases);
+    // App 的 WebView 不會下載 blob：把內容交給 App 開分享面板。
+    if (postToApp(`app:share-file${JSON.stringify({ name, mime: "text/csv", content })}`)) return;
+    const blob = new Blob([content], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `課卡收入-${monthKey}.csv`;
+    a.download = name;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -594,7 +599,7 @@ export default function IncomeCalendar({
                         </Button>
                       )}
                       {monthPurchases.length > 0 && (
-                        <Button variant="text" size="sm" onClick={downloadCsv} className="-mr-2 gap-1">
+                        <Button data-in-app="hide" data-in-app-ok="" variant="text" size="sm" onClick={downloadCsv} className="-mr-2 gap-1">
                           <Download className="size-4" />
                           匯出 CSV
                         </Button>

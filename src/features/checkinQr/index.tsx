@@ -125,7 +125,7 @@ const CheckinQr = () => {
               <Copy className="size-4" />
               複製連結
             </Button>
-            <Button variant="text" onClick={() => window.print()}>
+            <Button data-in-app="hide" variant="text" onClick={() => window.print()}>
               <Printer className="size-4" />
               列印看板
             </Button>

@@ -14,7 +14,7 @@ const Navbar = ({ actions }: { actions?: React.ReactNode } = {}) => {
   // bell, so the bar would be an empty strip — but the component stays mounted
   // there for the login / onboarding redirect above.
   if (isLoading) return (
-    <div className="lg:hidden w-full h-15 bg-white border-b border-neutral-200 flex items-center px-5 gap-3 sticky top-0 z-10">
+    <div data-in-app="navbar" className="lg:hidden w-full h-15 bg-white border-b border-neutral-200 flex items-center px-5 gap-3 sticky top-0 z-10">
       {/* Same shape as ClassroomSwitcher: name (text-xl) + chevron. */}
       <div className="flex items-center gap-1.5">
         <Skeleton className="h-6 w-32" />
@@ -25,7 +25,7 @@ const Navbar = ({ actions }: { actions?: React.ReactNode } = {}) => {
   )
 
   return (
-    <div className="lg:hidden w-full h-15 bg-white border-b border-neutral-200 flex items-center px-5 gap-3 sticky top-0 z-10">
+    <div data-in-app="navbar" className="lg:hidden w-full h-15 bg-white border-b border-neutral-200 flex items-center px-5 gap-3 sticky top-0 z-10">
       <ClassroomSwitcher />
       {actions ? (
         <div className="ml-auto flex items-center">

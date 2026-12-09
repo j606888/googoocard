@@ -19,6 +19,7 @@ export function middleware(req: NextRequest) {
     pathname.startsWith('/icon.svg') ||
     pathname === '/manifest.webmanifest' ||
     pathname === '/sw.js' ||
+    pathname.startsWith('/.well-known/') ||
     pathname.startsWith('/api') ||
     pathname.startsWith('/public-students') ||
     pathname === '/privacy' ||
