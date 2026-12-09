@@ -4,6 +4,8 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
 
+import { FONT_FAMILY } from '../components/Text';
+import { setPendingLink, usePendingLink } from '../lib/pendingLink';
 import { type PushData, registerForPush } from '../lib/push';
 import { restoreSession, switchClassroom, useSession } from '../lib/session';
 import { colors } from '../theme';
@@ -29,13 +31,21 @@ export default function RootLayout() {
   }, [status]);
 
   useOpenNotification(signedIn);
+  useOpenPendingLink(signedIn);
 
   if (status === 'loading') return null;
 
   return (
     <ThemeProvider value={theme}>
-      <StatusBar style="dark" />
-      <Stack screenOptions={{ headerBackButtonDisplayMode: 'minimal', headerTintColor: colors.primaryDark }}>
+      {/* 登入頁的頁首是深綠色 */}
+      <StatusBar style={signedIn ? 'dark' : 'light'} />
+      <Stack
+        screenOptions={{
+          headerBackButtonDisplayMode: 'minimal',
+          headerTintColor: colors.primaryDark,
+          headerTitleStyle: { fontFamily: FONT_FAMILY, fontWeight: '600', color: colors.text },
+        }}
+      >
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="web" options={{ headerShown: false }} />
@@ -47,6 +57,16 @@ export default function RootLayout() {
       </Stack>
     </ThemeProvider>
   );
+}
+
+// 從外面點邀請連結進來（+native-intent.tsx 記下的）：登入好了就用網頁打開邀請頁
+function useOpenPendingLink(signedIn: boolean) {
+  const pending = usePendingLink();
+  useEffect(() => {
+    if (!signedIn || !pending) return;
+    setPendingLink(null);
+    router.push({ pathname: '/web', params: { path: pending, title: '加入教室' } });
+  }, [signedIn, pending]);
 }
 
 // 點通知：切到通知所屬的教室，再打開對應的頁面（學生頁、點名結果頁）。

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Googoocard",
     "slug": "googoocard",
-    "version": "1.0",
+    "version": "1.1",
     "platforms": [
       "ios"
     ],
@@ -17,7 +17,15 @@
       "config": {
         "usesNonExemptEncryption": false
       },
-      "usesAppleSignIn": true
+      "usesAppleSignIn": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "用來拍攝學生的大頭照。",
+        "NSPhotoLibraryUsageDescription": "用來從相簿選擇學生的大頭照。",
+        "NSPhotoLibraryAddUsageDescription": "用來把簽到 QR 圖片存到相簿。"
+      },
+      "associatedDomains": [
+        "applinks:googoocard.vercel.app"
+      ]
     },
     "plugins": [
       "expo-router",
@@ -28,18 +36,29 @@
         {
           "image": "./assets/splash-icon.png",
           "imageWidth": 160,
-          "backgroundColor": "#55BD95"
+          "backgroundColor": "#1B5E4A"
         }
       ],
       "expo-notifications",
-      "expo-font",
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./node_modules/@expo-google-fonts/poppins/400Regular/Poppins_400Regular.ttf",
+            "./node_modules/@expo-google-fonts/poppins/500Medium/Poppins_500Medium.ttf",
+            "./node_modules/@expo-google-fonts/poppins/600SemiBold/Poppins_600SemiBold.ttf",
+            "./node_modules/@expo-google-fonts/poppins/700Bold/Poppins_700Bold.ttf"
+          ]
+        }
+      ],
       "expo-apple-authentication",
       [
         "@react-native-google-signin/google-signin",
         {
           "iosUrlScheme": "com.googleusercontent.apps.29973208530-efa918o4ilaqbtbvgkj7a54hiahpv4se"
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "scheme": "googoocard",
     "extra": {

@@ -720,10 +720,22 @@ build 設定」沒有實證，不值得為一個還沒要開的功能冒險。
 Expo（SDK 57、Expo Router、EAS），架構照 `../dance-note/mobile`，開發規則見 `mobile/AGENTS.md`。
 分頁：**今天**／課程／學生／收入（WebView 開網站；今天＝網站的 `/today`，2026-11 起取代原本第一格的待處理）、
 **更多**（原生：切換教室、待處理、網站其他頁、通知開關、登出、刪除帳號）。
-**待處理**（原生，`GET /api/todos`）改成推進來的頁面 `app/todos.tsx`：今天頁的待處理那一列在 App 裡
-`postMessage('app:todos')`（網頁的鈴鐺在 App 裡是藏的），`WebScreen` 接到就 `router.push('/todos')`；「更多」也有入口。
-圖示上的數字改在每次回到今天分頁時更新（`refreshBadge()`）。今天分頁的安全區底色是深綠、狀態列是淺色字，
-離開分頁換回來。網頁的 `/today` 對到 App 的第一個分頁（`tabRouteOf()`）。登入畫面也是原生的：email／密碼，加上 Sign in with Apple 與 Google（ID token 交給 `POST /api/auth/oauth`）。
+**待處理**（原生，`GET /api/todos`）是推進來的頁面 `app/todos.tsx`：今天頁的待處理那一列在 App 裡
+`postMessage('app:todos?scope=…&tab=…')`（網頁的鈴鐺在 App 裡是藏的；1.0 的 App 只認得剛好等於 `app:todos` 的訊息，
+網頁用 `isLegacyTodosApp()` 分辨），`WebScreen` 接到就帶著範圍與分頁 `router.push('/todos')`；「更多」也有入口。
+圖示上的數字在每次回到今天分頁時更新（`refreshBadge()`，全教室的數字）。網頁的 `/today` 對到 App 的第一個分頁（`tabRouteOf()`）。
+登入畫面也是原生的：email／密碼，加上 Sign in with Apple 與 Google（ID token 交給 `POST /api/auth/oauth`）。
+
+**原生畫面長得跟網頁一樣**（2026-12-09 對齊）：網頁改了這幾處，App 要跟著改——
+- 待處理 ↔ 鈴鐺 `src/features/TodoBell.tsx`：要處理／提醒兩頁、我的課／全教室（管理員預設全教室）、同樣的區段與文案；
+  就地操作有確認收款（課卡、整期、單堂，`mobile/src/components/ConfirmPaymentSheet.tsx` ↔ `ConfirmPaymentDrawer`）、LINE 自助認領的「沒問題／解除」。
+  「補卡」沒有原生表單，開網頁的點名結果頁。
+- 底部導覽 ↔ `BottomNav.tsx`（白色膠囊、選中深綠實心、收入上的未付款數字）；更多 ↔ `MoreSheet.tsx`（三格磚＋教室設定一列）；
+  登入 ↔ `AuthScaffold` 手機版；顏色 `mobile/src/theme.ts` ↔ `globals.css`。圖示用 `lucide-react-native`（跟網頁同一套），
+  英數字是 Poppins（`mobile/src/components/Text.tsx`，原生畫面的 `Text`／`TextInput` 一律從這裡 import）。
+- 從「更多」開的網頁（行事曆、課卡、老師、教室設定）網頁上沒有返回鍵，`/web` 帶 `title` 時顯示原生標題列。
+- 分頁裡的網頁走到別的分頁的首頁（今天頁的「看課程」）→ App 切到那個分頁，原分頁回到自己的首頁。
+- 再點一次目前的分頁：在分頁首頁就捲回最上面，不然回到分頁首頁。
 
 **登入**：App 不用 cookie，用 bearer token。
 - `POST /api/login` 帶 `X-Googoocard-Client: app` → body 回 `token`（`generateAppToken`，JWT 有 `app: true`、**沒有 classroomId**），不設 cookie。
@@ -737,10 +749,21 @@ Expo（SDK 57、Expo Router、EAS），架構照 `../dance-note/mobile`，開發
 伺服器發一張綁目前教室的網頁 cookie、303 到 `next`（只接受站內路徑）。不用原生同步 cookie。
 App 換教室時重新走一次（`epoch` 當 WebView 的 key）。
 
-**網頁在 App 裡**：WebView 的 user agent 尾巴是 `GoogoocardApp/1.0`（`src/lib/inApp.ts`），並在載入前注入一段 CSS：
+**網頁在 App 裡**：WebView 的 user agent 尾巴是 `GoogoocardApp/1.1`（`src/lib/inApp.ts`），並在載入前注入一段 CSS：
 `data-in-app="hide"` 的元素（底部導覽、鈴鐺、切換教室——App 裡都是原生的）藏起來，
 `data-in-app="no-bottom-pad"` 拿掉底部留白，`data-in-app="flush-bottom"` 把墊在網頁底部導覽上方的按鈕列貼回底部。「加到主畫面」引導在 App 裡當作已安裝，不出現。
-網頁裡按登出 → WebView 到 `/login` → App 也登出。
+WKWebView 做不到的按鈕也用 `hide` 藏掉：簽到 QR 的「列印看板」（`window.print`）與「開啟獨立顯示」（`_blank`）。
+收入的「匯出 CSV」多標一個 `data-in-app-ok`：1.0 照樣藏，1.1 起不藏，按了由網頁 `postToApp('app:share-file{name,mime,content}')` 交給 App 開分享面板。
+
+**網頁 → App 的訊息**（`postToApp()`，`src/lib/inApp.ts`；App 在 `WebScreen` 的 `onMessage` 接，不認得的一律忽略，所以新增訊息不會弄壞舊版）：
+`app:back`、`app:todos?…`、`app:share-file…`、`app:classroom-changed`（在網頁裡建立／加入／退出／刪除教室後由 RTK 的 `onQueryStarted` 發出，
+App 關掉推進來的那一頁並 bump `epoch`）、`app:state{path,dialog}`（App 注入的腳本自己回報，不是網頁程式發的：
+只有列表／詳情這類「看資料」的頁面、而且沒開著對話框時才能下拉重新整理，`canPullToRefresh()`）。
+
+**邀請連結開 App**（universal link，1.1 起）：`/.well-known/apple-app-site-association`（`src/app/.well-known/…/route.ts`）只列 `/invitations?token=…`；
+App 的 `+native-intent.tsx` 把它記在 `pendingLink`，登入後由 `_layout.tsx` 用網頁打開邀請頁。要關掉就讓那支 route 回 404。
+`app.json` 有相機／相簿的用途說明（學生大頭照的 `<input type="file">`）。
+網頁遇到 401 會導到 `/login`：App 先用 `/api/app/token` 確認 token，真的失效才登出；還有效（被移出教室、教室封存）就關掉那一頁或讓分頁重新進站。
 
 **App 內不能出現價格、方案、升級**（App Store 3.1.3(f)）——WebView 顯示的是整個網站，網站上要賣東西時記得用 `isInApp` 藏起來。
 

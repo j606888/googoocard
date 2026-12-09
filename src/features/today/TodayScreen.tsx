@@ -12,6 +12,7 @@ import { timeLeftLabel } from "../lessons/lessonSchedule";
 import type { AgendaRow } from "../lessons/useLessonAgenda";
 import { useState, type ReactNode } from "react";
 import { formatMoney } from "@/lib/money";
+import { isLegacyTodosApp } from "@/lib/inApp";
 import ConfirmPaymentDrawer, { type ConfirmPaymentTarget } from "../students/ConfirmPaymentDrawer";
 import type { TodoScope } from "@/store/slices/todos";
 import NextLessonHero from "./NextLessonHero";
@@ -121,8 +122,9 @@ const TodoRows = ({ rows, scope }: { rows: TodoRow[]; scope: TodoScope }) => {
   const handleOpen = (row: TodoRow) => {
     // App 裡鈴鐺是隱藏的（待處理是原生畫面）：交給 App 開。
     if (!openTodoBell({ scope, tab: row.tab })) {
+      // 舊版 App 只認得剛好等於 "app:todos" 的訊息（會忽略後面的參數，開全教室的要處理）。
       (window as { ReactNativeWebView?: { postMessage: (m: string) => void } }).ReactNativeWebView?.postMessage(
-        "app:todos"
+        isLegacyTodosApp(navigator.userAgent) ? "app:todos" : `app:todos?scope=${scope}&tab=${row.tab}`
       );
     }
   };
@@ -288,7 +290,7 @@ const TodayScreen = () => {
 
   return (
     <div className="flex flex-col px-5 pb-10 lg:max-w-[1180px] lg:px-12 lg:pt-9">
-      <div className="flex h-12 items-center lg:hidden">
+      <div data-in-app="hide" className="flex h-12 items-center lg:hidden">
         <ClassroomSwitcher />
         <TodoBell />
       </div>

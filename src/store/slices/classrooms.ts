@@ -1,4 +1,15 @@
 import { api, TAG_TYPES } from "../api";
+import { notifyAppClassroomChanged } from "@/lib/inApp";
+
+// 在 iOS App 裡：「目前的教室」換了要告訴 App，它的分頁和「更多」才會跟著換。
+const tellApp = async (_arg: unknown, { queryFulfilled }: { queryFulfilled: Promise<unknown> }) => {
+  try {
+    await queryFulfilled;
+    notifyAppClassroomChanged();
+  } catch {
+    // 沒成功就沒換教室
+  }
+};
 
 export interface Classroom {
   id: number;
@@ -42,6 +53,7 @@ const classroomsApi = api.injectEndpoints({
         body: { name },
       }),
       invalidatesTags: ["Classroom"],
+      onQueryStarted: tellApp,
     }),
     getClassroom: builder.query<ClassroomDetail, { id: number }>({
       query: ({ id }) => `classrooms/${id}`,
@@ -54,6 +66,7 @@ const classroomsApi = api.injectEndpoints({
       }),
       // Everything on screen belonged to the classroom that just went away.
       invalidatesTags: TAG_TYPES,
+      onQueryStarted: tellApp,
     }),
     leaveClassroom: builder.mutation<ClassroomExitResult, { id: number }>({
       query: ({ id }) => ({
@@ -61,6 +74,7 @@ const classroomsApi = api.injectEndpoints({
         method: "POST",
       }),
       invalidatesTags: TAG_TYPES,
+      onQueryStarted: tellApp,
     }),
     switchClassroom: builder.mutation<void, { id: string }>({
       query: ({ id }) => ({
