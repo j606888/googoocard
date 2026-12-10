@@ -17,7 +17,7 @@ export async function lessonStaff(lessonId: number) {
 /**
  * 排課通知（LESSON_ASSIGNED）：新排進這堂課當老師或小幫手的人，推一則給他。
  * 原本就在的人（老師↔小幫手互換也算新排進去）、沒帳號的外師、自己排自己都不推。
- * 只在新增／編輯課程時呼叫；翻新精靈整理舊課不推。**永遠不 throw**（notifyMembers）。
+ * 只在新增／編輯課程時呼叫；翻新精靈整理舊課、改已結束或沒有之後時段的課不推。**永遠不 throw**（notifyMembers）。
  */
 export async function notifyLessonAssigned(
   lessonId: number,
@@ -36,6 +36,7 @@ export async function notifyLessonAssigned(
       select: {
         name: true,
         classroomId: true,
+        endedAt: true,
         location: { select: { name: true } },
         periods: {
           where: { startTime: { gt: new Date() } },
@@ -46,6 +47,10 @@ export async function notifyLessonAssigned(
       },
     });
     const next = lesson.periods[0];
+    // 回頭修正舊課（已結束、或沒有之後的時段）的老師歸屬不推——那不是「被排課」。
+    // 新開的課還沒排時段時照推。
+    const isNew = before.teacherIds.length === 0 && before.assistantIds.length === 0;
+    if (lesson.endedAt || (!next && !isNew)) return;
     const details = [
       next ? `下一堂 ${toTaipeiDateTimeLabel(next.startTime)}` : null,
       lesson.location?.name,

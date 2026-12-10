@@ -62,6 +62,25 @@ describe("排課通知", () => {
   });
 });
 
+describe("排課通知：舊課不推", () => {
+  beforeEach(async () => {
+    await resetDb();
+    expo.sent = [];
+  });
+
+  it("補上已經沒有之後時段的課的老師，不推", async () => {
+    const classroom = await createClassroom();
+    const { lesson } = await createLesson(classroom.id, { name: "舊課", withPeriod: true }); // 2026-06 的時段
+    const old = await person(classroom.id, "old@test.local");
+    const added = await person(classroom.id, "added@test.local");
+    await prisma.lessonTeacher.create({ data: { lessonId: lesson.id, teacherId: old.teacher.id } });
+    const before = await lessonStaff(lesson.id);
+    await prisma.lessonTeacher.create({ data: { lessonId: lesson.id, teacherId: added.teacher.id } });
+    await notifyLessonAssigned(lesson.id, before, 9999);
+    expect(expo.sent).toHaveLength(0);
+  });
+});
+
 describe("昨天還沒點名", () => {
   beforeEach(async () => {
     await resetDb();

@@ -6,7 +6,6 @@ import { notificationPreferenceSchema } from "@/lib/schemas";
 import {
   NOTIFICATION_DEFINITIONS,
   effectiveScope,
-  scopeFromEnabled,
   scopeOptions,
 } from "@/lib/notificationTypes";
 
@@ -44,7 +43,13 @@ export const GET = apiRoute(async ({ request, userId, classroomId, role }) => {
 export const PUT = apiRoute(async ({ request, userId, classroomId, role }) => {
   const body = await parseBody(request, notificationPreferenceSchema);
   const { type } = body;
-  const scope = "scope" in body ? body.scope : scopeFromEnabled(type, role, body.enabled);
+  // 舊版 App 打開 = 回到依身分的預設：刪掉這一列，之後身分變了也跟著變。
+  if ("enabled" in body && body.enabled) {
+    await prisma.notificationPreference.deleteMany({ where: { userId, classroomId, type } });
+    const scope = effectiveScope(type, role, undefined);
+    return { type, scope, enabled: scope !== "OFF" };
+  }
+  const scope = "scope" in body ? body.scope : "OFF";
   if (!scopeOptions(type, role).includes(scope)) {
     throw new ApiError(400, "INVALID_SCOPE");
   }

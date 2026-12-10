@@ -65,10 +65,3 @@ export function effectiveScope(
   if (saved && scopeOptions(type, role).includes(saved)) return saved;
   return defaultScope(type, role);
 }
-
-/** 舊版 App 的開／關（PUT { type, enabled }）換成範圍：開 = 回到預設，關 = OFF。 */
-export function scopeFromEnabled(type: NotificationType, role: string, enabled: boolean): NotificationScope {
-  if (!enabled) return "OFF";
-  const fallback = defaultScope(type, role);
-  return fallback === "OFF" ? (scopeOptions(type, role).find((s) => s !== "OFF") ?? "OFF") : fallback;
-}

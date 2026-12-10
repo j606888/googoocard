@@ -7,7 +7,7 @@ import { notifyMembers } from "@/service/push";
  * 「昨天還沒點名」（ATTENDANCE_OVERDUE）：每天早上 9 點（vercel.json 的 attendance-overdue 排程），
  * 台北時間昨天結束、到現在還沒點名的時段，每間教室彙整成一則推給管理員。
  * 每個時段只算一次（LessonPeriod.overdueReminderSentAt 先搶再發），排程重送不會重複。
- * 手動結束的課、封存教室不算。**永遠不 throw**（notifyMembers）。
+ * 手動結束的課、封存教室不算。只看昨天：排程停過一天，前天的不會補推。**永遠不 throw**（notifyMembers）。
  */
 export async function sendAttendanceOverdue(now: Date) {
   const yesterday = addDaysToDateKey(toTaipeiDateKey(now), -1);

@@ -83,10 +83,11 @@ export default function ClassroomScreen() {
   };
 
   const setScope = (type: string, scope: Scope) => {
-    const before = prefs;
-    setPrefs((p) => p?.map((x) => (x.type === type ? { ...x, scope } : x)) ?? p);
+    const was = prefs?.find((x) => x.type === type)?.scope;
+    const put = (s: Scope | undefined) => setPrefs((p) => p?.map((x) => (x.type === type && s ? { ...x, scope: s } : x)) ?? p);
+    put(scope);
     api('/api/notification-preferences', { method: 'PUT', body: JSON.stringify({ type, scope }) }).catch(() => {
-      setPrefs(before);
+      put(was);
       Alert.alert('儲存失敗', '請稍後再試');
     });
   };
