@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { NotificationType, PaymentMethod } from "@prisma/client";
+import { NotificationScope, NotificationType, PaymentMethod } from "@prisma/client";
 import { ABBREVIATION_MAX, isDanceStyleColor } from "@/lib/danceStyles";
 import { isExpoPushToken } from "@/lib/expoPush";
 import { ASSIGNABLE_ROLES } from "@/lib/roles";
@@ -356,10 +356,11 @@ export const deleteWebPushSubscriptionSchema = z.object({
   endpoint: z.string().min(1),
 });
 
-export const notificationPreferenceSchema = z.object({
-  type: z.enum(NotificationType),
-  enabled: z.boolean(),
-});
+export const notificationPreferenceSchema = z.union([
+  z.object({ type: z.enum(NotificationType), scope: z.enum(NotificationScope) }),
+  // 舊版 App（1.1 以前）只會送開／關。
+  z.object({ type: z.enum(NotificationType), enabled: z.boolean() }),
+]);
 
 const assignableRole = z.enum(ASSIGNABLE_ROLES);
 

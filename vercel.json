@@ -6,6 +6,13 @@
       "path": "/api/cron/lesson-reminders",
       "requestMethod": "GET",
       "jitter": 1
+    },
+    "attendance-overdue": {
+      "schedule": "0 9 * * *",
+      "timezone": "Asia/Taipei",
+      "path": "/api/cron/attendance-overdue",
+      "requestMethod": "GET",
+      "jitter": 1
     }
   }
 }

@@ -47,3 +47,11 @@ export function taipeiWeekStartKey(date: Date): string {
   const weekday = new Date(`${key}T00:00:00Z`).getUTCDay();
   return addDaysToDateKey(key, -weekday);
 }
+
+const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
+
+/** 台北時間的「12/17（三）20:00」。 */
+export function toTaipeiDateTimeLabel(date: Date): string {
+  const local = new Date(date.getTime() + TAIPEI_OFFSET_MINUTES * 60 * 1000);
+  return `${local.getUTCMonth() + 1}/${local.getUTCDate()}（${WEEKDAYS[local.getUTCDay()]}）${toTaipeiTime(date)}`;
+}

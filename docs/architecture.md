@@ -695,8 +695,24 @@ build 設定」沒有實證，不值得為一個還沒要開的功能冒險。
 
 老師自己在後台建未付款卡、點名時沒卡，**不推**（人就在現場），但一樣會出現在待處理。
 
-**推播**：`src/service/push.ts` 的 `notifyClassroom()` → 教室所有 membership（owner + 助教）
-扣掉 `NotificationPreference` 關掉該類的人 → 兩個管道同時發、各自吞錯：
+**推播**：`src/service/push.ts` 的 `notifyClassroom(classroomId, push, context)` → 教室所有 membership，
+每個人依自己這一類的**範圍**決定收不收（2026-12-10，`src/lib/notificationTypes.ts`）：
+
+- 範圍 = `NotificationPreference.scope`：`OFF` 關／`MINE` 我的課／`ALL` 全教室；**沒存過 = 依身分預設**：
+  學生類（待確認收款、出席沒有課卡、已經沒卡、新同學）管理員預設全教室、老師與小幫手預設我的課。
+- 「我的課」看 `context`：`lessonId` → 我教或當小幫手的這堂課；只有 `studentId` → 這位學生 30 天內
+  （`MINE_STUDENT_DAYS`）上過我的課（LIFF 買卡、需續約）；都沒有 → 整間教室的事，只有全教室的人收。
+- 只發給特定人的（上課前提醒、該點名了、排課通知、昨天還沒點名）走 `notifyMembers(classroomId, userIds, push)`，
+  只看關或開。
+- 新同學（`NEW_STUDENT`）：`selfCheckIn()` 寫入前這位學生一筆出席都沒有 → 寫入後推。
+- 排課通知（`LESSON_ASSIGNED`）：新增／編輯課程（`POST /api/lessons`、`PUT /api/lessons/[id]`）新排進來的老師／小幫手，
+  `src/service/lessonAssignment.ts`；自己排自己、翻新精靈整理舊課不推。
+- 昨天還沒點名（`ATTENDANCE_OVERDUE`）：只給管理員，每天 09:00（台北）`/api/cron/attendance-overdue`，
+  `src/service/attendanceOverdue.ts`，每間教室彙整一則，`LessonPeriod.overdueReminderSentAt` 防重複。
+- `GET /api/notification-preferences` 無參數 = 舊版 App 的 `{ [type]: boolean }`；`?v=2` = `{ items: [{ type, label, hint, scope, options }] }`
+  （只列這個身分看得到的，網頁與新版 App 照這份畫）。`PUT` 收 `{ type, scope }` 或舊的 `{ type, enabled }`（開 = 回到預設）。
+
+兩個管道同時發、各自吞錯：
 - **App**：他們的 `PushToken` → `src/lib/expoPush.ts` → Expo Push Service（iOS 轉 APNs，日後 Android 轉 FCM）。
 - **網頁**：他們的 `WebPushSubscription` → `src/lib/webPush.ts`（`web-push` 套件，標準 VAPID，瀏覽器自己的推播服務送達，
   不用第三方帳號）。404/410 的訂閱刪掉。沒設 `NEXT_PUBLIC_VAPID_PUBLIC_KEY` + `VAPID_PRIVATE_KEY` 就不發。
@@ -728,7 +744,7 @@ build 設定」沒有實證，不值得為一個還沒要開的功能冒險。
 - **只發給這堂課的老師＋小幫手**（`LessonTeacher`／`LessonAssistant` → `Teacher.userId`，還是教室成員的），用 `notifyMembers()`；管理員不另外收。
 - 每個時段各只發一次：`LessonPeriod.startReminderSentAt`／`attendanceReminderSentAt` 先用 `updateMany(where: null)` 搶到才發，排程重送或重疊不會重複推。
 - 手動結束（`endedAt`）的課、封存教室不發。
-- 偏好：`NotificationPreference.type` 是 `NotificationType`（＝三個 `TodoType` ＋這兩個），一樣「沒存過 = 開」，網頁 `/account` 與 App「更多」各有開關。
+- 偏好：只有開／關（見上面「推播」的範圍），網頁 `/account` 與 App「教室」分頁各有開關。
 - production 要設 `CRON_SECRET`（沒設路由一律 401，排程等於沒跑）。
 
 ### 老師端 iOS App（`mobile/`）

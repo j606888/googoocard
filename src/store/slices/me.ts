@@ -38,8 +38,23 @@ export type NotificationType =
   | "NEEDS_RENEWAL"
   | "UNBOUND_ATTENDANCE"
   | "LESSON_START"
-  | "ATTENDANCE_DUE";
-export type NotificationPreferences = Record<NotificationType, boolean>;
+  | "ATTENDANCE_DUE"
+  | "NEW_STUDENT"
+  | "LESSON_ASSIGNED"
+  | "ATTENDANCE_OVERDUE";
+/** 關／只收我的課／全教室（src/lib/notificationTypes.ts）。 */
+export type NotificationScope = "OFF" | "MINE" | "ALL";
+export interface NotificationPreferenceItem {
+  type: NotificationType;
+  label: string;
+  hint: string;
+  scope: NotificationScope;
+  /** 這個身分能選的範圍：2 個 = 開關，3 個 = 關／我的課／全教室。 */
+  options: NotificationScope[];
+}
+export interface NotificationPreferences {
+  items: NotificationPreferenceItem[];
+}
 
 const meApi = api.injectEndpoints({
   endpoints: (builder) => ({
@@ -89,12 +104,12 @@ const meApi = api.injectEndpoints({
       }),
     }),
     getNotificationPreferences: builder.query<NotificationPreferences, void>({
-      query: () => "notification-preferences",
+      query: () => "notification-preferences?v=2",
       providesTags: ["Classroom"],
     }),
     updateNotificationPreference: builder.mutation<
       void,
-      { type: NotificationType; enabled: boolean }
+      { type: NotificationType; scope: NotificationScope }
     >({
       query: (body) => ({
         url: "notification-preferences",
@@ -102,10 +117,11 @@ const meApi = api.injectEndpoints({
         body,
       }),
       // Optimistic: a switch that lags behind the tap feels broken.
-      async onQueryStarted({ type, enabled }, { dispatch, queryFulfilled }) {
+      async onQueryStarted({ type, scope }, { dispatch, queryFulfilled }) {
         const patch = dispatch(
           meApi.util.updateQueryData("getNotificationPreferences", undefined, (draft) => {
-            draft[type] = enabled;
+            const item = draft.items.find((i) => i.type === type);
+            if (item) item.scope = scope;
           })
         );
         try {

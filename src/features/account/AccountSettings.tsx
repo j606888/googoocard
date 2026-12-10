@@ -4,7 +4,7 @@ import { AlertTriangle, BellRing } from "lucide-react";
 import Drawer from "@/components/Drawer";
 import { Switch } from "@/components/ui/switch";
 import {
-  type NotificationType,
+  type NotificationScope,
   useDeleteAccountMutation,
   useGetMeQuery,
   useGetNotificationPreferencesQuery,
@@ -13,18 +13,12 @@ import {
 import { useGetClassroomsQuery } from "@/store/slices/classrooms";
 import { useWebPush } from "@/hooks/useWebPush";
 import { Skeleton } from "@/components/ui/skeleton";
+import SegmentedTabs from "@/components/SegmentedTabs";
 import { Button } from "@/components/ui/button";
 import { FieldError, FieldLabel, fieldControlClass } from "@/components/Field";
 import { cn } from "@/lib/utils";
 
-// 前兩個只發給那堂課的老師與小幫手（src/service/lessonReminders.ts），後三個發給整間教室。
-const NOTIFICATION_TYPES: { type: NotificationType; label: string; hint: string }[] = [
-  { type: "LESSON_START", label: "上課前提醒", hint: "我的課開始前 30 分鐘" },
-  { type: "ATTENDANCE_DUE", label: "該點名了", hint: "我的課下課 15 分鐘後還沒點名" },
-  { type: "UNPAID_CARD", label: "待確認收款", hint: "學生在 LINE 自助購買課卡時" },
-  { type: "NEEDS_RENEWAL", label: "已經沒卡", hint: "學生的課卡剛用完時" },
-  { type: "UNBOUND_ATTENDANCE", label: "出席沒有課卡", hint: "學生自助簽到但沒有可用的課卡時" },
-];
+const SCOPE_LABELS: Record<NotificationScope, string> = { OFF: "關", MINE: "我的課", ALL: "全教室" };
 
 // Typed, not just clicked: the account can't be brought back.
 const CONFIRM_TEXT = "我確認要刪除";
@@ -90,29 +84,48 @@ const NotificationSettings = ({
         ) : (
           "這間教室"
         )}
-        上課前、下課還沒點名，或有事情需要處理時，推播到你開啟通知的裝置。每間教室分開設定。
+        上課前、下課還沒點名，或有事情需要處理時，推播到你開啟通知的裝置。「我的課」＝你教的和當小幫手的課。每間教室分開設定。
       </p>
       <ThisDevice />
       <ul className="mt-3 divide-y divide-neutral-100">
-        {NOTIFICATION_TYPES.map(({ type, label, hint }) => (
-          <li key={type} className="flex items-center justify-between gap-4 py-3">
-            <div className="flex flex-col">
-              <span className="text-sm font-medium text-neutral-900">{label}</span>
-              <span className="text-[13px] text-neutral-500">{hint}</span>
-            </div>
-            {isPreferencesLoading ? (
-              // Not a disabled "on" switch — that reads as a real setting.
-              <Skeleton className="h-[1.15rem] w-8 shrink-0" />
-            ) : (
-              <Switch
-                aria-label={label}
-                checked={preferences?.[type] ?? true}
-                disabled={!preferences}
-                onCheckedChange={(enabled) => updatePreference({ type, enabled })}
-              />
-            )}
-          </li>
-        ))}
+        {isPreferencesLoading
+          ? Array.from({ length: 4 }, (_, i) => (
+              <li key={i} className="py-3">
+                <Skeleton className="h-9 w-full" />
+              </li>
+            ))
+          : preferences?.items.map(({ type, label, hint, scope, options }) => (
+              // 三段的放在文字下面：手機寬度擺不下文字＋三段並排。
+              <li
+                key={type}
+                className={cn(
+                  "flex gap-x-4 gap-y-2 py-3",
+                  options.length > 2 ? "flex-col sm:flex-row sm:items-center sm:justify-between" : "items-center justify-between"
+                )}
+              >
+                <div className="flex min-w-0 flex-col">
+                  <span className="text-sm font-medium text-neutral-900">{label}</span>
+                  <span className="text-[13px] text-neutral-500">{hint}</span>
+                </div>
+                {options.length > 2 ? (
+                  <SegmentedTabs
+                    ariaLabel={label}
+                    className="shrink-0"
+                    options={options.map((value) => ({ value, label: SCOPE_LABELS[value] }))}
+                    value={scope}
+                    onChange={(next) => updatePreference({ type, scope: next })}
+                  />
+                ) : (
+                  <Switch
+                    aria-label={label}
+                    checked={scope !== "OFF"}
+                    onCheckedChange={(on) =>
+                      updatePreference({ type, scope: on ? options.find((o) => o !== "OFF")! : "OFF" })
+                    }
+                  />
+                )}
+              </li>
+            ))}
       </ul>
     </section>
   );

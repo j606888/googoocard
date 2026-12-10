@@ -44,6 +44,16 @@ enum NotificationType {
   UNBOUND_ATTENDANCE
   LESSON_START // 我的課開始前 30 分鐘
   ATTENDANCE_DUE // 我的課下課 15 分鐘後還沒點名
+  NEW_STUDENT // 第一次來上課的學生自助簽到
+  LESSON_ASSIGNED // 我被排進一堂課當老師／小幫手
+  ATTENDANCE_OVERDUE // 每天早上：昨天還沒點名的課（管理員）
+}
+
+// 一類推播收哪些（src/lib/notificationTypes.ts）：關、只收我的課（我教的＋當小幫手的）、整間教室。
+enum NotificationScope {
+  OFF
+  MINE
+  ALL
 }
 
 // 收款方式（確認付款時記錄；見 confirm-payment route）。
@@ -472,6 +482,8 @@ model LessonPeriod {
   // 排程提醒發過了（src/service/lessonReminders.ts）：每個時段各只發一次。
   startReminderSentAt      DateTime?
   attendanceReminderSentAt DateTime?
+  // 隔天早上「昨天還沒點名」發過了（src/service/attendanceOverdue.ts）。
+  overdueReminderSentAt    DateTime?
   leaves                   PeriodLeave[]
   bookings                 PeriodBooking[]
 
@@ -646,15 +658,16 @@ model WebPushSubscription {
 
 // 老師對某間教室某類推播的開關。沒有這列 = 預設開啟，所以只存「關掉」或改過的。
 model NotificationPreference {
-  id          Int              @id @default(autoincrement())
+  id          Int               @id @default(autoincrement())
   userId      Int
-  user        User             @relation(fields: [userId], references: [id])
+  user        User              @relation(fields: [userId], references: [id])
   classroomId Int
-  classroom   Classroom        @relation(fields: [classroomId], references: [id])
+  classroom   Classroom         @relation(fields: [classroomId], references: [id])
   type        NotificationType
-  enabled     Boolean
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  // 沒有這一列 = 依身分的預設（defaultScope()）。
+  scope       NotificationScope
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
 
   @@unique([userId, classroomId, type])
   @@index([classroomId])
