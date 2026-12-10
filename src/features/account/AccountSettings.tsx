@@ -4,7 +4,7 @@ import { AlertTriangle, BellRing } from "lucide-react";
 import Drawer from "@/components/Drawer";
 import { Switch } from "@/components/ui/switch";
 import {
-  type TodoType,
+  type NotificationType,
   useDeleteAccountMutation,
   useGetMeQuery,
   useGetNotificationPreferencesQuery,
@@ -17,7 +17,10 @@ import { Button } from "@/components/ui/button";
 import { FieldError, FieldLabel, fieldControlClass } from "@/components/Field";
 import { cn } from "@/lib/utils";
 
-const NOTIFICATION_TYPES: { type: TodoType; label: string; hint: string }[] = [
+// 前兩個只發給那堂課的老師與小幫手（src/service/lessonReminders.ts），後三個發給整間教室。
+const NOTIFICATION_TYPES: { type: NotificationType; label: string; hint: string }[] = [
+  { type: "LESSON_START", label: "上課前提醒", hint: "我的課開始前 30 分鐘" },
+  { type: "ATTENDANCE_DUE", label: "該點名了", hint: "我的課下課 15 分鐘後還沒點名" },
   { type: "UNPAID_CARD", label: "待確認收款", hint: "學生在 LINE 自助購買課卡時" },
   { type: "NEEDS_RENEWAL", label: "已經沒卡", hint: "學生的課卡剛用完時" },
   { type: "UNBOUND_ATTENDANCE", label: "出席沒有課卡", hint: "學生自助簽到但沒有可用的課卡時" },
@@ -87,7 +90,7 @@ const NotificationSettings = ({
         ) : (
           "這間教室"
         )}
-        有事情需要處理時，推播到你開啟通知的裝置。每間教室分開設定。
+        上課前、下課還沒點名，或有事情需要處理時，推播到你開啟通知的裝置。每間教室分開設定。
       </p>
       <ThisDevice />
       <ul className="mt-3 divide-y divide-neutral-100">

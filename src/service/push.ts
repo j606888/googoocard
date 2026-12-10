@@ -1,4 +1,4 @@
-import type { TodoType } from "@prisma/client";
+import type { NotificationType } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { sendExpoPush } from "@/lib/expoPush";
 import { sendWebPush, webPushConfigured } from "@/lib/webPush";
@@ -6,7 +6,7 @@ import { outboundPushDisabled } from "@/lib/appEnv";
 import { countTodos } from "@/service/todos";
 
 export type TodoPush = {
-  type: TodoType;
+  type: NotificationType;
   title: string;
   body: string;
   /** 點開通知後開的站內路徑（App 在 WebView 裡開，網頁由 service worker 開）。 */
@@ -39,6 +39,35 @@ export async function notifyClassroom(classroomId: number, push: TodoPush): Prom
     await sendToUsers(userIds, classroomId, push);
   } catch (error) {
     console.error("[push] notifyClassroom failed", error);
+  }
+}
+
+/**
+ * 推給教室裡指定的幾個人（例如某堂課的老師＋小幫手），一樣排除把這類關掉的人；
+ * 不是這間教室成員（被移除了）或教室已封存的也不發。**永遠不 throw**。
+ */
+export async function notifyMembers(
+  classroomId: number,
+  userIds: number[],
+  push: TodoPush
+): Promise<void> {
+  if (userIds.length === 0) return;
+  try {
+    const [members, optedOut] = await Promise.all([
+      prisma.membership.findMany({
+        where: { classroomId, userId: { in: userIds }, classroom: { deletedAt: null } },
+        select: { userId: true },
+      }),
+      prisma.notificationPreference.findMany({
+        where: { classroomId, type: push.type, enabled: false, userId: { in: userIds } },
+        select: { userId: true },
+      }),
+    ]);
+    const optedOutIds = new Set(optedOut.map((p) => p.userId));
+    const targets = [...new Set(members.map((m) => m.userId))].filter((id) => !optedOutIds.has(id));
+    await sendToUsers(targets, classroomId, push);
+  } catch (error) {
+    console.error("[push] notifyMembers failed", error);
   }
 }
 

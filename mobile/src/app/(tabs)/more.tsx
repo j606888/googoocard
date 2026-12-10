@@ -13,7 +13,7 @@ import { colors } from '../../theme';
 import { Text } from '../../components/Text';
 
 type Classroom = { id: number; name: string; role: string };
-type TodoType = 'UNPAID_CARD' | 'NEEDS_RENEWAL' | 'UNBOUND_ATTENDANCE';
+type NotificationType = 'LESSON_START' | 'ATTENDANCE_DUE' | 'UNPAID_CARD' | 'NEEDS_RENEWAL' | 'UNBOUND_ATTENDANCE';
 type Me = { name: string; email: string };
 
 // 跟網頁版「更多」（src/features/nav/MoreSheet.tsx、navConfig.ts）同一個編排：
@@ -25,7 +25,10 @@ const TILES: { title: string; path: string; icon: LucideIcon }[] = [
 ];
 const SETTINGS = { title: '教室設定', hint: '舞種、分部、團隊、簽到 QR', path: '/dance-styles', icon: Settings };
 
-const NOTIFICATION_TYPES: { type: TodoType; label: string; hint: string }[] = [
+// 跟網頁 src/features/account/AccountSettings.tsx 同一份。前兩個只發給那堂課的老師與小幫手。
+const NOTIFICATION_TYPES: { type: NotificationType; label: string; hint: string }[] = [
+  { type: 'LESSON_START', label: '上課前提醒', hint: '我的課開始前 30 分鐘' },
+  { type: 'ATTENDANCE_DUE', label: '該點名了', hint: '我的課下課 15 分鐘後還沒點名' },
   { type: 'UNPAID_CARD', label: '待確認收款', hint: '學生在 LINE 自助購買課卡時' },
   { type: 'NEEDS_RENEWAL', label: '已經沒卡', hint: '學生的課卡剛用完時' },
   { type: 'UNBOUND_ATTENDANCE', label: '出席沒有課卡', hint: '學生自助簽到但沒有可用的課卡時' },
@@ -42,14 +45,14 @@ export default function MoreScreen() {
   const [classrooms, setClassrooms] = useState<{ classrooms: Classroom[]; currentClassroomId: number | null } | null>(
     null,
   );
-  const [prefs, setPrefs] = useState<Record<TodoType, boolean> | null>(null);
+  const [prefs, setPrefs] = useState<Record<NotificationType, boolean> | null>(null);
   const [allowed, setAllowed] = useState(true);
 
   useFocusEffect(
     useCallback(() => {
       void api<Me>('/api/me').then(setMe).catch(() => {});
       void api<typeof classrooms>('/api/classrooms').then(setClassrooms).catch(() => {});
-      void api<Record<TodoType, boolean>>('/api/notification-preferences')
+      void api<Record<NotificationType, boolean>>('/api/notification-preferences')
         .then(setPrefs)
         .catch(() => setPrefs(null));
       void notificationsAllowed().then(setAllowed);
@@ -67,7 +70,7 @@ export default function MoreScreen() {
       .catch(() => Alert.alert('切換失敗', '請稍後再試'));
   };
 
-  const togglePref = (type: TodoType, enabled: boolean) => {
+  const togglePref = (type: NotificationType, enabled: boolean) => {
     setPrefs((p) => (p ? { ...p, [type]: enabled } : p));
     api('/api/notification-preferences', { method: 'PUT', body: JSON.stringify({ type, enabled }) }).catch(() => {
       setPrefs((p) => (p ? { ...p, [type]: !enabled } : p));
@@ -161,7 +164,7 @@ export default function MoreScreen() {
           </View>
         </View>
 
-        <Section title="通知" footer="有事情需要處理時推播到這支手機。每間教室分開設定。">
+        <Section title="通知" footer="上課前、下課還沒點名，或有事情需要處理時推播到這支手機。每間教室分開設定。">
           {!allowed && <Row title="開啟通知" onPress={enableNotifications} tint={colors.primaryDark} chevron />}
           {NOTIFICATION_TYPES.map(({ type, label, hint }) => (
             <Row key={type} title={label} subtitle={hint}>

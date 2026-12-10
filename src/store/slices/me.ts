@@ -33,8 +33,13 @@ export interface MyLessons {
   periods: MyPeriod[];
 }
 
-export type TodoType = "UNPAID_CARD" | "NEEDS_RENEWAL" | "UNBOUND_ATTENDANCE";
-export type NotificationPreferences = Record<TodoType, boolean>;
+export type NotificationType =
+  | "UNPAID_CARD"
+  | "NEEDS_RENEWAL"
+  | "UNBOUND_ATTENDANCE"
+  | "LESSON_START"
+  | "ATTENDANCE_DUE";
+export type NotificationPreferences = Record<NotificationType, boolean>;
 
 const meApi = api.injectEndpoints({
   endpoints: (builder) => ({
@@ -89,7 +94,7 @@ const meApi = api.injectEndpoints({
     }),
     updateNotificationPreference: builder.mutation<
       void,
-      { type: TodoType; enabled: boolean }
+      { type: NotificationType; enabled: boolean }
     >({
       query: (body) => ({
         url: "notification-preferences",

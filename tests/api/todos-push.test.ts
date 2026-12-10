@@ -472,7 +472,13 @@ describe("/api/push-tokens", () => {
 describe("/api/notification-preferences", () => {
   it("預設全開，關掉一類後只影響那一類", async () => {
     const before = await (await GET_PREFS(new Request("http://test.local"), { params: Promise.resolve({}) })).json();
-    expect(before).toEqual({ UNPAID_CARD: true, NEEDS_RENEWAL: true, UNBOUND_ATTENDANCE: true });
+    expect(before).toEqual({
+      UNPAID_CARD: true,
+      NEEDS_RENEWAL: true,
+      UNBOUND_ATTENDANCE: true,
+      LESSON_START: true,
+      ATTENDANCE_DUE: true,
+    });
 
     const put = await PUT_PREFS(jsonRequest("PUT", { type: "NEEDS_RENEWAL", enabled: false }), {
       params: Promise.resolve({}),
@@ -480,7 +486,13 @@ describe("/api/notification-preferences", () => {
     expect(put.status).toBe(200);
 
     const after = await (await GET_PREFS(new Request("http://test.local"), { params: Promise.resolve({}) })).json();
-    expect(after).toEqual({ UNPAID_CARD: true, NEEDS_RENEWAL: false, UNBOUND_ATTENDANCE: true });
+    expect(after).toEqual({
+      UNPAID_CARD: true,
+      NEEDS_RENEWAL: false,
+      UNBOUND_ATTENDANCE: true,
+      LESSON_START: true,
+      ATTENDANCE_DUE: true,
+    });
   });
 
   it("不認得的類別 → 400", async () => {

@@ -9,6 +9,14 @@ export function toTaipeiDateKey(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+/** 台北時間的「HH:mm」（伺服器在 UTC，不能用 toLocaleTimeString 的預設時區）。 */
+export function toTaipeiTime(date: Date): string {
+  const local = new Date(date.getTime() + TAIPEI_OFFSET_MINUTES * 60 * 1000);
+  const h = String(local.getUTCHours()).padStart(2, "0");
+  const m = String(local.getUTCMinutes()).padStart(2, "0");
+  return `${h}:${m}`;
+}
+
 export function parseTaipeiDateRange(dateKey: string): { start: Date; end: Date } {
   const [year, month, day] = dateKey.split("-").map(Number);
   const start = new Date(Date.UTC(year, month - 1, day, 0, -TAIPEI_OFFSET_MINUTES, 0, 0));

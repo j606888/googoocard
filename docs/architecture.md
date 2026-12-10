@@ -715,6 +715,22 @@ build 設定」沒有實證，不值得為一個還沒要開的功能冒險。
 **API**：`GET /api/todos`（apiRoute）、`POST/DELETE /api/push-tokens`（sessionRoute；token 掛在人身上，
 同一支手機換帳號登入會改掛）、`GET/PUT /api/notification-preferences`（apiRoute，目前教室；沒存過 = 開）。
 
+### 我的課排程提醒（2026-12-10）
+
+不是待處理、是時間到了的提醒，`src/service/lessonReminders.ts`，`/api/cron/lesson-reminders`（GET + `CRON_SECRET`）由
+`vercel.json` 的 Vercel Schedules 每 5 分鐘打一次（path 型排程；Preview／staging 預設不啟用，staging 本來也不發推播）。
+
+| 類別（`NotificationType`） | 什麼時候 | 內容 | 點開 |
+|---|---|---|---|
+| `LESSON_START` 上課前提醒 | 時段 `startTime` 在現在之後 30 分鐘內 | 「快上課了：課名」／時間 · 分部 · 預計 N 人（預計會來＋整期，扣請假） | 點名頁 |
+| `ATTENDANCE_DUE` 該點名了 | `endTime` 過了 15 分鐘、`attendanceTakenAt` 還是空的（下課超過 3 小時就不補發） | 「還沒點名：課名」／時間 已經下課，N 人自助簽到了 | 點名頁 |
+
+- **只發給這堂課的老師＋小幫手**（`LessonTeacher`／`LessonAssistant` → `Teacher.userId`，還是教室成員的），用 `notifyMembers()`；管理員不另外收。
+- 每個時段各只發一次：`LessonPeriod.startReminderSentAt`／`attendanceReminderSentAt` 先用 `updateMany(where: null)` 搶到才發，排程重送或重疊不會重複推。
+- 手動結束（`endedAt`）的課、封存教室不發。
+- 偏好：`NotificationPreference.type` 是 `NotificationType`（＝三個 `TodoType` ＋這兩個），一樣「沒存過 = 開」，網頁 `/account` 與 App「更多」各有開關。
+- production 要設 `CRON_SECRET`（沒設路由一律 401，排程等於沒跑）。
+
 ### 老師端 iOS App（`mobile/`）
 
 Expo（SDK 57、Expo Router、EAS），架構照 `../dance-note/mobile`，開發規則見 `mobile/AGENTS.md`。
