@@ -1,7 +1,7 @@
-// 從「待處理」、「更多」或通知打開網站的某一頁。
+// 從「待處理」、「教室」分頁或通知打開網站的某一頁。
 // - 有網頁返回鍵的頁面（學生、點名結果…）不顯示原生標題列；按了會回到列表頁或沒有上一頁，
 //   WebScreen 的 onLeave 就把這一頁關掉
-// - 從「更多」開的頁面（行事曆、課卡、老師、教室設定）網頁上沒有返回鍵，帶 `title` 進來顯示原生標題列
+// - 從「教室」分頁開的頁面（行事曆、課卡、老師、教室設定）網頁上沒有返回鍵，帶 `title` 進來顯示原生標題列
 // - `stay`：從待處理開的。網頁按返回只關掉這一頁、回到待處理，不要跳去「學生」分頁
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';

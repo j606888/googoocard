@@ -735,10 +735,10 @@ build 設定」沒有實證，不值得為一個還沒要開的功能冒險。
 
 Expo（SDK 57、Expo Router、EAS），架構照 `../dance-note/mobile`，開發規則見 `mobile/AGENTS.md`。
 分頁：**今天**／課程／學生／收入（WebView 開網站；今天＝網站的 `/today`，2026-11 起取代原本第一格的待處理）、
-**更多**（原生：切換教室、待處理、網站其他頁、通知開關、登出、刪除帳號）。
+**教室**（原生，檔名 `more.tsx`：標題是目前教室名稱，有多間時按了跳 ActionSheet 才切換；老師／課卡／行事曆、待處理、教室設定、通知開關）＋**帳號**（`account.tsx`，教室頁右上頭像進來：條款、登出，刪除帳號放最底下——2026-12-10 使用者要求，避免誤觸切換教室和刪除帳號太顯眼）。
 **待處理**（原生，`GET /api/todos`）是推進來的頁面 `app/todos.tsx`：今天頁的待處理那一列在 App 裡
 `postMessage('app:todos?scope=…&tab=…')`（網頁的鈴鐺在 App 裡是藏的；1.0 的 App 只認得剛好等於 `app:todos` 的訊息，
-網頁用 `isLegacyTodosApp()` 分辨），`WebScreen` 接到就帶著範圍與分頁 `router.push('/todos')`；「更多」也有入口。
+網頁用 `isLegacyTodosApp()` 分辨），`WebScreen` 接到就帶著範圍與分頁 `router.push('/todos')`；「教室」分頁也有入口。
 圖示上的數字在每次回到今天分頁時更新（`refreshBadge()`，全教室的數字）。網頁的 `/today` 對到 App 的第一個分頁（`tabRouteOf()`）。
 登入畫面也是原生的：email／密碼，加上 Sign in with Apple 與 Google（ID token 交給 `POST /api/auth/oauth`）。
 
@@ -746,10 +746,10 @@ Expo（SDK 57、Expo Router、EAS），架構照 `../dance-note/mobile`，開發
 - 待處理 ↔ 鈴鐺 `src/features/TodoBell.tsx`：要處理／提醒兩頁、我的課／全教室（管理員預設全教室）、同樣的區段與文案；
   就地操作有確認收款（課卡、整期、單堂，`mobile/src/components/ConfirmPaymentSheet.tsx` ↔ `ConfirmPaymentDrawer`）、LINE 自助認領的「沒問題／解除」。
   「補卡」沒有原生表單，開網頁的點名結果頁。
-- 底部導覽 ↔ `BottomNav.tsx`（白色膠囊、選中深綠實心、收入上的未付款數字）；更多 ↔ `MoreSheet.tsx`（三格磚＋教室設定一列）；
+- 底部導覽 ↔ `BottomNav.tsx`（白色膠囊、選中深綠實心、收入上的未付款數字）；教室 ↔ `MoreSheet.tsx`（App 改成清單列＋教室設定，不再是三格磚）；
   登入 ↔ `AuthScaffold` 手機版；顏色 `mobile/src/theme.ts` ↔ `globals.css`。圖示用 `lucide-react-native`（跟網頁同一套），
   英數字是 Poppins（`mobile/src/components/Text.tsx`，原生畫面的 `Text`／`TextInput` 一律從這裡 import）。
-- 從「更多」開的網頁（行事曆、課卡、老師、教室設定）網頁上沒有返回鍵，`/web` 帶 `title` 時顯示原生標題列。
+- 從「教室」分頁開的網頁（行事曆、課卡、老師、教室設定）網頁上沒有返回鍵，`/web` 帶 `title` 時顯示原生標題列。
 - 分頁裡的網頁走到別的分頁的首頁（今天頁的「看課程」）→ App 切到那個分頁，原分頁回到自己的首頁。
 - 再點一次目前的分頁：在分頁首頁就捲回最上面，不然回到分頁首頁。
 
