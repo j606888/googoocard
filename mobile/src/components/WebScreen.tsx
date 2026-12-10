@@ -107,7 +107,7 @@ export function WebScreen({
       router.push({ pathname: '/todos', params: { scope: query.get('scope') ?? '', tab: query.get('tab') ?? '' } });
       return;
     }
-    // 網頁裡建立／加入／退出／刪除了教室：「目前的教室」換了，所有分頁和「更多」都要重抓。
+    // 網頁裡建立／加入／退出／刪除了教室：「目前的教室」換了，所有分頁和「教室」分頁都要重抓。
     // 推進來的頁面（教室設定）先關掉，它顯示的是上一間教室
     if (data === 'app:classroom-changed') {
       if (onLeave) onLeave(null);
