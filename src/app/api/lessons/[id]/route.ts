@@ -4,6 +4,7 @@ import { exceedsTermSessions, resolveTermInput } from "@/lib/termEnrollment";
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { decodeAuthToken } from "@/lib/auth";
+import { lessonStaff, notifyLessonAssigned } from "@/service/lessonAssignment";
 import {
   allTeachersInClassroom,
   findDanceStyleInClassroom,
@@ -86,7 +87,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { classroomId } = await decodeAuthToken();
+  const { classroomId, userId } = await decodeAuthToken();
   if (!(await findLessonInClassroom(parseInt(id), classroomId))) {
     return NextResponse.json({ error: "Lesson not found" }, { status: 404 });
   }
@@ -190,6 +191,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     );
   }
 
+  const staffBefore = await lessonStaff(parseInt(id));
   const lesson = await prisma.lesson.update({
     where: { id: parseInt(id) },
     data: {
@@ -237,6 +239,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
   // Switching kind can move the lesson between 進行中 and 已結束.
   await refreshLesson(lesson.id);
+  if (userId) await notifyLessonAssigned(lesson.id, staffBefore, userId);
   return NextResponse.json(lesson);
 }
 

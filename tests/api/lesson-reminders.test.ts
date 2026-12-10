@@ -117,7 +117,7 @@ describe("lesson reminders", () => {
   it("把這類關掉的人不推；手動結束的課不推", async () => {
     const { lesson, teacher } = await setup();
     await prisma.notificationPreference.create({
-      data: { userId: teacher.user.id, classroomId: lesson.classroomId, type: "LESSON_START", enabled: false },
+      data: { userId: teacher.user.id, classroomId: lesson.classroomId, type: "LESSON_START", scope: "OFF" },
     });
     await period(lesson.id, 20);
     await sendLessonReminders(NOW);

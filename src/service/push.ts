@@ -4,6 +4,7 @@ import { sendExpoPush } from "@/lib/expoPush";
 import { sendWebPush, webPushConfigured } from "@/lib/webPush";
 import { outboundPushDisabled } from "@/lib/appEnv";
 import { countTodos } from "@/service/todos";
+import { effectiveScope } from "@/lib/notificationTypes";
 
 export type TodoPush = {
   type: NotificationType;
@@ -14,36 +15,100 @@ export type TodoPush = {
 };
 
 /**
- * 有新的待處理事項時，推給教室所有成員（管理員、老師、小幫手），排除把這類關掉的人。
+ * 這則推播跟哪堂課、哪位學生有關——決定「只收我的課」的人收不收：
+ * - `lessonId`：我教或當小幫手的這堂課。
+ * - 只有 `studentId`：這位學生 MINE_STUDENT_DAYS 天內上過我的課。
+ * - 都沒有：整間教室的事，只有選「全教室」的人收。
+ */
+export type PushContext = { lessonId?: number; studentId?: number };
+
+/** 「跟我的課有關的學生」看多久內的出席。 */
+export const MINE_STUDENT_DAYS = 30;
+
+/**
+ * 有新的待處理事項時，推給教室成員：每個人依自己的範圍（關／我的課／全教室，
+ * 沒設過就依身分預設，見 src/lib/notificationTypes.ts）決定收不收。
  * 所有教室都會發（2026-10 拿掉了教室白名單）：真正的開關在老師自己——
  * 沒裝 App、沒在瀏覽器開啟通知的人本來就收不到。
  *
  * **永遠不 throw**：呼叫端是學生買卡、點名這些主流程，推播失敗只能記 log，
  * 不能讓主流程跟著失敗。呼叫時機一律在交易 commit 之後。
  */
-export async function notifyClassroom(classroomId: number, push: TodoPush): Promise<void> {
+export async function notifyClassroom(
+  classroomId: number,
+  push: TodoPush,
+  context: PushContext = {}
+): Promise<void> {
   try {
-    const [members, optedOut] = await Promise.all([
+    const [members, saved] = await Promise.all([
       prisma.membership.findMany({
         // 封存的教室沒有 apiRoute 幫忙擋，要自己排除。
         where: { classroomId, classroom: { deletedAt: null } },
-        select: { userId: true },
+        select: { userId: true, role: true },
       }),
       prisma.notificationPreference.findMany({
-        where: { classroomId, type: push.type, enabled: false },
-        select: { userId: true },
+        where: { classroomId, type: push.type },
+        select: { userId: true, scope: true },
       }),
     ]);
-    const optedOutIds = new Set(optedOut.map((p) => p.userId));
-    const userIds = members.map((m) => m.userId).filter((id) => !optedOutIds.has(id));
+    const savedBy = new Map(saved.map((p) => [p.userId, p.scope]));
+    const userIds: number[] = [];
+    const mineOnly: number[] = [];
+    for (const m of members) {
+      const scope = effectiveScope(push.type, m.role, savedBy.get(m.userId));
+      if (scope === "ALL") userIds.push(m.userId);
+      else if (scope === "MINE") mineOnly.push(m.userId);
+    }
+    if (mineOnly.length > 0) {
+      const related = await relatedUserIds(classroomId, context);
+      userIds.push(...mineOnly.filter((id) => related.has(id)));
+    }
     await sendToUsers(userIds, classroomId, push);
   } catch (error) {
     console.error("[push] notifyClassroom failed", error);
   }
 }
 
+/** 跟這則推播有關的課（context）的老師＋小幫手的帳號。 */
+async function relatedUserIds(classroomId: number, context: PushContext): Promise<Set<number>> {
+  let lessonIds: number[] = [];
+  if (context.lessonId) {
+    lessonIds = [context.lessonId];
+  } else if (context.studentId) {
+    const since = new Date(Date.now() - MINE_STUDENT_DAYS * 24 * 60 * 60 * 1000);
+    const lessons = await prisma.lesson.findMany({
+      where: {
+        classroomId,
+        periods: {
+          some: {
+            startTime: { gte: since },
+            attendanceRecords: { some: { studentId: context.studentId } },
+          },
+        },
+      },
+      select: { id: true },
+    });
+    lessonIds = lessons.map((l) => l.id);
+  }
+  if (lessonIds.length === 0) return new Set();
+
+  const teachers = await prisma.teacher.findMany({
+    where: {
+      classroomId,
+      userId: { not: null },
+      OR: [
+        { lessons: { some: { lessonId: { in: lessonIds } } } },
+        { assistedLessons: { some: { lessonId: { in: lessonIds } } } },
+      ],
+    },
+    select: { userId: true },
+  });
+  return new Set(teachers.map((t) => t.userId!));
+}
+
 /**
- * 推給教室裡指定的幾個人（例如某堂課的老師＋小幫手），一樣排除把這類關掉的人；
+ * 推給教室裡指定的幾個人（例如某堂課的老師＋小幫手、被排課的人、管理員），
+ * 排除把這類關掉的人（範圍 = 關，或這個身分看不到這一類）；
  * 不是這間教室成員（被移除了）或教室已封存的也不發。**永遠不 throw**。
  */
 export async function notifyMembers(
@@ -53,18 +118,24 @@ export async function notifyMembers(
 ): Promise<void> {
   if (userIds.length === 0) return;
   try {
-    const [members, optedOut] = await Promise.all([
+    const [members, saved] = await Promise.all([
       prisma.membership.findMany({
         where: { classroomId, userId: { in: userIds }, classroom: { deletedAt: null } },
-        select: { userId: true },
+        select: { userId: true, role: true },
       }),
       prisma.notificationPreference.findMany({
-        where: { classroomId, type: push.type, enabled: false, userId: { in: userIds } },
-        select: { userId: true },
+        where: { classroomId, type: push.type, userId: { in: userIds } },
+        select: { userId: true, scope: true },
       }),
     ]);
-    const optedOutIds = new Set(optedOut.map((p) => p.userId));
-    const targets = [...new Set(members.map((m) => m.userId))].filter((id) => !optedOutIds.has(id));
+    const savedBy = new Map(saved.map((p) => [p.userId, p.scope]));
+    const targets = [
+      ...new Set(
+        members
+          .filter((m) => effectiveScope(push.type, m.role, savedBy.get(m.userId)) !== "OFF")
+          .map((m) => m.userId)
+      ),
+    ];
     await sendToUsers(targets, classroomId, push);
   } catch (error) {
     console.error("[push] notifyMembers failed", error);

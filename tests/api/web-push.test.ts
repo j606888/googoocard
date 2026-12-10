@@ -100,7 +100,7 @@ describe("/api/web-push-subscriptions", () => {
 
 describe("notifyClassroom → 網頁推播", () => {
   it("推給教室成員的瀏覽器，點開先切教室再開頁面", async () => {
-    const assistant = await createMember(classroomId);
+    const assistant = await createMember(classroomId, { role: "admin" });
     const other = await createClassroom({ name: "別間", email: "other@test.local" });
     const outsider = await prisma.membership.findFirstOrThrow({ where: { classroomId: other.id } });
     await addSubscription(1, ENDPOINT_A);
@@ -128,7 +128,7 @@ describe("notifyClassroom → 網頁推播", () => {
   it("關掉這一類的人不收", async () => {
     await addSubscription(1, ENDPOINT_A);
     await prisma.notificationPreference.create({
-      data: { userId: 1, classroomId, type: "NEEDS_RENEWAL", enabled: false },
+      data: { userId: 1, classroomId, type: "NEEDS_RENEWAL", scope: "OFF" },
     });
     await notifyClassroom(classroomId, push);
     expect(web.sent).toHaveLength(0);

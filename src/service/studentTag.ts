@@ -113,7 +113,7 @@ async function notifyNeedsRenewal(studentId: number, classroomId: number, cardNa
     title: "需續約",
     body: `${student.name} 的「${cardName}」用完了`,
     path: `/students/${studentId}`,
-  });
+  }, { studentId });
 }
 
 export async function refreshNeedsRenewalTags(studentIds: number[], classroomId: number) {

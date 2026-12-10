@@ -753,6 +753,8 @@ async function selfCheckInOnce({
   }
 
   const validCardIds = lesson.cards.map((card) => card.cardId);
+  // 第一次來上課（之前一筆出席都沒有）→ 寫入後推「新同學」。
+  const firstVisit = (await prisma.attendanceRecord.count({ where: { studentId } })) === 0;
   // Scoped to the lesson's classroom, which also enforces the "student and
   // lesson must be in the same classroom" rule (LIFF resolves the student from
   // a LINE token).
@@ -962,6 +964,19 @@ async function selfCheckInOnce({
   }
   results.push(...written);
 
+  if (firstVisit && written.length > 0) {
+    await notifyClassroom(
+      lesson.classroomId,
+      {
+        type: "NEW_STUDENT",
+        title: "新同學",
+        body: `${student.name} 第一次來上課，自助簽到了「${lesson.name}」`,
+        path: `/students/${student.id}`,
+      },
+      { lessonId: lesson.id }
+    );
+  }
+
   if (purchased) {
     const bought: NonNullable<SelfCheckInOutcome["purchased"]> = purchased;
     await notifyClassroom(lesson.classroomId, {
@@ -969,7 +984,7 @@ async function selfCheckInOnce({
       title: "待確認收款",
       body: `${student.name} 自助點名時買了「${bought.name}」${formatCardSerial(bought.serialNumber)}，NT$${formatMoney(bought.finalPrice)}`,
       path: `/students/${student.id}`,
-    });
+    }, { lessonId: lesson.id, studentId: student.id });
   }
 
   await refreshNeedsRenewalTags([studentId], lesson.classroomId);
@@ -985,7 +1000,7 @@ async function selfCheckInOnce({
         ? `${student.name} 自助簽到了「${lesson.name}」，選了下課問老師${studentNote ? `：「${studentNote}」` : ""}`
         : `${student.name} 自助簽到了「${lesson.name}」，但沒有可用的課卡`,
       path: `/lessons/${lesson.id}/periods/${unbound.periodId}/check-success`,
-    });
+    }, { lessonId: lesson.id });
   }
 
   const dropInDue = results.reduce((sum, r) => sum + (r.status === "drop_in" ? r.dropInAmount ?? 0 : 0), 0);
@@ -995,7 +1010,7 @@ async function selfCheckInOnce({
       title: "待確認收款",
       body: `${student.name} 自助簽到「${lesson.name}」選了${dropInLabel(dropInOption?.name)}，NT$${formatMoney(dropInDue)} 下課付`,
       path: `/lessons/${lesson.id}/periods/${paidPeriods[0].id}/check-success`,
-    });
+    }, { lessonId: lesson.id });
   }
 
   results.sort(

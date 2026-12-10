@@ -66,7 +66,7 @@ export async function POST(request: Request) {
     title: "待確認收款",
     body: `${student.name} 自助購買了「${card.name}」${formatCardSerial(studentCard.serialNumber)}，NT$${formatMoney(card.price)}`,
     path: `/students/${student.id}`,
-  });
+  }, { studentId: student.id });
 
   return NextResponse.json(studentCard);
 }

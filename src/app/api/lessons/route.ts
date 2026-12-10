@@ -1,6 +1,7 @@
 import { parseDropInOptions, resolveDropInInput } from "@/lib/dropInOptions";
 import { exceedsTermSessions, resolveTermInput } from "@/lib/termEnrollment";
 import { decodeAuthToken } from "@/lib/auth";
+import { notifyLessonAssigned } from "@/service/lessonAssignment";
 import { DraftLesson } from "@/store/slices/lessons";
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
@@ -203,7 +204,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const { classroomId } = await decodeAuthToken();
+  const { classroomId, userId } = await decodeAuthToken();
   const draftLesson = await request.json() as DraftLesson;
 
   if (draftLesson.level !== undefined && !isValidDanceLevel(draftLesson.level)) {
@@ -351,6 +352,9 @@ export async function POST(request: Request) {
   });
 
   await refreshLesson(lesson.id);
+  if (userId) {
+    await notifyLessonAssigned(lesson.id, { teacherIds: [], assistantIds: [] }, userId);
+  }
 
   return NextResponse.json({ message: "Lesson created" });
 }
