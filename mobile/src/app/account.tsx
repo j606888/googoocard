@@ -71,7 +71,7 @@ export default function AccountScreen() {
   return (
     <ScrollView style={groupedStyles.root} contentContainerStyle={groupedStyles.content}>
       <Section>
-        <Row title={me?.name ?? ' '} subtitle={me?.email} />
+        <Row title={me?.name.trim() || me?.email || ' '} subtitle={me?.name.trim() ? me.email : undefined} />
       </Section>
 
       <Section>

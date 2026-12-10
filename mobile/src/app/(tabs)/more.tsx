@@ -2,7 +2,7 @@
 // 標題是目前教室名稱，有好幾間才可以按，按了跳出選單再選——不會一碰就換掉。
 // 帳號（登出、刪除帳號）收在右上角頭像裡（app/account.tsx）
 import { router, useFocusEffect } from 'expo-router';
-import { CalendarDays, ChevronDown, CreditCard, GraduationCap, ListChecks, type LucideIcon, Settings } from 'lucide-react-native';
+import { CalendarDays, ChevronDown, CreditCard, GraduationCap, ListChecks, type LucideIcon, Settings, User } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { ActionSheetIOS, Alert, Linking, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -105,7 +105,7 @@ export default function ClassroomScreen() {
           <Pressable
             onPress={pickClassroom}
             disabled={!canSwitch}
-            accessibilityRole="button"
+            accessibilityRole={canSwitch ? 'button' : 'header'}
             accessibilityHint={canSwitch ? '切換教室' : undefined}
             style={({ pressed }) => [styles.classroomButton, pressed && canSwitch && styles.pressedText]}
           >
@@ -115,13 +115,17 @@ export default function ClassroomScreen() {
             {canSwitch && <ChevronDown color={colors.text} size={22} style={styles.headerChevron} />}
           </Pressable>
           <Pressable
-            onPress={() => router.push('/account')}
+            onPress={() => router.navigate('/account')}
             accessibilityRole="button"
             accessibilityLabel="帳號"
             hitSlop={8}
             style={({ pressed }) => [styles.avatar, pressed && styles.pressedText]}
           >
-            <Text style={styles.avatarText}>{me?.name.trim().charAt(0) || ''}</Text>
+            {me?.name.trim() ? (
+              <Text style={styles.avatarText}>{me.name.trim().charAt(0)}</Text>
+            ) : (
+              <User color={colors.primaryDeep} size={18} />
+            )}
           </Pressable>
         </View>
 
@@ -149,7 +153,6 @@ export default function ClassroomScreen() {
             </Row>
           ))}
         </Section>
-
       </ScrollView>
     </SafeAreaView>
   );
