@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "lesson-reminders": {
+      "schedule": "*/5 * * * *",
+      "path": "/api/cron/lesson-reminders",
+      "requestMethod": "GET",
+      "jitter": 1
+    }
+  }
+}

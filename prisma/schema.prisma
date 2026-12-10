@@ -36,6 +36,16 @@ enum TodoType {
   UNBOUND_ATTENDANCE // 出席紀錄沒有綁課卡
 }
 
+// 推播的類別（NotificationPreference 依這個開關）。前三個 = 有新的待處理（TodoType），
+// 後兩個是排程發的「我的課」提醒（src/service/lessonReminders.ts），不是待處理。
+enum NotificationType {
+  UNPAID_CARD
+  NEEDS_RENEWAL
+  UNBOUND_ATTENDANCE
+  LESSON_START // 我的課開始前 30 分鐘
+  ATTENDANCE_DUE // 我的課下課 15 分鐘後還沒點名
+}
+
 // 收款方式（確認付款時記錄；見 confirm-payment route）。
 enum PaymentMethod {
   CASH
@@ -450,17 +460,20 @@ model LessonCard {
 }
 
 model LessonPeriod {
-  id                Int                @id @default(autoincrement())
-  lessonId          Int
-  lesson            Lesson             @relation(fields: [lessonId], references: [id])
-  attendanceRecords AttendanceRecord[]
-  startTime         DateTime
-  endTime           DateTime
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
-  attendanceTakenAt DateTime?
-  leaves            PeriodLeave[]
-  bookings          PeriodBooking[]
+  id                       Int                @id @default(autoincrement())
+  lessonId                 Int
+  lesson                   Lesson             @relation(fields: [lessonId], references: [id])
+  attendanceRecords        AttendanceRecord[]
+  startTime                DateTime
+  endTime                  DateTime
+  createdAt                DateTime           @default(now())
+  updatedAt                DateTime           @updatedAt
+  attendanceTakenAt        DateTime?
+  // 排程提醒發過了（src/service/lessonReminders.ts）：每個時段各只發一次。
+  startReminderSentAt      DateTime?
+  attendanceReminderSentAt DateTime?
+  leaves                   PeriodLeave[]
+  bookings                 PeriodBooking[]
 
   // Daily revenue and the calendar both filter a lesson's periods by date.
   @@index([lessonId, startTime])
@@ -633,15 +646,15 @@ model WebPushSubscription {
 
 // 老師對某間教室某類推播的開關。沒有這列 = 預設開啟，所以只存「關掉」或改過的。
 model NotificationPreference {
-  id          Int       @id @default(autoincrement())
+  id          Int              @id @default(autoincrement())
   userId      Int
-  user        User      @relation(fields: [userId], references: [id])
+  user        User             @relation(fields: [userId], references: [id])
   classroomId Int
-  classroom   Classroom @relation(fields: [classroomId], references: [id])
-  type        TodoType
+  classroom   Classroom        @relation(fields: [classroomId], references: [id])
+  type        NotificationType
   enabled     Boolean
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
 
   @@unique([userId, classroomId, type])
   @@index([classroomId])

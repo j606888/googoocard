@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PaymentMethod, TodoType } from "@prisma/client";
+import { NotificationType, PaymentMethod } from "@prisma/client";
 import { ABBREVIATION_MAX, isDanceStyleColor } from "@/lib/danceStyles";
 import { isExpoPushToken } from "@/lib/expoPush";
 import { ASSIGNABLE_ROLES } from "@/lib/roles";
@@ -357,7 +357,7 @@ export const deleteWebPushSubscriptionSchema = z.object({
 });
 
 export const notificationPreferenceSchema = z.object({
-  type: z.enum(TodoType),
+  type: z.enum(NotificationType),
   enabled: z.boolean(),
 });
 

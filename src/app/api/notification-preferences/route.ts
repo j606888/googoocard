@@ -1,4 +1,4 @@
-import { TodoType } from "@prisma/client";
+import { NotificationType } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { apiRoute, parseBody } from "@/lib/apiRoute";
 import { notificationPreferenceSchema } from "@/lib/schemas";
@@ -12,8 +12,8 @@ export const GET = apiRoute(async ({ userId, classroomId }) => {
   });
   const saved = new Map(rows.map((r) => [r.type, r.enabled]));
   return Object.fromEntries(
-    Object.values(TodoType).map((type) => [type, saved.get(type) ?? true])
-  ) as Record<TodoType, boolean>;
+    Object.values(NotificationType).map((type) => [type, saved.get(type) ?? true])
+  ) as Record<NotificationType, boolean>;
 });
 
 export const PUT = apiRoute(async ({ request, userId, classroomId }) => {
