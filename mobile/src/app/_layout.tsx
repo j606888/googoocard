@@ -50,6 +50,7 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="web" options={{ headerShown: false }} />
           <Stack.Screen name="todos" options={{ title: '待處理' }} />
+          <Stack.Screen name="account" options={{ title: '帳號' }} />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="login" options={{ headerShown: false }} />

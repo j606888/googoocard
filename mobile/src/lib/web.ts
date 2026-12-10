@@ -50,7 +50,7 @@ export const INJECT_BEFORE_LOAD = `(function () {
   });
 })(); true;`;
 
-// 從「更多」推進來、有原生標題列的頁面：網頁自己那條教室名稱列（Navbar）再出現就是兩層標題，藏起來
+// 從「教室」分頁推進來、有原生標題列的頁面：網頁自己那條教室名稱列（Navbar）再出現就是兩層標題，藏起來
 export const INJECT_HIDE_NAVBAR = `(function () {
   var style = document.createElement('style');
   style.textContent = '[data-in-app="navbar"]{display:none!important}';
@@ -61,7 +61,7 @@ export const INJECT_HIDE_NAVBAR = `(function () {
 const REFRESHABLE = /^\/(today|lessons|lessons\/\d+|students|students\/\d+|income|calendar|cards|teachers|teachers\/\d+)\/?$/;
 export const canPullToRefresh = (pathname: string) => REFRESHABLE.test(pathname);
 
-// 分頁的首頁。從「待處理」、「更多」推進來的網頁一走到這些頁面（多半是網頁的返回鍵），就關掉回分頁
+// 分頁的首頁。從「待處理」、「教室」分頁推進來的網頁一走到這些頁面（多半是網頁的返回鍵），就關掉回分頁
 export const TAB_ROOTS = ['/', '/today', '/lessons', '/students', '/income'] as const;
 
 // 網頁的路徑 → App 的分頁。今天頁在網站是 /today，在 App 是第一個分頁（/）
