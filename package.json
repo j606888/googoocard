@@ -13,6 +13,7 @@
     "postinstall": "prisma generate",
     "db:migrate": "node scripts/require-local-db.mjs && prisma migrate dev",
     "db:deploy": "node scripts/deploy-migrations.mjs",
+    "release": "bash scripts/release.sh",
     "db:status": "prisma migrate status",
     "db:studio": "prisma studio",
     "seed:liff": "node scripts/seed-liff-test.mjs",
