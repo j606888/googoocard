@@ -3,16 +3,15 @@
 import { useCallback, useState } from "react";
 
 /**
- * LIFF「課表」的設定——清單／月曆，以及每間教室各自的舞種、分部、我的課——記在這支手機上，
+ * LIFF「課表」的篩選——每間教室各自的舞種、分部、我的課——記在這支手機上，
  * 下次打開維持上次的選擇。舞種連名字一起記：那個月剛好沒有這個舞種時，篩選鈕還是畫得出來。
  */
-export type ScheduleView = "list" | "month";
 export type ClassroomSchedulePrefs = {
   style: { id: number; name: string } | null;
   locationId: number | null;
   mine: boolean;
 };
-export type SchedulePrefs = { view: ScheduleView; classrooms: Record<string, ClassroomSchedulePrefs> };
+export type SchedulePrefs = { classrooms: Record<string, ClassroomSchedulePrefs> };
 
 const KEY = "liff:schedulePrefs";
 export const DEFAULT_CLASSROOM_PREFS: ClassroomSchedulePrefs = { style: null, locationId: null, mine: false };
@@ -27,9 +26,8 @@ export function parseSchedulePrefs(raw: string | null): SchedulePrefs {
   } catch {
     // Corrupt storage — start over.
   }
-  const prefs: SchedulePrefs = { view: "list", classrooms: {} };
+  const prefs: SchedulePrefs = { classrooms: {} };
   if (!isObject(saved)) return prefs;
-  if (saved.view === "month") prefs.view = "month";
   if (isObject(saved.classrooms)) {
     for (const [id, c] of Object.entries(saved.classrooms)) {
       if (!isObject(c)) continue;
@@ -65,15 +63,13 @@ export function useSchedulePrefs() {
     }
   }, []);
 
-  const setView = (view: ScheduleView) => save({ ...prefs, view });
   const setClassroomPrefs = (classroomId: number, patch: Partial<ClassroomSchedulePrefs>) =>
     save({
-      ...prefs,
       classrooms: {
         ...prefs.classrooms,
         [classroomId]: { ...(prefs.classrooms[classroomId] ?? DEFAULT_CLASSROOM_PREFS), ...patch },
       },
     });
 
-  return { prefs, setView, setClassroomPrefs };
+  return { prefs, setClassroomPrefs };
 }

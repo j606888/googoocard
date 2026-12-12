@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ScheduleEventPayload } from "@/lib/scheduleEvents";
-import { cellTags, rowsByDay, scheduleDays, type SchedulePeriod } from "./scheduleRows";
+import { cellTags, rowsByDay, type SchedulePeriod } from "./scheduleRows";
 
 const ZOUK = 7;
 const HUSTLE = 8;
@@ -67,38 +67,21 @@ describe("rowsByDay", () => {
     expect([...mine.keys()]).toEqual(["2026-12-25"]);
     expect(mine.get("2026-12-25")!.map((r) => [r.kind, r.mine])).toEqual([["lesson", true], ["party", false]]);
   });
-});
 
-describe("scheduleDays", () => {
-  const days = (events: ScheduleEventPayload[], periods: SchedulePeriod[] = []) =>
-    scheduleDays(source(periods, events), ALL, "2026-12-12", "2026-12-01");
-
-  it("lists a multi-day event once, as a span", () => {
-    const [d, ...rest] = days([event("event", "2027-01-23", { endDate: "2027-01-24", title: "ZOUK ATOMS" })]);
-    expect(rest).toEqual([]);
-    expect([d.key, d.endKey, d.past]).toEqual(["2027-01-23", "2027-01-24", false]);
-  });
-
-  it("puts an ongoing event on today, and one from last month at the range start", () => {
-    const result = days([
-      event("closed", "2026-12-10", { endDate: "2026-12-14" }),
-      event("event", "2026-11-29", { endDate: "2026-12-02", title: "營隊" }),
+  it("repeats a multi-day event on each day and says until when", () => {
+    const rows = rowsByDay(source([], [event("event", "2027-01-23", { endDate: "2027-01-24", title: "ZOUK ATOMS" })]), ALL);
+    expect([...rows].map(([key, [r]]) => [key, r.time])).toEqual([
+      ["2027-01-23", "到 1/24"],
+      ["2027-01-24", "到 1/24"],
     ]);
-    expect(result.map((d) => [d.key, d.endKey, d.past])).toEqual([
-      ["2026-12-01", "2026-12-02", true],
-      ["2026-12-12", "2026-12-14", false],
-    ]);
-  });
-
-  it("a span sharing its first day with a lesson keeps the single date and says until when", () => {
-    const [d] = days([event("event", "2026-12-25", { endDate: "2026-12-26", title: "營隊" })], [period("2026-12-25", "19:30", "20:30")]);
-    expect(d.endKey).toBeNull();
-    expect(d.rows[0].time).toBe("到 12/26");
   });
 
   it("names the style on an untitled 體驗課 and 停課", () => {
-    const titles = days([event("trial", "2026-12-24", { startTime: "19:30" }), event("closed", "2026-12-31", { danceStyleId: HUSTLE })]);
-    expect(titles.map((d) => d.rows[0].title)).toEqual(["Zouk 體驗課", "Hustle 停課"]);
+    const rows = rowsByDay(
+      source([], [event("trial", "2026-12-24", { startTime: "19:30" }), event("closed", "2026-12-31", { danceStyleId: HUSTLE })]),
+      ALL
+    );
+    expect([...rows.values()].map(([r]) => r.title)).toEqual(["Zouk 體驗課", "Hustle 停課"]);
   });
 });
 
