@@ -409,7 +409,7 @@ webhook（`src/app/api/line/webhook/route.ts`）只驗簽章，每個事件交�
 - **Rich Menu**：一張、所有人共用、設成官方帳號預設選單。區塊定義 `src/lib/lineRichMenu.json`（左邊一大格「上課簽到」＋右邊 2×2：我的課卡／課表／課卡方案／更多），`liff:<path>` 開 LIFF、`postback:<action>` 送 `a=<action>` 給 bot。圖由 `npm run richmenu:image`（`scripts/generate-richmenu.mjs`，sharp＋lucide＋PingFang TC）產生到 `public/images/richmenu/main.png`；`npm run richmenu:provision` 預覽、加 `-- --yes` 才真的上傳並設成預設（用 env 的 `LINE_CHANNEL_ACCESS_TOKEN` 決定哪個官方帳號，重跑會刪掉同名舊選單）。內容依「這個 LINE 是誰」決定，所以不用逐人 link、沒有資料表。
 - **LIFF 頁**（都有 `LiffHeader`：深綠頁首＋「教室 · 學生」膠囊；綁了多位學生（通常一間教室一位）時膠囊帶 ▾，點開底部面板切換）：
   - `/liff/checkin` 上課簽到（見上一節）。
-  - `/liff/schedule` 課表：月曆、有課的日子標舞種色點、**課表事件標小圖示**（見「課表事件」）、依舞種／分部篩選、點日期列當天的課和事件；綁定學生多「我的課」（`LessonStudent`，事件不分我的、照樣列）。`GET /api/liff/schedule?month=`（多回 `events`）。
+  - `/liff/schedule` 課表：「清單」（預設；這個月和下個月有東西的日子一路往下列，過去的先收起來，可再往後看，點有課的那天展開程度與老師）和「月曆」（格子直接寫字：舞種名／體驗／Party／停課，點日期看當天）兩種看法（2026-12-12）。課和課表事件混在一起照時間排，全天的在最上面（`src/features/liff/scheduleRows.ts`，純函式）。顏色只代表舞種，停課是灰字。依舞種／分部篩選；綁定學生多「我的課」（`LessonStudent`，事件不分我的、照樣列）。**看法和篩選記在手機的 localStorage**（`schedulePrefs.ts`，篩選每間教室各記一份）。`GET /api/liff/schedule?month=&months=`（`months` 1–6 連續幾個月，回 `months`／`events`／`posters`）。
   - `/liff/plans` 課卡方案＝價目表＋購買：綁定學生可買（`POST /api/liff/student-cards`）；有資格的複習卡組標「已解鎖」，**沒資格的整組上鎖**——移到最後、標「未解鎖」、最上面寫怎麼解鎖（資格是老師在學生資料開的）、每列是鎖頭而不是停用的購買鈕、最下面連到課表；沒綁定的人只看價格＋「第一次來？掃門口 QR」。體驗課只列價格。`GET /api/liff/prices`。`/liff/buy`（舊連結、續卡提醒）渲染同一頁。
   - `/liff/cards` 我的課卡。
   - 課表與課卡方案**沒綁定也能看**：`LiffStudentGate` 的 `guest` 渲染訪客版，教室由 `resolveLiffClassroom()`（`src/service/liffClassroom.ts`）決定——帶 `studentId`（驗擁有權）→ 他的教室；帶 `classroomId` → 必須是公開教室，並記成 `browseClassroomId`；都沒帶 → 同 bot 的 `resolveLineClassroom()`，多間公開回 409 讓頁面列出來選。
@@ -433,7 +433,7 @@ webhook（`src/app/api/line/webhook/route.ts`）只驗簽章，每個事件交�
 - **欄位**：`kind`（`src/lib/scheduleEvents.ts` 的 `SCHEDULE_EVENT_KINDS`：`trial | practice | party | closed | event | notice`）、`title`（null = 類型名稱；沒標題的停課顯示「Zouk 停課」）、`startDate`／`endDate`（台北日、`@db.Date`、含頭尾，單日事件兩個一樣，最多 62 天）、`startTime`／`endTime`（台北 `"HH:mm"`，null = 全天）、`danceStyleId`／`locationId`（null = 全部舞種／分部——篩選時不限的事件在每個篩選下都顯示，`eventMatchesFilter`）、`note`、`url`（只收 http/https）。
 - **停課永遠是全天**（伺服器丟掉時間）。停課**自己不刪任何東西**：新增／修改後回 `conflicts`＝那幾天還排著的同舞種（分部）課程時段（`closedConflicts()`，手動結束的課不算），老師端抽屜列出來讓老師一個個刪（走既有的刪時段 API，有出席紀錄的刪不掉、請他到課程頁處理）。這樣學生月曆上不會同時有「停課」和那堂課。
 - **讀寫只走 `src/service/scheduleEvents.ts`**（舞種／分部要是這間教室的、日期區間檢查都在 `normalize()`），路由、LIFF、LINE bot、之後的 MCP 共用。老師端 API：`GET /api/schedule-events?from=&to=`、`POST`、`PATCH /[id]`（省略＝不變、null＝清掉；只改單日事件的開始日，結束日跟著移）、`DELETE /[id]`——每個成員都能改，不分角色。
-- **顯示**：老師行事曆（`/calendar`）月曆格在舞種點後面畫類型小圖示、當日清單事件在課程上面，點了編輯，頁首「＋ 課表事件」新增；LIFF 月曆同樣；LINE「課表」carousel 把事件和時段依時間排在一起（全天的在最上、停課最先），只有事件的日子也有一張卡、超過 8 列寫「還有 N 項」。圖示與顏色在 `src/features/scheduleEvents/eventKindMeta.tsx`（停課用 danger 色）。
+- **顯示**：老師行事曆（`/calendar`）月曆格在舞種點後面畫類型小圖示、當日清單事件在課程上面，點了編輯，頁首「＋ 課表事件」新增；LIFF 課表不用圖示、直接寫字（見上面 `/liff/schedule`）；LINE「課表」carousel 把事件和時段依時間排在一起（全天的在最上、停課最先），只有事件的日子也有一張卡、超過 8 列寫「還有 N 項」。圖示與顏色在 `src/features/scheduleEvents/eventKindMeta.tsx`（停課用 danger 色）。
 
 ### 每月課表海報（`SchedulePoster`，2026-12）
 
@@ -441,7 +441,7 @@ webhook（`src/app/api/line/webhook/route.ts`）只驗簽章，每個事件交�
 
 - **上傳**：跟頭像同一套 Cloudinary 簽章直傳（`src/lib/cloudinaryUpload.ts`），`POST /api/upload-signature` 帶 `{ kind: "poster" }` → 資料夾 `schedule-posters`、`c_limit,h_2000,w_2000,q_auto`（不裁切，長邊最多 2000px）；不帶 body 照舊是頭像。拿到網址後 `PUT /api/schedule-posters/[month]`（`{ imageUrl, width, height }`）；`GET`、`DELETE` 同路徑，刪除只刪資料列、Cloudinary 上的圖留著。
 - **只收自己的圖**：`imageUrl` 必須是 `https://res.cloudinary.com/<CLOUDINARY_CLOUD_NAME>/image/upload/…/schedule-posters/…`（`isOwnPosterUrl()`，`src/service/schedulePosters.ts`）——學生在 LINE 裡點開的圖不能是任意外部網址。沒設 Cloudinary 環境變數時海報功能整個不能用（上傳 500、PUT 400），課表事件照常。
-- **顯示**：老師行事曆頁首下方一條（沒有＝虛線「上傳 N 月課表海報」，有＝縮圖＋更換／刪除）；LIFF 月曆在篩選列下、月曆上面一張裁上半部的橫幅（「N 月課表海報・點開看大圖」），點了全螢幕（`PosterViewer`，黑底可捲、兩指放大靠瀏覽器原生）。`GET /api/liff/schedule` 多回 `poster`。LINE 聊天室的「課表」不放圖（一天一張卡的 carousel 已經夠長）。
+- **顯示**：老師行事曆頁首下方一條（沒有＝虛線「上傳 N 月課表海報」，有＝縮圖＋更換／刪除）；LIFF 月曆在篩選列下、月曆上面一張裁上半部的橫幅（「N 月課表海報・點開看大圖」），清單看法則是月份標題旁的「看海報」；點了全螢幕（`PosterViewer`，黑底可捲、兩指放大靠瀏覽器原生）。`GET /api/liff/schedule` 多回 `poster`。LINE 聊天室的「課表」不放圖（一天一張卡的 carousel 已經夠長）。
 
 ### AI 助手（MCP，2026-12）
 
