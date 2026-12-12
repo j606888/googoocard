@@ -42,12 +42,31 @@ type Group = {
   unlocked?: boolean;
 };
 
+const styleOrder = (style: PlanCard["danceStyle"]) => style?.sortOrder ?? Number.MAX_SAFE_INTEGER;
+
 /**
- * 一般 → 各舞種複習卡（照教室的舞種順序）→ 體驗課。給了 `levels`（綁定的學生）時，
- * 還沒資格的複習卡整組移到最後、標「未解鎖」，有資格的標「已解鎖」。
+ * 一般卡依舞種分組（照教室的舞種順序，不限舞種的排最後）→ 各舞種複習卡 → 體驗課。
+ * 給了 `levels`（綁定的學生）時，還沒資格的複習卡整組移到最後、標「未解鎖」，有資格的標「已解鎖」。
  */
 function groupCards(cards: PlanCard[], levels?: DanceLevels): Group[] {
-  const general = cards.filter((c) => !c.isTrial && !c.isPracticeCard);
+  const general = new Map<string, Group & { order: number }>();
+  for (const c of cards.filter((c) => !c.isTrial && !c.isPracticeCard)) {
+    const key = `g${c.danceStyleId ?? 0}`;
+    const group = general.get(key) ?? {
+      key,
+      title: c.danceStyle?.name ?? "",
+      style: c.danceStyle,
+      order: styleOrder(c.danceStyle),
+      cards: [],
+    };
+    group.cards.push(c);
+    general.set(key, group);
+  }
+  const generalGroups = [...general.values()].sort((a, b) => a.order - b.order);
+  // 只有一組又不掛舞種時就叫「課卡」；跟舞種組並列時叫「其他課卡」。
+  for (const g of generalGroups) {
+    if (!g.style) g.title = generalGroups.length > 1 ? "其他課卡" : "課卡";
+  }
   const trial = cards.filter((c) => c.isTrial);
   const practice = new Map<string, Group & { order: number }>();
   for (const c of cards.filter((c) => !c.isTrial && c.isPracticeCard)) {
@@ -57,7 +76,7 @@ function groupCards(cards: PlanCard[], levels?: DanceLevels): Group[] {
       title: c.danceStyle ? `${c.danceStyle.name} 複習卡` : "複習卡",
       note: "上完這個舞種的課才能買",
       style: c.danceStyle,
-      order: c.danceStyle?.sortOrder ?? 999,
+      order: styleOrder(c.danceStyle),
       cards: [],
     };
     group.cards.push(c);
@@ -71,7 +90,7 @@ function groupCards(cards: PlanCard[], levels?: DanceLevels): Group[] {
       return { ...group, note: undefined, locked, unlocked: !locked };
     });
   return [
-    ...(general.length ? [{ key: "general", title: "課卡", cards: general }] : []),
+    ...generalGroups,
     ...practiceGroups.filter((g) => !g.locked),
     ...(trial.length ? [{ key: "trial", title: "體驗課", note: "報名請洽老師；買過正式課卡的舊生免費。", cards: trial }] : []),
     ...practiceGroups.filter((g) => g.locked),
