@@ -62,8 +62,11 @@ export type ScheduleEventInput = {
   url?: string | null;
 };
 
-/** Resolve defaults and validate references; the result is what gets stored. */
-async function normalize(classroomId: number, input: ScheduleEventInput) {
+/**
+ * Resolve defaults and validate references; the result is what gets stored.
+ * Exported so the MCP preview validates with exactly the same rules before writing.
+ */
+export async function prepareScheduleEvent(classroomId: number, input: ScheduleEventInput) {
   const endDate = input.endDate ?? input.startDate;
   if (endDate < input.startDate) throw badRequest("INVALID_DATE_RANGE", "結束日期不能早於開始日期");
   if (addDaysToDateKey(input.startDate, MAX_EVENT_DAYS - 1) < endDate) {
@@ -94,7 +97,7 @@ async function normalize(classroomId: number, input: ScheduleEventInput) {
 }
 
 export async function createScheduleEvent(classroomId: number, input: ScheduleEventInput) {
-  const row = await prisma.scheduleEvent.create({ data: { classroomId, ...(await normalize(classroomId, input)) } });
+  const row = await prisma.scheduleEvent.create({ data: { classroomId, ...(await prepareScheduleEvent(classroomId, input)) } });
   return toScheduleEventPayload(row);
 }
 
@@ -105,17 +108,22 @@ export async function findScheduleEvent(id: number, classroomId: number) {
 }
 
 /** PATCH semantics: omitted fields keep their value, `null` clears. */
-export async function updateScheduleEvent(id: number, classroomId: number, patch: Partial<ScheduleEventInput>) {
-  const current = await findScheduleEvent(id, classroomId);
+export function mergeScheduleEventPatch(current: ScheduleEventPayload, patch: Partial<ScheduleEventInput>): ScheduleEventInput {
   const merged: ScheduleEventInput = { ...current };
   for (const [key, value] of Object.entries(patch)) {
     if (value !== undefined) (merged as Record<string, unknown>)[key] = value;
   }
-  // Moving the start past the old end drags a one-day event along with it.
+  // Moving the start of a one-day event moves its end with it.
   if (patch.startDate && patch.endDate === undefined && current.startDate === current.endDate) {
     merged.endDate = patch.startDate;
   }
-  const row = await prisma.scheduleEvent.update({ where: { id }, data: await normalize(classroomId, merged) });
+  return merged;
+}
+
+export async function updateScheduleEvent(id: number, classroomId: number, patch: Partial<ScheduleEventInput>) {
+  const current = await findScheduleEvent(id, classroomId);
+  const merged = mergeScheduleEventPatch(current, patch);
+  const row = await prisma.scheduleEvent.update({ where: { id }, data: await prepareScheduleEvent(classroomId, merged) });
   return toScheduleEventPayload(row);
 }
 

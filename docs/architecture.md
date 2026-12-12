@@ -443,6 +443,16 @@ webhook（`src/app/api/line/webhook/route.ts`）只驗簽章，每個事件交�
 - **只收自己的圖**：`imageUrl` 必須是 `https://res.cloudinary.com/<CLOUDINARY_CLOUD_NAME>/image/upload/…/schedule-posters/…`（`isOwnPosterUrl()`，`src/service/schedulePosters.ts`）——學生在 LINE 裡點開的圖不能是任意外部網址。沒設 Cloudinary 環境變數時海報功能整個不能用（上傳 500、PUT 400），課表事件照常。
 - **顯示**：老師行事曆頁首下方一條（沒有＝虛線「上傳 N 月課表海報」，有＝縮圖＋更換／刪除）；LIFF 月曆在篩選列下、月曆上面一張裁上半部的橫幅（「N 月課表海報・點開看大圖」），點了全螢幕（`PosterViewer`，黑底可捲、兩指放大靠瀏覽器原生）。`GET /api/liff/schedule` 多回 `poster`。LINE 聊天室的「課表」不放圖（一天一張卡的 carousel 已經夠長）。
 
+### AI 助手（MCP，2026-12）
+
+讓不懂技術的老師把課表海報丟給 Claude，由 AI 幫忙輸入課表事件和上課時段。`/ai-assistant`（教室設定的一個分頁）產生「連結」，貼到 Claude 的自訂連接器。
+
+- **憑證**：`McpToken`（userId + classroomId + `tokenHash`，只存 sha256；`gct_` 開頭、只在產生時顯示一次，列表只顯示前綴）。綁在**一個教室**、以**產生的人**的身分寫入；每次呼叫都重查 membership（`authenticateMcpToken()`，`src/service/mcpTokens.ts`），被移出教室就失效；可撤銷（`revokedAt`）；刪帳號一起刪。任何角色都能產生（老師／小幫手本來就能改課表）。
+- **端點**：`POST /api/mcp`（`Authorization: Bearer`）與 `POST /api/mcp/[token]`（token 在網址裡——Claude 自訂連接器只吃網址；代價是網址會出現在記錄裡，所以可撤銷、介面明講別亂貼）。Streamable HTTP 的無狀態 JSON-RPC（`src/mcp/server.ts`），`GET` 回 405，每 IP 每分鐘 120 次。
+- **工具**（`src/mcp/tools.ts`）：`get_classroom`（舞種、分部、進行中的課）、`list_schedule`（某月的時段、事件、海報）、`preview_schedule_changes`、`apply_schedule_changes`。伺服器 instructions 寫死流程：先看現況 → 預覽 → 把摘要和警告原文給老師看 → 老師明確說好才寫入。
+- **一定先預覽**（`src/mcp/schedulePlan.ts`）：一批最多 100 個操作（`add_event`／`update_event`／`delete_event`／`add_period`／`delete_period`）。預覽回摘要、警告（重複事件、停課日還有沒刪的時段、重複時段、會重開已結束的課）、錯誤（有點名紀錄的時段不能刪、超過整期堂數…）和一個 HMAC 確認碼（`JWT_SECRET`，綁教室＋使用者＋操作內容，30 分鐘）。`apply` 先驗確認碼（內容被改、別間教室、過期 → `isError`、什麼都不寫），再重新預覽一次（期間資料變了而無效 → 不寫），然後依序執行；動到的課跑 `refreshLesson()`，新增時段會重開手動結束的課。
+- AI 只能動課表（事件＋時段），碰不到學生、課卡、點名、金額。
+
 ## 買卡流程（StudentCard 建立）
 
 兩個入口，同一個 API（`POST /api/students/[id]/student-cards`）：

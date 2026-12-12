@@ -99,6 +99,7 @@ model User {
   enrolledLessonEnrollments  LessonEnrollment[]       @relation("EnrolledLessonEnrollments")
   confirmedLessonEnrollments LessonEnrollment[]       @relation("ConfirmedLessonEnrollments")
   createdPeriodBookings      PeriodBooking[]
+  mcpTokens                  McpToken[]
 }
 
 model Classroom {
@@ -131,6 +132,7 @@ model Classroom {
   notificationPreferences NotificationPreference[]
   scheduleEvents          ScheduleEvent[]
   schedulePosters         SchedulePoster[]
+  mcpTokens               McpToken[]
 }
 
 model Membership {
@@ -800,4 +802,24 @@ model SchedulePoster {
   updatedAt   DateTime  @updatedAt
 
   @@unique([classroomId, month])
+}
+
+// AI 助手（MCP）的個人連結：老師在「教室設定 → AI 助手」產生，貼到 Claude 的自訂連接器。
+// 綁一個人＋一間教室，權限跟他本人一樣；每次請求都重查 membership（被移出教室立刻失效）。
+// 只存 sha256，明碼只在建立當下顯示一次。見 docs/architecture.md「AI 助手（MCP）」。
+model McpToken {
+  id          Int       @id @default(autoincrement())
+  userId      Int
+  user        User      @relation(fields: [userId], references: [id])
+  classroomId Int
+  classroom   Classroom @relation(fields: [classroomId], references: [id])
+  name        String
+  tokenHash   String    @unique
+  // First characters of the token, to tell connections apart in the list.
+  tokenPrefix String
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId, classroomId])
 }

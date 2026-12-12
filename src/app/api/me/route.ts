@@ -64,6 +64,8 @@ export const DELETE = sessionRoute(async ({ userId }) => {
     prisma.pushToken.deleteMany({ where: { userId } }),
     prisma.webPushSubscription.deleteMany({ where: { userId } }),
     prisma.notificationPreference.deleteMany({ where: { userId } }),
+    // AI 助手 links act as this account — gone with it.
+    prisma.mcpToken.deleteMany({ where: { userId } }),
     prisma.user.update({
       where: { id: userId },
       data: {

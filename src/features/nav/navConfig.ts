@@ -8,6 +8,7 @@ import {
   Boxes,
   DollarSign,
   QrCode,
+  Bot,
   Music,
   UserCog,
   type LucideIcon,
@@ -49,6 +50,7 @@ export const SETTINGS_LINKS: NavLink[] = [
   { name: "分部", icon: MapPin, href: "/locations" },
   { name: "團隊", icon: Boxes, href: "/teams" },
   { name: "簽到 QR", icon: QrCode, href: "/checkin-qr" },
+  { name: "AI 助手", icon: Bot, href: "/ai-assistant" },
 ];
 
 export const SETTINGS_ENTRY = { name: "教室設定", icon: Settings, href: SETTINGS_LINKS[0].href };
