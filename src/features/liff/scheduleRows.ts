@@ -10,7 +10,7 @@ import {
 import { dateKeyOf, shortDay, taipeiTime } from "./scheduleDates";
 
 /**
- * LIFF「課表」把課和課表事件混成同一種列（時間＋標題），清單和月曆共用。
+ * LIFF「課表」把課和課表事件混成同一種列（時間＋標題）。
  * Pure — everything in Taipei time.
  */
 
@@ -38,14 +38,6 @@ export type ScheduleRow = {
   mine: boolean;
   period: SchedulePeriod | null;
   event: ScheduleEventPayload | null;
-};
-
-export type ScheduleDay = {
-  key: string;
-  /** Last day, when the whole entry is one multi-day event (1/23–24). */
-  endKey: string | null;
-  past: boolean;
-  rows: ScheduleRow[];
 };
 
 type Source = {
@@ -103,7 +95,7 @@ function eventRow(e: ScheduleEventPayload, styleNames: Map<number, string>): Sch
 /** 照時間排；全天的在最上面（停課最先）。 */
 const sortRows = (rows: ScheduleRow[]) => rows.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
 
-/** 月曆用：日期 → 那天的列；跨天的事件每一天都有。 */
+/** 日期 → 那天的列；跨天的事件每一天都有。 */
 export function rowsByDay(source: Source, filter: ScheduleFilter): Map<string, ScheduleRow[]> {
   const { my, periods, events } = applyFilter(source, filter);
   const map = new Map<string, ScheduleRow[]>();
@@ -112,30 +104,6 @@ export function rowsByDay(source: Source, filter: ScheduleFilter): Map<string, S
   for (const e of events) for (const key of eventDateKeys(e)) add(key, eventRow(e, source.styleNames));
   for (const rows of map.values()) sortRows(rows);
   return map;
-}
-
-/**
- * 清單用：有東西的日子，依日期排。跨天的事件只列一次——在開始那天；已經開始、還沒結束的
- * 列在今天；上個月就開始的列在 `rangeStart`。
- */
-export function scheduleDays(source: Source, filter: ScheduleFilter, todayKey: string, rangeStart: string): ScheduleDay[] {
-  const { my, periods, events } = applyFilter(source, filter);
-  const map = new Map<string, ScheduleRow[]>();
-  const add = (key: string, row: ScheduleRow) => map.set(key, [...(map.get(key) ?? []), row]);
-  for (const p of periods) add(dateKeyOf(p.startTime), lessonRow(p, my.has(p.lessonId)));
-  for (const e of events) {
-    const ongoing = e.startDate < todayKey && e.endDate >= todayKey;
-    const anchor = ongoing ? todayKey : e.startDate;
-    add(anchor < rangeStart ? rangeStart : anchor, eventRow(e, source.styleNames));
-  }
-  return [...map]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([key, rows]) => {
-      sortRows(rows);
-      const end = rows[0].event?.endDate ?? key;
-      const sameSpan = end > key && rows.every((r) => r.event?.endDate === end);
-      return { key, endKey: sameSpan ? end : null, past: key < todayKey, rows };
-    });
 }
 
 const TAG_WORDS: Record<ScheduleEventKind, string> = {

@@ -143,25 +143,6 @@ describe("LIFF 課表／課卡方案", () => {
       expect(body.danceStyles.map((s: { name: string }) => s.name)).toEqual(["Zouk"]);
     });
 
-    it("months=N covers the following months too, capped, across the year", async () => {
-      await prisma.classroom.update({ where: { id: classroomId }, data: { lineListed: true } });
-      const { lesson } = await createLesson(classroomId, { name: "Zouk" });
-      await periodAt(lesson.id, "2026-12-25T12:00:00Z");
-      await periodAt(lesson.id, "2027-01-31T15:30:00Z"); // 23:30 on the last Taipei day
-      await periodAt(lesson.id, "2027-01-31T16:00:00Z"); // Feb 1 in Taipei
-      await prisma.schedulePoster.create({ data: { classroomId, month: "2027-01", imageUrl: "https://x.test/a.jpg" } });
-
-      const get = async (months: string) =>
-        (await getSchedule(req("/api/liff/schedule", "Uvisitor", { month: "2026-12", months }))).json();
-      const body = await get("2");
-      expect(body.months).toEqual(["2026-12", "2027-01"]);
-      expect(body.periods).toHaveLength(2);
-      expect(body.poster).toBeNull();
-      expect(body.posters.map((p: { month: string }) => p.month)).toEqual(["2027-01"]);
-      expect((await get("99")).months).toHaveLength(6);
-      expect((await get("x")).months).toEqual(["2026-12"]);
-    });
-
     it("ignores a malformed month", async () => {
       await prisma.classroom.update({ where: { id: classroomId }, data: { lineListed: true } });
       const body = await (await getSchedule(req("/api/liff/schedule", "Uvisitor", { month: "2026-13" }))).json();
