@@ -18,6 +18,7 @@ import {
   type ScheduleEventPayload,
 } from "@/lib/scheduleEvents";
 import { EventKindGlyph, EventKindTile, EVENT_KIND_META, cellKinds } from "@/features/scheduleEvents/eventKindMeta";
+import PosterViewer from "@/features/scheduleEvents/PosterViewer";
 import type { DanceStyleSummary } from "@/lib/danceStyles";
 import { toTaipeiMonthKey } from "@/lib/taipei-date";
 import { cn } from "@/lib/utils";
@@ -44,6 +45,7 @@ type ScheduleResponse = {
   myLessonIds: number[];
   periods: SchedulePeriod[];
   events: ScheduleEventPayload[];
+  poster: { month: string; imageUrl: string; width: number | null; height: number | null } | null;
 };
 
 const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
@@ -70,6 +72,7 @@ export default function ScheduleCalendar({
   const [styleId, setStyleId] = useState<number | null>(null);
   const [locationId, setLocationId] = useState<number | null>(null);
   const [mine, setMine] = useState(false);
+  const [viewingPoster, setViewingPoster] = useState(false);
 
   const state = useLiffClassroomData<ScheduleResponse>("/api/liff/schedule", {
     idToken,
@@ -181,6 +184,30 @@ export default function ScheduleCalendar({
                     </FilterChip>
                   ))}
                 </ChipRow>
+              )}
+            </div>
+          )}
+
+          {data.poster && data.month === month && (
+            <div className="bg-white px-4 pt-3">
+              <button
+                type="button"
+                onClick={() => setViewingPoster(true)}
+                className="relative block w-full cursor-pointer overflow-hidden rounded-2xl border border-neutral-200"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- Cloudinary image */}
+                <img src={data.poster.imageUrl} alt="" className="h-32 w-full object-cover object-top" />
+                <span className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent px-3.5 pb-2.5 pt-8 text-left text-white">
+                  <span className="text-sm font-semibold">{Number(month.slice(5))} 月課表海報</span>
+                  <span className="text-xs">點開看大圖</span>
+                </span>
+              </button>
+              {viewingPoster && (
+                <PosterViewer
+                  src={data.poster.imageUrl}
+                  alt={`${Number(month.slice(5))} 月課表海報`}
+                  onClose={() => setViewingPoster(false)}
+                />
               )}
             </div>
           )}

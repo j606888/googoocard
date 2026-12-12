@@ -26,6 +26,9 @@ export type ClosedConflict = {
   attendanceCount: number;
 };
 
+/** This month's 課表海報. */
+export type SchedulePoster = { month: string; imageUrl: string; width: number | null; height: number | null };
+
 export type SaveScheduleEventResponse = { event: ScheduleEvent; conflicts: ClosedConflict[] };
 
 const scheduleEventsApi = api.injectEndpoints({
@@ -48,6 +51,23 @@ const scheduleEventsApi = api.injectEndpoints({
       query: (id) => ({ url: `schedule-events/${id}`, method: "DELETE" }),
       invalidatesTags: ["ScheduleEvent"],
     }),
+    /** `month` = `"YYYY-MM"`. */
+    getSchedulePoster: builder.query<SchedulePoster | null, string>({
+      query: (month) => `schedule-posters/${month}`,
+      transformResponse: (body: { poster: SchedulePoster | null }) => body.poster,
+      providesTags: ["SchedulePoster"],
+    }),
+    setSchedulePoster: builder.mutation<
+      SchedulePoster,
+      { month: string; imageUrl: string; width: number | null; height: number | null }
+    >({
+      query: ({ month, ...body }) => ({ url: `schedule-posters/${month}`, method: "PUT", body }),
+      invalidatesTags: ["SchedulePoster"],
+    }),
+    deleteSchedulePoster: builder.mutation<void, string>({
+      query: (month) => ({ url: `schedule-posters/${month}`, method: "DELETE" }),
+      invalidatesTags: ["SchedulePoster"],
+    }),
   }),
 });
 
@@ -56,4 +76,7 @@ export const {
   useCreateScheduleEventMutation,
   useUpdateScheduleEventMutation,
   useDeleteScheduleEventMutation,
+  useGetSchedulePosterQuery,
+  useSetSchedulePosterMutation,
+  useDeleteSchedulePosterMutation,
 } = scheduleEventsApi;

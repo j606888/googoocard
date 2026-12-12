@@ -18,6 +18,7 @@ import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useGetCalendarPeriodsQuery, CalendarPeriod } from "@/store/slices/lessons";
 import { useGetScheduleEventsQuery, type ScheduleEvent } from "@/store/slices/scheduleEvents";
 import { eventDateKeys, eventMatchesFilter, eventSortKey } from "@/lib/scheduleEvents";
+import MonthPosterBar from "@/features/scheduleEvents/MonthPosterBar";
 import ScheduleEventFormDrawer, {
   type ScheduleEventFormTarget,
 } from "@/features/scheduleEvents/ScheduleEventFormDrawer";
@@ -187,6 +188,10 @@ const CalendarView = () => {
           </Button>
         </div>
       </header>
+
+      <div className="mb-4 lg:max-w-[560px]">
+        <MonthPosterBar month={format(viewMonth, "yyyy-MM")} />
+      </div>
 
       {!loading && (summary.due.length > 0 || styleOptions.length > 1) && (
         <div className={`mb-4 flex flex-col gap-3 ${styleOptions.length > 1 ? "" : "lg:hidden"}`}>

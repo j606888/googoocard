@@ -17,6 +17,7 @@ export const TAG_TYPES = [
   "DanceStyle",
   "Location",
   "ScheduleEvent",
+  "SchedulePoster",
 ]
 
 const rawBaseQuery = fetchBaseQuery({ baseUrl: "/api" });

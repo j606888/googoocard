@@ -130,6 +130,7 @@ model Classroom {
   User                    User[]
   notificationPreferences NotificationPreference[]
   scheduleEvents          ScheduleEvent[]
+  schedulePosters         SchedulePoster[]
 }
 
 model Membership {
@@ -782,4 +783,21 @@ model ScheduleEvent {
   updatedAt    DateTime    @updatedAt
 
   @@index([classroomId, startDate])
+}
+
+// 每月課表海報：老師做好的那張圖，LIFF 月曆那個月最上面顯示、點了放大。一間教室一個月一張。
+// 圖在 Cloudinary（簽章直傳，見 /api/upload-signature）；imageUrl 只收自己 cloud 的網址。
+model SchedulePoster {
+  id          Int       @id @default(autoincrement())
+  classroomId Int
+  classroom   Classroom @relation(fields: [classroomId], references: [id])
+  // Taipei "YYYY-MM".
+  month       String
+  imageUrl    String
+  width       Int?
+  height      Int?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([classroomId, month])
 }

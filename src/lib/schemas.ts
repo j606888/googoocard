@@ -443,3 +443,13 @@ export const updateScheduleEventSchema = z
 export const scheduleEventRangeSchema = z
   .object({ from: dateKey, to: dateKey })
   .refine((v) => v.to >= v.from, { message: "to 不能早於 from", path: ["to"] });
+
+// ── 每月課表海報 (SchedulePoster) ───────────────────────────────────────────
+
+export const monthKeySchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "月份格式是 YYYY-MM");
+
+export const setSchedulePosterSchema = z.object({
+  imageUrl: z.string().max(1000),
+  width: z.coerce.number().int().positive().max(20000).nullish(),
+  height: z.coerce.number().int().positive().max(20000).nullish(),
+});

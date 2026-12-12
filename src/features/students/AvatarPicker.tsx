@@ -2,6 +2,7 @@
 
 import { Check, Loader2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
+import { MAX_UPLOAD_BYTES, uploadToCloudinary } from "@/lib/cloudinaryUpload";
 
 // 預設頭像：奇異鳥 × 學生在雙人舞裡的身分。圖由 scripts/generate-avatars.mjs 產生。
 const PRESETS = [
@@ -17,30 +18,9 @@ export const PRESET_AVATARS = PRESETS.map((p) => p.url);
 /** 新學生還不知道帶還是跟，先用 Not Sure。 */
 export const DEFAULT_AVATAR = "/images/avatars/not-sure.png";
 
-const MAX_FILE_SIZE = 10 * 1024 * 1024; // Cloudinary 免費方案單張上限 10MB
+const MAX_FILE_SIZE = MAX_UPLOAD_BYTES;
 
-async function uploadToCloudinary(file: File): Promise<string> {
-  const sigRes = await fetch("/api/upload-signature", { method: "POST" });
-  if (!sigRes.ok) throw new Error("Failed to get upload signature");
-  const { signature, timestamp, apiKey, cloudName, folder, transformation } =
-    await sigRes.json();
-
-  const form = new FormData();
-  form.append("file", file);
-  form.append("api_key", apiKey);
-  form.append("timestamp", String(timestamp));
-  form.append("signature", signature);
-  form.append("folder", folder);
-  form.append("transformation", transformation);
-
-  const upRes = await fetch(
-    `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
-    { method: "POST", body: form }
-  );
-  if (!upRes.ok) throw new Error("Upload failed");
-  const data = await upRes.json();
-  return data.secure_url as string;
-}
+const uploadAvatar = async (file: File) => (await uploadToCloudinary(file, "avatar")).url;
 
 const AvatarPicker = ({
   value,
@@ -73,7 +53,7 @@ const AvatarPicker = ({
     setError(null);
     setUploadingState(true);
     try {
-      const url = await uploadToCloudinary(file);
+      const url = await uploadAvatar(file);
       onChange(url);
     } catch (err) {
       console.error(err);

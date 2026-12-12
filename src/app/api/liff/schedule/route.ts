@@ -6,13 +6,14 @@ import { lessonLevelLabel } from "@/lib/danceLevels";
 import { addDaysToDateKey, parseTaipeiMonthRange, toTaipeiMonthKey } from "@/lib/taipei-date";
 import { resolveLiffClassroom } from "@/service/liffClassroom";
 import { listScheduleEvents } from "@/service/scheduleEvents";
+import { getSchedulePoster } from "@/service/schedulePosters";
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 // LIFF「課表」月曆：一個月（台北）的所有時段。學生和還沒綁定的人都能看——教室怎麼選見
 // resolveLiffClassroom。帶 studentId 時多回 myLessonIds（他上過或報名的課），給「我的課」篩選。
 // 手動結束的課（endedAt）只列結束前的時段。`events` = 課表事件（體驗課／練習／Party／停課…），
-// 跨月的事件只要有一天落在這個月就列。
+// 跨月的事件只要有一天落在這個月就列。`poster` = 這個月的課表海報（沒有就 null）。
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const monthParam = url.searchParams.get("month");
@@ -29,7 +30,7 @@ export async function GET(request: Request) {
 
   const { start, end } = parseTaipeiMonthRange(month);
   const lastDay = addDaysToDateKey(`${shiftMonthKey(month)}-01`, -1);
-  const [periods, locations, myLessons, events] = await Promise.all([
+  const [periods, locations, myLessons, events, poster] = await Promise.all([
     prisma.lessonPeriod.findMany({
       where: { startTime: { gte: start, lt: end }, lesson: { classroomId: classroom.id } },
       orderBy: { startTime: "asc" },
@@ -59,6 +60,7 @@ export async function GET(request: Request) {
       ? prisma.lessonStudent.findMany({ where: { studentId: student.id }, select: { lessonId: true } })
       : Promise.resolve([]),
     listScheduleEvents(classroom.id, `${month}-01`, lastDay),
+    getSchedulePoster(classroom.id, month),
   ]);
 
   const visible = periods.filter((p) => !p.lesson.endedAt || p.startTime < p.lesson.endedAt);
@@ -94,6 +96,7 @@ export async function GET(request: Request) {
       location: p.lesson.location,
     })),
     events,
+    poster,
   });
 }
 

@@ -435,6 +435,14 @@ webhook（`src/app/api/line/webhook/route.ts`）只驗簽章，每個事件交�
 - **讀寫只走 `src/service/scheduleEvents.ts`**（舞種／分部要是這間教室的、日期區間檢查都在 `normalize()`），路由、LIFF、LINE bot、之後的 MCP 共用。老師端 API：`GET /api/schedule-events?from=&to=`、`POST`、`PATCH /[id]`（省略＝不變、null＝清掉；只改單日事件的開始日，結束日跟著移）、`DELETE /[id]`——每個成員都能改，不分角色。
 - **顯示**：老師行事曆（`/calendar`）月曆格在舞種點後面畫類型小圖示、當日清單事件在課程上面，點了編輯，頁首「＋ 課表事件」新增；LIFF 月曆同樣；LINE「課表」carousel 把事件和時段依時間排在一起（全天的在最上、停課最先），只有事件的日子也有一張卡、超過 8 列寫「還有 N 項」。圖示與顏色在 `src/features/scheduleEvents/eventKindMeta.tsx`（停課用 danger 色）。
 
+### 每月課表海報（`SchedulePoster`，2026-12）
+
+老師自己做好的那張月課表圖。一間教室一個月一張（`@@unique([classroomId, month])`，`month` = 台北 `"YYYY-MM"`），再傳一次就換掉。之後真的需要分舞種／分部再加欄位。
+
+- **上傳**：跟頭像同一套 Cloudinary 簽章直傳（`src/lib/cloudinaryUpload.ts`），`POST /api/upload-signature` 帶 `{ kind: "poster" }` → 資料夾 `schedule-posters`、`c_limit,h_2000,w_2000,q_auto`（不裁切，長邊最多 2000px）；不帶 body 照舊是頭像。拿到網址後 `PUT /api/schedule-posters/[month]`（`{ imageUrl, width, height }`）；`GET`、`DELETE` 同路徑，刪除只刪資料列、Cloudinary 上的圖留著。
+- **只收自己的圖**：`imageUrl` 必須是 `https://res.cloudinary.com/<CLOUDINARY_CLOUD_NAME>/image/upload/…/schedule-posters/…`（`isOwnPosterUrl()`，`src/service/schedulePosters.ts`）——學生在 LINE 裡點開的圖不能是任意外部網址。沒設 Cloudinary 環境變數時海報功能整個不能用（上傳 500、PUT 400），課表事件照常。
+- **顯示**：老師行事曆頁首下方一條（沒有＝虛線「上傳 N 月課表海報」，有＝縮圖＋更換／刪除）；LIFF 月曆在篩選列下、月曆上面一張裁上半部的橫幅（「N 月課表海報・點開看大圖」），點了全螢幕（`PosterViewer`，黑底可捲、兩指放大靠瀏覽器原生）。`GET /api/liff/schedule` 多回 `poster`。LINE 聊天室的「課表」不放圖（一天一張卡的 carousel 已經夠長）。
+
 ## 買卡流程（StudentCard 建立）
 
 兩個入口，同一個 API（`POST /api/students/[id]/student-cards`）：
@@ -917,7 +925,7 @@ JWT 帶著 `classroomId`、活 30 天、而且無法撤銷。只信 JWT 的話�
 
 - **選圖 UI**：`src/features/students/AvatarPicker.tsx`（可重用），由 NewStudent、EditStudent 與點名頁的 CreateStudent 共用。內含 5 張預設（下面有名稱）+ 一個「上傳」格子，預設清單在同檔的 `PRESET_AVATARS`。
 - **上傳流程**：signed direct upload。前端先 `POST /api/upload-signature`（`decodeAuthToken` 把關，登入才給簽章），拿到簽章後把檔案**直接** POST 到 Cloudinary，避開 Vercel serverless 4.5MB body 限制、也讓 Cloudinary 處理 HEIC。回傳的 `secure_url` 存回 `avatarUrl`。
-- **裁切設定**寫死在 `src/app/api/upload-signature/route.ts`（`c_fill,g_auto,256×256,q_auto`），且**必須與前端送出的 `transformation` 完全一致**，否則簽章驗證失敗。
+- **裁切設定**寫死在 `src/app/api/upload-signature/route.ts` 的 `UPLOAD_KINDS`（頭像 `c_fill,g_auto,256×256,q_auto`；另有每月課表海報 `poster`），簽章只簽伺服器決定的資料夾＋轉換，前端照回傳的送（`src/lib/cloudinaryUpload.ts`）。
 - **環境變數**：`CLOUDINARY_CLOUD_NAME` / `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET`（cloud name 與 api key 會回給前端，api secret 只留伺服器端）。沒設定時上傳會回 500，但預設頭像照常運作。不需要在 Cloudinary 後台建 upload preset。
 - 上傳期間 `AvatarPicker` 透過 `onUploadingChange` 通知父層，Drawer 的 submit 以 `disabled` 鎖住，避免在拿到 URL 前送出。
 - `next.config.ts` 的 `images.remotePatterns` 已允許 `res.cloudinary.com`（給 `next/image` 用）。
