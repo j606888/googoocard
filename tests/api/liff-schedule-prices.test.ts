@@ -123,6 +123,26 @@ describe("LIFF 課表／課卡方案", () => {
       expect(body.myLessonIds).toEqual([lesson.id]);
     });
 
+    it("returns the month's 課表事件 — cross-month ones too — and the style an event names even with no lesson in it", async () => {
+      await prisma.classroom.update({ where: { id: classroomId }, data: { lineListed: true } });
+      const zouk = await prisma.danceStyle.create({ data: { classroomId, name: "Zouk", color: "slate" } });
+      const day = (key: string) => new Date(`${key}T00:00:00Z`);
+      await prisma.scheduleEvent.createMany({
+        data: [
+          { classroomId, kind: "closed", danceStyleId: zouk.id, startDate: day("2027-01-15"), endDate: day("2027-01-15") },
+          { classroomId, kind: "event", title: "跨年", startDate: day("2026-12-31"), endDate: day("2027-01-01") },
+          { classroomId, kind: "party", startDate: day("2027-02-01"), endDate: day("2027-02-01") },
+        ],
+      });
+
+      const body = await (await getSchedule(req("/api/liff/schedule", "Uvisitor", { month: "2027-01" }))).json();
+      expect(body.events.map((e: { kind: string; startDate: string }) => [e.kind, e.startDate])).toEqual([
+        ["event", "2026-12-31"],
+        ["closed", "2027-01-15"],
+      ]);
+      expect(body.danceStyles.map((s: { name: string }) => s.name)).toEqual(["Zouk"]);
+    });
+
     it("ignores a malformed month", async () => {
       await prisma.classroom.update({ where: { id: classroomId }, data: { lineListed: true } });
       const body = await (await getSchedule(req("/api/liff/schedule", "Uvisitor", { month: "2026-13" }))).json();

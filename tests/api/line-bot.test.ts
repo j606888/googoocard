@@ -120,6 +120,31 @@ describe("LINE bot — 課表／價目表／我的課卡", () => {
       expect(last()).toContain("週三高雄");
     });
 
+    it("課表事件 join the carousel — a day with only a 停課 gets its own bubble; other 分部's events are left out", async () => {
+      const zouk = await prisma.danceStyle.create({ data: { classroomId, name: "Zouk", color: "slate" } });
+      const tainan = await createLocation(classroomId, { name: "台南" });
+      const kaohsiung = await createLocation(classroomId, { name: "高雄", sortOrder: 1 });
+      await lessonAt(classroomId, "2026-10-28T12:00:00Z", { name: "週三台南", locationId: tainan.id });
+      const day = (key: string) => new Date(`${key}T00:00:00Z`);
+      await prisma.scheduleEvent.createMany({
+        data: [
+          { classroomId, kind: "practice", startDate: day("2026-10-28"), endDate: day("2026-10-28"), startTime: "20:30", endTime: "23:00" },
+          { classroomId, kind: "closed", danceStyleId: zouk.id, startDate: day("2026-10-30"), endDate: day("2026-10-30") },
+          { classroomId, kind: "party", locationId: kaohsiung.id, startDate: day("2026-10-29"), endDate: day("2026-10-29") },
+          { classroomId, kind: "event", title: "下個月的活動", startDate: day("2026-11-20"), endDate: day("2026-11-21") },
+        ],
+      });
+
+      await postback("Unew", `a=schedule&loc=${tainan.id}`);
+      expect(last()).toContain("週三台南");
+      expect(last()).toContain("練習");
+      expect(last()).toContain("20:30–23:00");
+      expect(last()).toContain("Zouk 停課");
+      expect(last()).toContain("10/30（五）");
+      expect(last()).not.toContain("Party");
+      expect(last()).not.toContain("下個月的活動");
+    });
+
     it("lessons ended by hand are left out", async () => {
       const lesson = await lessonAt(classroomId, "2026-10-28T12:00:00Z", { name: "已結束的課" });
       await prisma.lesson.update({ where: { id: lesson.id }, data: { endedAt: new Date() } });

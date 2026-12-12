@@ -16,13 +16,16 @@ import {
   priceListFlex,
   quickReplyText,
   scheduleCarousel,
+  type ScheduleDayEvent,
   taipeiDayLabel,
   type CheckinPayment,
   type PriceGroup,
 } from "@/lib/lineFlex";
 import { formatCardSerial } from "@/lib/cardSerial";
 import { lessonLevelLabel } from "@/lib/danceLevels";
-import { parseTaipeiDateRange, toTaipeiDateKey } from "@/lib/taipei-date";
+import { addDaysToDateKey, parseTaipeiDateRange, toTaipeiDateKey } from "@/lib/taipei-date";
+import { eventDateKeys, eventMatchesFilter, eventTimeLabel, eventTitle } from "@/lib/scheduleEvents";
+import { listScheduleEvents } from "@/service/scheduleEvents";
 import { monthAttendanceCount } from "@/service/checkin";
 import { bindStudentLine } from "@/service/lineBinding";
 
@@ -192,6 +195,36 @@ async function replySchedule(lineUserId: string, loc: string | null, reply: Repl
     },
   });
 
+  const todayKey = toTaipeiDateKey(new Date());
+  const lastKey = addDaysToDateKey(todayKey, SCHEDULE_DAYS - 1);
+  const events = (await listScheduleEvents(classroom.id, todayKey, lastKey)).filter((e) =>
+    eventMatchesFilter(e, { locationId: location?.id ?? null })
+  );
+  const eventStyles = new Map(
+    (
+      await prisma.danceStyle.findMany({
+        where: { classroomId: classroom.id, id: { in: events.flatMap((e) => (e.danceStyleId ? [e.danceStyleId] : [])) } },
+        select: { id: true, name: true },
+      })
+    ).map((d) => [d.id, d.name])
+  );
+  const eventsByDay = new Map<string, ScheduleDayEvent[]>();
+  for (const e of events) {
+    for (const key of eventDateKeys(e)) {
+      if (key < todayKey || key > lastKey) continue;
+      eventsByDay.set(key, [
+        ...(eventsByDay.get(key) ?? []),
+        {
+          kind: e.kind,
+          title: eventTitle(e, e.danceStyleId ? eventStyles.get(e.danceStyleId) : null),
+          startTime: e.startTime,
+          timeLabel: eventTimeLabel(e),
+          note: e.note,
+        },
+      ]);
+    }
+  }
+
   const days = groupByTaipeiDay(
     periods.map((p) => ({
       startTime: p.startTime,
@@ -202,7 +235,8 @@ async function replySchedule(lineUserId: string, loc: string | null, reply: Repl
         .join(" "),
       teacherNames: p.lesson.teachers.map((t) => t.teacher.name),
       locationName: p.lesson.location?.name ?? null,
-    }))
+    })),
+    eventsByDay
   );
   await reply([
     scheduleCarousel({

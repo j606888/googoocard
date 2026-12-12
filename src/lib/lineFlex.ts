@@ -10,6 +10,7 @@ import {
 } from "@/lib/line";
 import { formatMoney } from "@/lib/money";
 import { toTaipeiDateKey } from "@/lib/taipei-date";
+import type { ScheduleEventKind } from "@/lib/scheduleEvents";
 
 /**
  * 聊天室裡直接回的卡片（課表／價目表／我的課卡）。Pure builders over plain data —
@@ -53,17 +54,41 @@ export type SchedulePeriod = {
   locationName: string | null;
 };
 
-export type ScheduleDay = { dateKey: string; label: string; periods: SchedulePeriod[] };
+/** A 課表事件 on one day (體驗課／練習／Party／停課…), already titled. */
+export type ScheduleDayEvent = {
+  kind: ScheduleEventKind;
+  title: string;
+  /** "HH:mm"; null = all day. */
+  startTime: string | null;
+  timeLabel: string | null;
+  note: string | null;
+};
 
-/** Periods grouped by Taipei calendar day, in time order. */
-export function groupByTaipeiDay(periods: SchedulePeriod[]): ScheduleDay[] {
+export type ScheduleDay = { dateKey: string; label: string; periods: SchedulePeriod[]; events?: ScheduleDayEvent[] };
+
+const dayLabelOfKey = (dateKey: string) => taipeiDayLabel(new Date(`${dateKey}T04:00:00Z`));
+
+/**
+ * Periods grouped by Taipei calendar day, in time order. `events` (by date key)
+ * join their days — a day with only a 停課 or a Party still gets a bubble.
+ */
+export function groupByTaipeiDay(
+  periods: SchedulePeriod[],
+  events: Map<string, ScheduleDayEvent[]> = new Map()
+): ScheduleDay[] {
   const days = new Map<string, ScheduleDay>();
   for (const p of [...periods].sort((a, b) => a.startTime.getTime() - b.startTime.getTime())) {
     const dateKey = toTaipeiDateKey(p.startTime);
     if (!days.has(dateKey)) days.set(dateKey, { dateKey, label: taipeiDayLabel(p.startTime), periods: [] });
     days.get(dateKey)!.periods.push(p);
   }
-  return [...days.values()];
+  for (const [dateKey, dayEvents] of events) {
+    if (!dayEvents.length) continue;
+    const day = days.get(dateKey) ?? { dateKey, label: dayLabelOfKey(dateKey), periods: [] };
+    day.events = dayEvents;
+    days.set(dateKey, day);
+  }
+  return [...days.values()].sort((a, b) => a.dateKey.localeCompare(b.dateKey));
 }
 
 const header = (title: string, subtitle: string): LineMessage => ({
@@ -123,8 +148,55 @@ function periodRow(p: SchedulePeriod, showLocation: boolean): LineMessage {
   };
 }
 
+function eventRow(e: ScheduleDayEvent): LineMessage {
+  const closed = e.kind === "closed";
+  // The left column already shows the start; the sub-line adds the end (「19:30–20:30」) and the note.
+  const meta = [e.timeLabel !== e.startTime ? e.timeLabel : null, e.note].filter(Boolean).join(" · ");
+  return {
+    type: "box",
+    layout: "horizontal",
+    spacing: "md",
+    paddingTop: "md",
+    paddingBottom: "md",
+    contents: [
+      {
+        type: "text",
+        text: e.startTime ?? "全天",
+        flex: 0,
+        size: "sm",
+        weight: "bold",
+        color: closed ? WARNING : BRAND_DARK,
+      },
+      {
+        type: "box",
+        layout: "vertical",
+        flex: 1,
+        contents: [
+          { type: "text", text: e.title, size: "sm", weight: "bold", color: closed ? WARNING : TEXT_MAIN, wrap: true },
+          ...(meta ? [{ type: "text", text: meta, size: "xs", color: TEXT_MUTED, wrap: true }] : []),
+        ],
+      },
+    ],
+  };
+}
+
+type DayRow = { sortKey: string; isPeriod: boolean; render: () => LineMessage };
+
+/** Periods and events in one time-ordered list; all-day events (停課 first) on top. */
+function dayRows(day: ScheduleDay, showLocation: boolean): DayRow[] {
+  const rows: DayRow[] = [
+    ...day.periods.map((p) => ({ sortKey: `1${taipeiParts(p.startTime).hhmm}`, isPeriod: true, render: () => periodRow(p, showLocation) })),
+    ...(day.events ?? []).map((e) => ({
+      sortKey: e.startTime ? `1${e.startTime}` : e.kind === "closed" ? "0a" : "0b",
+      isPeriod: false,
+      render: () => eventRow(e),
+    })),
+  ];
+  return rows.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+}
+
 /**
- * 未來一週課表：一天一張卡（carousel）。`locationName` = filtered to one 分部 (rows
+ * 未來一週課表：一天一張卡（carousel），課程時段和課表事件依時間排在一起。`locationName` = filtered to one 分部 (rows
  * then omit it); null = every location, each row names its own.
  */
 export function scheduleCarousel(opts: {
@@ -139,15 +211,17 @@ export function scheduleCarousel(opts: {
     return { type: "text", text: `${opts.classroomName}${opts.locationName ? `（${opts.locationName}）` : ""}未來一週沒有排課。` };
   }
   const bubbles = opts.days.slice(0, MAX_BUBBLES).map((day) => {
-    const shown = day.periods.slice(0, MAX_ROWS_PER_DAY);
+    const all = dayRows(day, !opts.locationName);
+    const shown = all.slice(0, MAX_ROWS_PER_DAY);
     const rows: LineMessage[] = [];
-    shown.forEach((p, i) => {
+    shown.forEach((row, i) => {
       if (i > 0) rows.push({ type: "separator", color: ROW_DIVIDER });
-      rows.push(periodRow(p, !opts.locationName));
+      rows.push(row.render());
     });
-    const hidden = day.periods.length - shown.length;
-    if (hidden > 0) {
-      rows.push({ type: "text", text: `還有 ${hidden} 堂`, size: "xs", color: TEXT_MUTED, margin: "md" });
+    const hidden = all.slice(MAX_ROWS_PER_DAY);
+    if (hidden.length > 0) {
+      const unit = hidden.every((r) => r.isPeriod) ? "堂" : "項";
+      rows.push({ type: "text", text: `還有 ${hidden.length} ${unit}`, size: "xs", color: TEXT_MUTED, margin: "md" });
     }
     const actions = footer(opts.mapUri ? [uriButton("地圖", opts.mapUri)] : []);
     return {

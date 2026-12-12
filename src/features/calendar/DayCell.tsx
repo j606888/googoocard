@@ -4,6 +4,9 @@ import { isSameMonth, format } from "date-fns";
 import { CalendarPeriod } from "@/store/slices/lessons";
 import DanceStyleDot from "@/components/DanceStyleDot";
 import { sessionState } from "./status";
+import type { ScheduleEvent } from "@/store/slices/scheduleEvents";
+import { EventKindGlyph, cellKinds } from "@/features/scheduleEvents/eventKindMeta";
+import { SCHEDULE_EVENT_LABELS } from "@/lib/scheduleEvents";
 
 interface DayCellProps {
   day: Date;
@@ -11,6 +14,8 @@ interface DayCellProps {
   selected: boolean;
   isToday: boolean;
   periods: CalendarPeriod[];
+  /** 課表事件 that day — drawn as small kind glyphs after the dots. */
+  events: ScheduleEvent[];
   onSelect: (day: Date) => void;
   now: Date;
 }
@@ -30,12 +35,14 @@ const DayCell = ({
   selected,
   isToday,
   periods,
+  events,
   onSelect,
   now,
 }: DayCellProps) => {
   const inMonth = isSameMonth(day, viewMonth);
   const hasDue = periods.some((p) => sessionState(p, now) === "due");
   const dots = periods.slice(0, MAX_DOTS);
+  const glyphs = cellKinds(events.map((e) => e.kind), 3);
 
   const numberTone = isToday
     ? "bg-primary-900 font-semibold text-white"
@@ -49,7 +56,13 @@ const DayCell = ({
     <button
       type="button"
       onClick={() => onSelect(day)}
-      aria-label={`${format(day, "M 月 d 日")}，${periods.length} 堂課${hasDue ? "，有待點名" : ""}`}
+      aria-label={[
+        `${format(day, "M 月 d 日")}，${periods.length} 堂課`,
+        ...glyphs.map((k) => SCHEDULE_EVENT_LABELS[k]),
+        hasDue ? "有待點名" : null,
+      ]
+        .filter(Boolean)
+        .join("，")}
       aria-pressed={selected}
       className={`relative flex min-h-14 cursor-pointer flex-col items-center gap-1.5 rounded-lg pb-2 pt-1.5 transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-primary-300 lg:min-h-20 lg:items-start lg:rounded-none lg:px-2 lg:pt-2 ${
         selected ? "bg-primary-50" : "hover:bg-primary-50/60"
@@ -69,6 +82,9 @@ const DayCell = ({
       >
         {dots.map((p) => (
           <DanceStyleDot key={p.periodId} style={p.danceStyle} />
+        ))}
+        {glyphs.map((kind) => (
+          <EventKindGlyph key={kind} kind={kind} />
         ))}
       </span>
 

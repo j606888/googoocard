@@ -1,7 +1,7 @@
 "use client";
 
 import { ReactNode, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, MapPin } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, MapPin } from "lucide-react";
 import EmptyState from "@/components/EmptyState";
 import FilterChip from "@/components/FilterChip";
 import SegmentedTabs from "@/components/SegmentedTabs";
@@ -10,6 +10,14 @@ import LiffSkeleton from "@/features/liff/LiffSkeleton";
 import ClassroomPicker from "@/features/liff/ClassroomPicker";
 import { useLiffClassroomData, type ClassroomChoice } from "@/features/liff/useLiffClassroomData";
 import { danceStyleMeta } from "@/lib/danceStyleColors";
+import {
+  eventDateKeys,
+  eventMatchesFilter,
+  eventSortKey,
+  eventTitle,
+  type ScheduleEventPayload,
+} from "@/lib/scheduleEvents";
+import { EventKindGlyph, EventKindTile, EVENT_KIND_META, cellKinds } from "@/features/scheduleEvents/eventKindMeta";
 import type { DanceStyleSummary } from "@/lib/danceStyles";
 import { toTaipeiMonthKey } from "@/lib/taipei-date";
 import { cn } from "@/lib/utils";
@@ -35,13 +43,15 @@ type ScheduleResponse = {
   danceStyles: DanceStyleSummary[];
   myLessonIds: number[];
   periods: SchedulePeriod[];
+  events: ScheduleEventPayload[];
 };
 
 const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
 
 /**
- * LIFF「課表」：一個月的月曆，有課的日子標舞種色點；可依舞種、分部篩選，點日期列出
- * 當天的課。綁定的學生（`studentId`）多一個「我的課」——他上過或報名的課。
+ * LIFF「課表」：一個月的月曆，有課的日子標舞種色點、課表事件（體驗課／練習／Party／停課…）
+ * 標小圖示；可依舞種、分部篩選，點日期列出當天的課和事件。綁定的學生（`studentId`）多一個
+ * 「我的課」——他上過或報名的課（事件不分我的、照樣列，停課最不能漏看）。
  * `header` 由頁面決定（學生：可切換教室的膠囊；訪客：公開教室）。
  */
 export default function ScheduleCalendar({
@@ -91,6 +101,21 @@ export default function ScheduleCalendar({
     return map;
   }, [data, month, styleId, locationId, mine]);
 
+  const eventsByDay = useMemo(() => {
+    const map = new Map<string, ScheduleEventPayload[]>();
+    if (!data || data.month !== month) return map;
+    for (const e of data.events) {
+      if (!eventMatchesFilter(e, { danceStyleId: styleId, locationId })) continue;
+      for (const key of eventDateKeys(e)) {
+        if (!key.startsWith(month)) continue;
+        map.set(key, [...(map.get(key) ?? []), e]);
+      }
+    }
+    for (const list of map.values()) list.sort((a, b) => eventSortKey(a).localeCompare(eventSortKey(b)));
+    return map;
+  }, [data, month, styleId, locationId]);
+  const locationNames = useMemo(() => new Map((data?.locations ?? []).map((l) => [l.id, l.name])), [data]);
+
   const goMonth = (n: number) => {
     const next = shiftMonth(month, n);
     setMonth(next);
@@ -98,7 +123,14 @@ export default function ScheduleCalendar({
   };
 
   const dayPeriods = byDay.get(selected) ?? [];
-  const nextDay = [...byDay.keys()].filter((k) => k > selected && k >= todayKey).sort()[0];
+  const dayEvents = eventsByDay.get(selected) ?? [];
+  // 「看下一堂」skips days that only have a 停課.
+  const busyDays = new Set([
+    ...byDay.keys(),
+    ...[...eventsByDay].filter(([, list]) => list.some((e) => e.kind !== "closed")).map(([key]) => key),
+  ]);
+  const nextDay = [...busyDays].filter((k) => k > selected && k >= todayKey).sort()[0];
+  const closedToday = dayEvents.some((e) => e.kind === "closed");
   const myLessonIds = new Set(data?.myLessonIds ?? []);
 
   return (
@@ -172,7 +204,9 @@ export default function ScheduleCalendar({
               {monthGrid(month).map((key, i) => {
                 if (!key) return <span key={i} className="h-12" />;
                 const periods = byDay.get(key) ?? [];
+                const events = eventsByDay.get(key) ?? [];
                 const dotStyles = [...new Set(periods.map((p) => p.danceStyleId))].slice(0, 3);
+                const glyphs = cellKinds(events.map((e) => e.kind), dotStyles.length > 1 ? 1 : 2);
                 const isSelected = key === selected;
                 const isToday = key === todayKey;
                 const past = key < todayKey;
@@ -181,7 +215,10 @@ export default function ScheduleCalendar({
                     key={key}
                     type="button"
                     onClick={() => setSelected(key)}
-                    aria-label={`${dayLabel(key)}，${periods.length} 堂課`}
+                    aria-label={[
+                      `${dayLabel(key)}，${periods.length} 堂課`,
+                      ...events.map((e) => eventTitle(e, e.danceStyleId ? styles.get(e.danceStyleId)?.name : null)),
+                    ].join("，")}
                     aria-pressed={isSelected}
                     className="flex h-12 flex-col items-center gap-[3px] cursor-pointer"
                   >
@@ -199,13 +236,12 @@ export default function ScheduleCalendar({
                     >
                       {Number(key.slice(8))}
                     </span>
-                    <span className="flex h-1.5 gap-[3px]">
+                    <span className={cn("flex h-3 items-center gap-[3px]", past && "opacity-40")}>
                       {dotStyles.map((id) => (
-                        <span
-                          key={id}
-                          className={cn("size-1.5 rounded-full", past && "opacity-40")}
-                          style={danceStyleMeta(styles.get(id)).fill}
-                        />
+                        <span key={id} className="size-1.5 rounded-full" style={danceStyleMeta(styles.get(id)).fill} />
+                      ))}
+                      {glyphs.map((kind) => (
+                        <EventKindGlyph key={kind} kind={kind} className="size-2.5" />
                       ))}
                     </span>
                   </button>
@@ -222,6 +258,15 @@ export default function ScheduleCalendar({
               </h3>
               {dayPeriods.length > 0 && <span className="text-xs text-neutral-500">{dayPeriods.length} 堂</span>}
             </div>
+
+            {dayEvents.map((e) => (
+              <EventCard
+                key={e.id}
+                event={e}
+                styleName={e.danceStyleId ? styles.get(e.danceStyleId)?.name ?? null : null}
+                locationName={e.locationId ? locationNames.get(e.locationId) ?? null : null}
+              />
+            ))}
 
             {dayPeriods.map((p) => {
               const style = styles.get(p.danceStyleId);
@@ -262,9 +307,9 @@ export default function ScheduleCalendar({
               );
             })}
 
-            {dayPeriods.length === 0 && (
+            {dayPeriods.length === 0 && (dayEvents.length === 0 || closedToday) && (
               <div className="flex flex-col items-center gap-2.5 rounded-2xl border border-dashed border-neutral-300 bg-white px-4 py-5">
-                <span className="text-sm text-neutral-500">這天沒有課</span>
+                <span className="text-sm text-neutral-500">{closedToday ? "這天停課" : "這天沒有課"}</span>
                 {nextDay && (
                   <Button variant="secondary" size="sm" onClick={() => setSelected(nextDay)}>
                     看下一堂：{dayLabel(nextDay)}
@@ -276,6 +321,72 @@ export default function ScheduleCalendar({
         </div>
       )}
     </>
+  );
+}
+
+/** 課表事件一張卡：圖示、標題（停課紅字）、時間或「全天」、舞種／分部／備註，有連結就附上。 */
+function EventCard({
+  event,
+  styleName,
+  locationName,
+}: {
+  event: ScheduleEventPayload;
+  styleName: string | null;
+  locationName: string | null;
+}) {
+  const closed = event.kind === "closed";
+  const meta = [
+    // A custom title (「ZOUK ATOMS」) doesn't say what it is — add the kind.
+    event.title ? EVENT_KIND_META[event.kind].label : null,
+    // An untitled 停課 already reads「Zouk 停課」.
+    styleName && !(closed && !event.title) ? styleName : null,
+    event.startDate !== event.endDate ? `${dayLabel(event.startDate)} – ${dayLabel(event.endDate)}` : null,
+  ].filter((m): m is string => !!m);
+  return (
+    <div
+      className={cn(
+        "flex items-start gap-3.5 rounded-2xl border p-3.5",
+        closed ? "border-danger-200 bg-danger-50" : "border-neutral-200 bg-white"
+      )}
+    >
+      <div className="flex w-12 shrink-0 flex-col">
+        <span className={cn("font-semibold", closed ? "text-danger-700" : "text-neutral-900")}>
+          {event.startTime ?? "全天"}
+        </span>
+        {event.endTime && <span className="text-xs text-neutral-500">{event.endTime}</span>}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <span className={cn("font-semibold", closed ? "text-danger-700" : "text-neutral-900")}>
+          {eventTitle(event, styleName)}
+        </span>
+        {(meta.length > 0 || locationName) && (
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-neutral-500">
+            {meta.map((m) => (
+              <span key={m}>{m}</span>
+            ))}
+            {locationName && (
+              <span className="flex items-center gap-0.5">
+                <MapPin className="size-3" aria-hidden />
+                {locationName}
+              </span>
+            )}
+          </div>
+        )}
+        {event.note && <p className="whitespace-pre-line text-[13px] leading-relaxed text-neutral-700">{event.note}</p>}
+        {event.url && (
+          <a
+            href={event.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1 self-start text-[13px] font-semibold text-primary-700"
+          >
+            查看詳情
+            <ExternalLink className="size-3.5" aria-hidden />
+          </a>
+        )}
+      </div>
+      <EventKindTile kind={event.kind} className="size-8" />
+    </div>
   );
 }
 

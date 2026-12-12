@@ -10,7 +10,7 @@ export async function resetDb() {
       "LessonCard", "StudentDanceQualification", "StudentTag", "Tag", "Event",
       "StudentCard", "Lesson", "LessonGroup", "Location", "Card", "DanceStyle", "Student", "Teacher", "InviteToken",
       "Membership", "Classroom", "User", "LineAccount", "RenewalReminder", "PushToken", "WebPushSubscription",
-      "NotificationPreference" RESTART IDENTITY CASCADE`
+      "NotificationPreference", "ScheduleEvent" RESTART IDENTITY CASCADE`
   );
 }
 

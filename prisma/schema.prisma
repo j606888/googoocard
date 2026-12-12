@@ -129,6 +129,7 @@ model Classroom {
   teachers                Teacher[]
   User                    User[]
   notificationPreferences NotificationPreference[]
+  scheduleEvents          ScheduleEvent[]
 }
 
 model Membership {
@@ -387,6 +388,7 @@ model DanceStyle {
   lessons        Lesson[]
   cards          Card[]
   qualifications StudentDanceQualification[]
+  scheduleEvents ScheduleEvent[]
   createdAt      DateTime                    @default(now())
   updatedAt      DateTime                    @updatedAt
 
@@ -397,17 +399,18 @@ model DanceStyle {
 // 分部：同一間教室的不同上課地點（台南、高雄…）。Classroom data managed on
 // /locations; archived, never deleted. Cards are NOT location-bound.
 model Location {
-  id          Int       @id @default(autoincrement())
-  classroomId Int
-  classroom   Classroom @relation(fields: [classroomId], references: [id])
-  name        String
-  address     String?
-  sortOrder   Int       @default(0)
-  archivedAt  DateTime?
-  lessons     Lesson[]
-  teachers    Teacher[]
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id             Int             @id @default(autoincrement())
+  classroomId    Int
+  classroom      Classroom       @relation(fields: [classroomId], references: [id])
+  name           String
+  address        String?
+  sortOrder      Int             @default(0)
+  archivedAt     DateTime?
+  lessons        Lesson[]
+  teachers       Teacher[]
+  scheduleEvents ScheduleEvent[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
 
   // Leads with classroomId, so it also serves classroom lookups.
   @@unique([classroomId, name])
@@ -750,4 +753,33 @@ model PeriodBooking {
 
   @@unique([lessonPeriodId, studentId])
   @@index([studentId])
+}
+
+// 課表事件：只是讓學生知道有這件事、不點名不扣卡——體驗課、練習、Party、停課、外部活動、公告。
+// 跟課程時段一起顯示在 LIFF 月曆、LINE「課表」與老師行事曆。見 docs/architecture.md「課表事件」。
+model ScheduleEvent {
+  id           Int         @id @default(autoincrement())
+  classroomId  Int
+  classroom    Classroom   @relation(fields: [classroomId], references: [id])
+  // src/lib/scheduleEvents.ts SCHEDULE_EVENT_KINDS: trial | practice | party | closed | event | notice
+  kind         String
+  // Null = the kind's own label (「練習」).
+  title        String?
+  // Taipei calendar days, inclusive; a one-day event has endDate = startDate.
+  startDate    DateTime    @db.Date
+  endDate      DateTime    @db.Date
+  // "HH:mm" Taipei wall-clock time; null = all day (停課, a weekend workshop).
+  startTime    String?
+  endTime      String?
+  // Null = every dance style / location (a 停課 for the whole classroom).
+  danceStyleId Int?
+  danceStyle   DanceStyle? @relation(fields: [danceStyleId], references: [id], onDelete: SetNull)
+  locationId   Int?
+  location     Location?   @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  note         String?
+  url          String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([classroomId, startDate])
 }

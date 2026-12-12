@@ -14,8 +14,13 @@ import {
   format,
   isSameDay,
 } from "date-fns";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useGetCalendarPeriodsQuery, CalendarPeriod } from "@/store/slices/lessons";
+import { useGetScheduleEventsQuery, type ScheduleEvent } from "@/store/slices/scheduleEvents";
+import { eventDateKeys, eventMatchesFilter, eventSortKey } from "@/lib/scheduleEvents";
+import ScheduleEventFormDrawer, {
+  type ScheduleEventFormTarget,
+} from "@/features/scheduleEvents/ScheduleEventFormDrawer";
 import { danceStyleMeta } from "@/lib/danceStyleColors";
 import FilterChip from "@/components/FilterChip";
 import { Button } from "@/components/ui/button";
@@ -48,6 +53,12 @@ const CalendarView = () => {
   // fetched, so a fresh month shows skeletons instead of stale/empty sessions.
   const { currentData: periods, isFetching } = useGetCalendarPeriodsQuery({ from, to });
   const loading = periods === undefined && isFetching;
+  // 課表事件 (體驗課／練習／Party／停課…) — never block the grid on them.
+  const { currentData: events } = useGetScheduleEventsQuery({
+    from: dayKey(gridStart),
+    to: dayKey(days[days.length - 1]),
+  });
+  const [eventForm, setEventForm] = useState<ScheduleEventFormTarget | null>(null);
 
   const [styleFilter, setStyleFilter] = useState<StyleFilter>(null);
 
@@ -84,12 +95,24 @@ const CalendarView = () => {
     return map;
   }, [visiblePeriods]);
 
+  const eventsByDay = useMemo(() => {
+    const map = new Map<string, ScheduleEvent[]>();
+    const styleId = typeof activeFilter === "number" ? activeFilter : null;
+    for (const e of events ?? []) {
+      if (!eventMatchesFilter(e, { danceStyleId: styleId })) continue;
+      for (const key of eventDateKeys(e)) map.set(key, [...(map.get(key) ?? []), e]);
+    }
+    for (const list of map.values()) list.sort((a, b) => eventSortKey(a).localeCompare(eventSortKey(b)));
+    return map;
+  }, [events, activeFilter]);
+
   const summary = useMemo(
     () => summarizeMonth(visiblePeriods, viewMonth, new Date()),
     [visiblePeriods, viewMonth]
   );
 
   const selectedPeriods = periodsByDay.get(dayKey(selectedDay)) ?? [];
+  const selectedEvents = eventsByDay.get(dayKey(selectedDay)) ?? [];
 
   const goToMonth = (next: Date) => {
     setViewMonth(startOfMonth(next));
@@ -153,6 +176,15 @@ const CalendarView = () => {
           <Button variant="text" size="sm" onClick={goToday} disabled={viewingToday} className="ml-1">
             今天
           </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setEventForm({ mode: "new", date: dayKey(selectedDay) })}
+            className="ml-1"
+          >
+            <Plus className="size-4" aria-hidden />
+            課表事件
+          </Button>
         </div>
       </header>
 
@@ -199,6 +231,7 @@ const CalendarView = () => {
           viewMonth={viewMonth}
           selectedDay={selectedDay}
           periodsByDay={periodsByDay}
+          eventsByDay={eventsByDay}
           onSelectDay={selectDay}
           loading={loading}
         />
@@ -206,7 +239,14 @@ const CalendarView = () => {
         <div aria-hidden className="-mx-5 my-7 h-2 bg-band lg:hidden" />
 
         <div className="flex flex-col lg:sticky lg:top-6">
-          <DaySessionList day={selectedDay} periods={selectedPeriods} loading={loading} />
+          <DaySessionList
+            day={selectedDay}
+            periods={selectedPeriods}
+            events={selectedEvents}
+            loading={loading}
+            onAddEvent={() => setEventForm({ mode: "new", date: dayKey(selectedDay) })}
+            onEditEvent={(event) => setEventForm({ mode: "edit", event })}
+          />
           {!loading && (
             <div className="hidden lg:mt-9 lg:block">
               <DueSessions due={summary.due} onSelectDay={selectDay} />
@@ -214,6 +254,8 @@ const CalendarView = () => {
           )}
         </div>
       </div>
+
+      <ScheduleEventFormDrawer target={eventForm} onClose={() => setEventForm(null)} />
     </div>
   );
 };

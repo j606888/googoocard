@@ -409,7 +409,7 @@ webhook（`src/app/api/line/webhook/route.ts`）只驗簽章，每個事件交�
 - **Rich Menu**：一張、所有人共用、設成官方帳號預設選單。區塊定義 `src/lib/lineRichMenu.json`（左邊一大格「上課簽到」＋右邊 2×2：我的課卡／課表／課卡方案／更多），`liff:<path>` 開 LIFF、`postback:<action>` 送 `a=<action>` 給 bot。圖由 `npm run richmenu:image`（`scripts/generate-richmenu.mjs`，sharp＋lucide＋PingFang TC）產生到 `public/images/richmenu/main.png`；`npm run richmenu:provision` 預覽、加 `-- --yes` 才真的上傳並設成預設（用 env 的 `LINE_CHANNEL_ACCESS_TOKEN` 決定哪個官方帳號，重跑會刪掉同名舊選單）。內容依「這個 LINE 是誰」決定，所以不用逐人 link、沒有資料表。
 - **LIFF 頁**（都有 `LiffHeader`：深綠頁首＋「教室 · 學生」膠囊；綁了多位學生（通常一間教室一位）時膠囊帶 ▾，點開底部面板切換）：
   - `/liff/checkin` 上課簽到（見上一節）。
-  - `/liff/schedule` 課表：月曆、有課的日子標舞種色點、依舞種／分部篩選、點日期列當天的課；綁定學生多「我的課」（`LessonStudent`）。`GET /api/liff/schedule?month=`。
+  - `/liff/schedule` 課表：月曆、有課的日子標舞種色點、**課表事件標小圖示**（見「課表事件」）、依舞種／分部篩選、點日期列當天的課和事件；綁定學生多「我的課」（`LessonStudent`，事件不分我的、照樣列）。`GET /api/liff/schedule?month=`（多回 `events`）。
   - `/liff/plans` 課卡方案＝價目表＋購買：綁定學生可買（`POST /api/liff/student-cards`）；有資格的複習卡組標「已解鎖」，**沒資格的整組上鎖**——移到最後、標「未解鎖」、最上面寫怎麼解鎖（資格是老師在學生資料開的）、每列是鎖頭而不是停用的購買鈕、最下面連到課表；沒綁定的人只看價格＋「第一次來？掃門口 QR」。體驗課只列價格。`GET /api/liff/prices`。`/liff/buy`（舊連結、續卡提醒）渲染同一頁。
   - `/liff/cards` 我的課卡。
   - 課表與課卡方案**沒綁定也能看**：`LiffStudentGate` 的 `guest` 渲染訪客版，教室由 `resolveLiffClassroom()`（`src/service/liffClassroom.ts`）決定——帶 `studentId`（驗擁有權）→ 他的教室；帶 `classroomId` → 必須是公開教室，並記成 `browseClassroomId`；都沒帶 → 同 bot 的 `resolveLineClassroom()`，多間公開回 409 讓頁面列出來選。
@@ -425,6 +425,15 @@ webhook（`src/app/api/line/webhook/route.ts`）只驗簽章，每個事件交�
 - **綁定／解除綁定都走 `src/service/lineBinding.ts`，各寫一筆 Event**（`resourceType = "student"`，畫在學生頁「動態」）：`bindStudentLine()`（綁定碼 webhook、LINE 模擬器的「模擬綁定」）寫「綁定 LINE · LINE 名稱「…」」，同教室換綁時舊學生另寫「解除 LINE 綁定」；`unbindStudentLine()` 是老師端「解除綁定」（`DELETE /api/students/[id]/line-binding`，入口在頁首 ⋯ 和「學生資料」的 LINE 列），給綁錯人用——清 `lineUserId`／`lineDisplayName`／`lineBindKey`／`lineInviteSentAt`，下次複製的是新連結、未綁定名單顯示未邀請；LINE 那邊不用清，`currentStudent()`／`resolveOwnedStudent()` 都比對 `lineUserId`，那個帳號自然就看不到這位學生。門口自助登記另寫「自助登記」、合併沿用「合併學員」，不重複寫綁定。
 - **LINE 名稱與大頭照**（`Student.lineDisplayName`，老師端「學生資料」顯示、合併確認畫面也列出）：webhook 綁定時用 Messaging API 的 get-profile 抓（`fetchLineProfile()`，`src/lib/lineProfile.ts`；只對加了好友的人有回應，抓不到就照樣綁、沒有名稱），自助登記用 ID token 的 `name`；之後每次學生開 LIFF，`GET /api/liff/me` 用 ID token 的 name/picture 呼叫 `syncLineProfile()` 更新（舊綁定也是這樣補上）。大頭照規則：LINE 的照片只會換掉**預設頭像**（`/images/avatars/`）或舊的 LINE 照片，**老師上傳的照片永遠不動**；預設頭像只在第一次拿到 LINE 資料時換（之後老師改回預設就尊重）；解除／換綁時若頭像是 LINE 照片（`profile.line-scdn.net`）就換回預設的 Not Sure。
 - Flex builder 是純函式（`src/lib/lineFlex.ts`，有單元測試），配色跟網站一致改成品牌綠（`src/lib/line.ts` 的 `BRAND`）。
+
+## 課表事件（`ScheduleEvent`，2026-12）
+
+課表上「不是課程」的東西：體驗課、練習、Party、停課、外部活動（ZOUK ATOMS 之類）、公告。**不點名、不扣卡、不記收入**——練習和 Party 另外收費、體驗課不在系統裡點名（教室決定的，2026-12-12），所以它們不是 `Lesson`，只為了讓學生知道有這件事。會點名扣卡的才是課程。
+
+- **欄位**：`kind`（`src/lib/scheduleEvents.ts` 的 `SCHEDULE_EVENT_KINDS`：`trial | practice | party | closed | event | notice`）、`title`（null = 類型名稱；沒標題的停課顯示「Zouk 停課」）、`startDate`／`endDate`（台北日、`@db.Date`、含頭尾，單日事件兩個一樣，最多 62 天）、`startTime`／`endTime`（台北 `"HH:mm"`，null = 全天）、`danceStyleId`／`locationId`（null = 全部舞種／分部——篩選時不限的事件在每個篩選下都顯示，`eventMatchesFilter`）、`note`、`url`（只收 http/https）。
+- **停課永遠是全天**（伺服器丟掉時間）。停課**自己不刪任何東西**：新增／修改後回 `conflicts`＝那幾天還排著的同舞種（分部）課程時段（`closedConflicts()`，手動結束的課不算），老師端抽屜列出來讓老師一個個刪（走既有的刪時段 API，有出席紀錄的刪不掉、請他到課程頁處理）。這樣學生月曆上不會同時有「停課」和那堂課。
+- **讀寫只走 `src/service/scheduleEvents.ts`**（舞種／分部要是這間教室的、日期區間檢查都在 `normalize()`），路由、LIFF、LINE bot、之後的 MCP 共用。老師端 API：`GET /api/schedule-events?from=&to=`、`POST`、`PATCH /[id]`（省略＝不變、null＝清掉；只改單日事件的開始日，結束日跟著移）、`DELETE /[id]`——每個成員都能改，不分角色。
+- **顯示**：老師行事曆（`/calendar`）月曆格在舞種點後面畫類型小圖示、當日清單事件在課程上面，點了編輯，頁首「＋ 課表事件」新增；LIFF 月曆同樣；LINE「課表」carousel 把事件和時段依時間排在一起（全天的在最上、停課最先），只有事件的日子也有一張卡、超過 8 列寫「還有 N 項」。圖示與顏色在 `src/features/scheduleEvents/eventKindMeta.tsx`（停課用 danger 色）。
 
 ## 買卡流程（StudentCard 建立）
 

@@ -32,6 +32,8 @@ describe("dance style migrations", () => {
     expect(columns).toEqual([
       { table_name: "Card", is_nullable: "YES" },
       { table_name: "Lesson", is_nullable: "NO" },
+      // 課表事件: null = every style (a whole-classroom 停課).
+      { table_name: "ScheduleEvent", is_nullable: "YES" },
       { table_name: "StudentDanceQualification", is_nullable: "NO" },
     ]);
   });

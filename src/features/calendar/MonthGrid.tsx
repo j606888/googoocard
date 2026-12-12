@@ -2,6 +2,7 @@
 
 import { isSameDay, format } from "date-fns";
 import { CalendarPeriod } from "@/store/slices/lessons";
+import type { ScheduleEvent } from "@/store/slices/scheduleEvents";
 import DayCell from "./DayCell";
 
 interface MonthGridProps {
@@ -9,6 +10,7 @@ interface MonthGridProps {
   viewMonth: Date;
   selectedDay: Date;
   periodsByDay: Map<string, CalendarPeriod[]>;
+  eventsByDay: Map<string, ScheduleEvent[]>;
   onSelectDay: (day: Date) => void;
   loading?: boolean;
 }
@@ -20,6 +22,7 @@ const MonthGrid = ({
   viewMonth,
   selectedDay,
   periodsByDay,
+  eventsByDay,
   onSelectDay,
   loading,
 }: MonthGridProps) => {
@@ -48,6 +51,7 @@ const MonthGrid = ({
             selected={isSameDay(day, selectedDay)}
             isToday={isSameDay(day, now)}
             periods={periodsByDay.get(format(day, "yyyy-MM-dd")) ?? []}
+            events={eventsByDay.get(format(day, "yyyy-MM-dd")) ?? []}
             onSelect={onSelectDay}
             now={now}
           />

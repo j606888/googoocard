@@ -4,6 +4,7 @@ import { ABBREVIATION_MAX, isDanceStyleColor } from "@/lib/danceStyles";
 import { isExpoPushToken } from "@/lib/expoPush";
 import { ASSIGNABLE_ROLES } from "@/lib/roles";
 import { TEACHER_COLORS, TEACHER_KINDS } from "@/lib/teachers";
+import { MAX_EVENT_DAYS, SCHEDULE_EVENT_KINDS } from "@/lib/scheduleEvents";
 
 /**
  * Request schemas for the routes with money or card-balance semantics.
@@ -376,3 +377,69 @@ export const updateMembershipSchema = z.object({
   role: assignableRole.optional(),
   teacherId: positiveInt.nullable().optional(),
 });
+
+// ── 課表事件 (ScheduleEvent) ────────────────────────────────────────────────
+
+const dateKey = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "日期格式是 YYYY-MM-DD");
+const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "時間格式是 HH:mm");
+/** Empty strings from a form mean "not set". */
+const blankToNull = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v), schema.nullish());
+
+const scheduleEventFields = {
+  kind: z.enum(SCHEDULE_EVENT_KINDS),
+  title: blankToNull(z.string().trim().max(60)),
+  startDate: dateKey,
+  /** Omitted = a one-day event. */
+  endDate: blankToNull(dateKey),
+  startTime: blankToNull(clockTime),
+  endTime: blankToNull(clockTime),
+  danceStyleId: blankToNull(positiveInt),
+  locationId: blankToNull(positiveInt),
+  note: blankToNull(z.string().trim().max(500)),
+  url: blankToNull(z.url({ protocol: /^https?$/ }).max(500)),
+};
+
+type EventShape = {
+  startDate?: string;
+  endDate?: string | null;
+  startTime?: string | null;
+  endTime?: string | null;
+};
+
+/** Shared range checks — on PATCH only when both ends arrive in the same body. */
+function checkEventRange(value: EventShape, ctx: z.RefinementCtx) {
+  if (value.startDate && value.endDate) {
+    if (value.endDate < value.startDate) {
+      ctx.addIssue({ code: "custom", path: ["endDate"], message: "結束日期不能早於開始日期" });
+    } else {
+      const days = (Date.parse(value.endDate) - Date.parse(value.startDate)) / 86_400_000 + 1;
+      if (days > MAX_EVENT_DAYS) {
+        ctx.addIssue({ code: "custom", path: ["endDate"], message: `最多 ${MAX_EVENT_DAYS} 天` });
+      }
+    }
+  }
+  if (value.endTime && value.startTime === null) {
+    ctx.addIssue({ code: "custom", path: ["startTime"], message: "有結束時間就要有開始時間" });
+  }
+  if (value.startTime && value.endTime && value.endTime <= value.startTime) {
+    ctx.addIssue({ code: "custom", path: ["endTime"], message: "結束時間要晚於開始時間" });
+  }
+}
+
+export const createScheduleEventSchema = z.object(scheduleEventFields).superRefine((value, ctx) => {
+  checkEventRange(value, ctx);
+  if (value.endTime && !value.startTime) {
+    ctx.addIssue({ code: "custom", path: ["startTime"], message: "有結束時間就要有開始時間" });
+  }
+});
+
+export const updateScheduleEventSchema = z
+  .object(scheduleEventFields)
+  .partial()
+  .superRefine(checkEventRange);
+
+/** `GET /api/schedule-events?from=&to=` — Taipei date keys, inclusive. */
+export const scheduleEventRangeSchema = z
+  .object({ from: dateKey, to: dateKey })
+  .refine((v) => v.to >= v.from, { message: "to 不能早於 from", path: ["to"] });

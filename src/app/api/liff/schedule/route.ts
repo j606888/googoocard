@@ -3,14 +3,16 @@ import prisma from "@/lib/prisma";
 import { bearerToken } from "@/lib/liffAuth";
 import { danceStyleSummarySelect } from "@/lib/danceStyles";
 import { lessonLevelLabel } from "@/lib/danceLevels";
-import { parseTaipeiMonthRange, toTaipeiMonthKey } from "@/lib/taipei-date";
+import { addDaysToDateKey, parseTaipeiMonthRange, toTaipeiMonthKey } from "@/lib/taipei-date";
 import { resolveLiffClassroom } from "@/service/liffClassroom";
+import { listScheduleEvents } from "@/service/scheduleEvents";
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 // LIFF「課表」月曆：一個月（台北）的所有時段。學生和還沒綁定的人都能看——教室怎麼選見
 // resolveLiffClassroom。帶 studentId 時多回 myLessonIds（他上過或報名的課），給「我的課」篩選。
-// 手動結束的課（endedAt）只列結束前的時段。
+// 手動結束的課（endedAt）只列結束前的時段。`events` = 課表事件（體驗課／練習／Party／停課…），
+// 跨月的事件只要有一天落在這個月就列。
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const monthParam = url.searchParams.get("month");
@@ -26,7 +28,8 @@ export async function GET(request: Request) {
   const { classroom, student, listed } = resolved;
 
   const { start, end } = parseTaipeiMonthRange(month);
-  const [periods, locations, myLessons] = await Promise.all([
+  const lastDay = addDaysToDateKey(`${shiftMonthKey(month)}-01`, -1);
+  const [periods, locations, myLessons, events] = await Promise.all([
     prisma.lessonPeriod.findMany({
       where: { startTime: { gte: start, lt: end }, lesson: { classroomId: classroom.id } },
       orderBy: { startTime: "asc" },
@@ -55,10 +58,22 @@ export async function GET(request: Request) {
     student
       ? prisma.lessonStudent.findMany({ where: { studentId: student.id }, select: { lessonId: true } })
       : Promise.resolve([]),
+    listScheduleEvents(classroom.id, `${month}-01`, lastDay),
   ]);
 
   const visible = periods.filter((p) => !p.lesson.endedAt || p.startTime < p.lesson.endedAt);
   const styles = new Map(visible.map((p) => [p.lesson.danceStyle.id, p.lesson.danceStyle]));
+  // A style only an event names (a Zouk 停課 in a month with no Zouk lesson) still needs its chip and colour.
+  const missingStyleIds = [
+    ...new Set(events.map((e) => e.danceStyleId).filter((id): id is number => id !== null && !styles.has(id))),
+  ];
+  if (missingStyleIds.length) {
+    const extra = await prisma.danceStyle.findMany({
+      where: { id: { in: missingStyleIds }, classroomId: classroom.id },
+      select: danceStyleSummarySelect,
+    });
+    for (const s of extra) styles.set(s.id, s);
+  }
 
   return NextResponse.json({
     classroom,
@@ -78,5 +93,12 @@ export async function GET(request: Request) {
       teacherNames: p.lesson.teachers.map((t) => t.teacher.name),
       location: p.lesson.location,
     })),
+    events,
   });
+}
+
+/** `"2026-12"` → `"2027-01"`. */
+function shiftMonthKey(month: string): string {
+  const [year, m] = month.split("-").map(Number);
+  return m === 12 ? `${year + 1}-01` : `${year}-${String(m + 1).padStart(2, "0")}`;
 }
