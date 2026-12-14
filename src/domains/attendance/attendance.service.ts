@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma";
 import { refreshLesson } from "@/service/lesson";
 import { refreshNeedsRenewalTags } from "@/service/studentTag";
 import { notifyClassroom } from "@/service/push";
+import { checkoutAlreadySent } from "@/service/checkout";
 import { canBuyCard, canUseCard, cardMatchesLesson, isQualified, requiredDanceStyleFor, requiredLevelFor, toDanceLevels } from "@/domains/qualification";
 import { createStudentCardInTx } from "@/service/studentCard";
 import { createDropInChargeInTx } from "@/service/dropIn";
@@ -977,40 +978,34 @@ async function selfCheckInOnce({
     );
   }
 
-  if (purchased) {
-    const bought: NonNullable<SelfCheckInOutcome["purchased"]> = purchased;
-    await notifyClassroom(lesson.classroomId, {
-      type: "UNPAID_CARD",
-      title: "待確認收款",
-      body: `${student.name} 自助點名時買了「${bought.name}」${formatCardSerial(bought.serialNumber)}，NT$${formatMoney(bought.finalPrice)}`,
-      path: `/students/${student.id}`,
-    }, { lessonId: lesson.id, studentId: student.id });
-  }
-
   await refreshNeedsRenewalTags([studentId], lesson.classroomId);
 
-  // 簽到了但沒卡可扣：出席紀錄會掛在「待處理」等老師綁卡，推一則提醒。
-  // 多個時段一起簽到也只推一次。
-  const unbound = results.find((r) => r.status === "no_card");
-  if (unbound) {
-    await notifyClassroom(lesson.classroomId, {
-      type: "UNBOUND_ATTENDANCE",
-      title: "出席沒有課卡",
-      body: later
-        ? `${student.name} 自助簽到了「${lesson.name}」，選了下課問老師${studentNote ? `：「${studentNote}」` : ""}`
-        : `${student.name} 自助簽到了「${lesson.name}」，但沒有可用的課卡`,
-      path: `/lessons/${lesson.id}/periods/${unbound.periodId}/check-success`,
-    }, { lessonId: lesson.id });
-  }
-
+  // 要收錢、沒有課卡的，平常等下課合併成一則（src/service/checkout.ts）。
+  // 那一則已經發過（下課後才補簽到）才當下推。
   const dropInDue = results.reduce((sum, r) => sum + (r.status === "drop_in" ? r.dropInAmount ?? 0 : 0), 0);
-  if (dropInDue > 0) {
-    await notifyClassroom(lesson.classroomId, {
-      type: "UNPAID_CARD",
-      title: "待確認收款",
-      body: `${student.name} 自助簽到「${lesson.name}」選了${dropInLabel(dropInOption?.name)}，NT$${formatMoney(dropInDue)} 下課付`,
-      path: `/lessons/${lesson.id}/periods/${paidPeriods[0].id}/check-success`,
-    }, { lessonId: lesson.id });
+  const unbound = results.find((r) => r.status === "no_card");
+  if (
+    (purchased || unbound || dropInDue > 0) &&
+    (await checkoutAlreadySent(paidPeriods.map((p) => p.id)))
+  ) {
+    const bought = purchased as SelfCheckInOutcome["purchased"];
+    const owes = bought
+      ? `買了「${bought.name}」${formatCardSerial(bought.serialNumber)}，NT$${formatMoney(bought.finalPrice)}`
+      : dropInDue > 0
+        ? `選了${dropInLabel(dropInOption?.name)}，NT$${formatMoney(dropInDue)}`
+        : later
+          ? `選了下課問老師${studentNote ? `：「${studentNote}」` : ""}`
+          : "沒有可用的課卡";
+    await notifyClassroom(
+      lesson.classroomId,
+      {
+        type: "CHECKOUT",
+        title: `${student.name} 要結帳`,
+        body: `下課後自助簽到「${lesson.name}」，${owes}`,
+        path: `/lessons/${lesson.id}/periods/${paidPeriods[0].id}/check-success`,
+      },
+      { lessonId: lesson.id }
+    );
   }
 
   results.sort(

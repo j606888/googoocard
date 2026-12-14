@@ -36,8 +36,8 @@ enum TodoType {
   UNBOUND_ATTENDANCE // 出席紀錄沒有綁課卡
 }
 
-// 推播的類別（NotificationPreference 依這個開關）。前三個 = 有新的待處理（TodoType），
-// 後兩個是排程發的「我的課」提醒（src/service/lessonReminders.ts），不是待處理。
+// 推播的類別（NotificationPreference 依這個開關），說明與預設見 src/lib/notificationTypes.ts。
+// UNPAID_CARD、UNBOUND_ATTENDANCE 在 2026-12 合併成 CHECKOUT：不再發、不再列，只留給舊版 App 的請求對應。
 enum NotificationType {
   UNPAID_CARD
   NEEDS_RENEWAL
@@ -47,6 +47,7 @@ enum NotificationType {
   NEW_STUDENT // 第一次來上課的學生自助簽到
   LESSON_ASSIGNED // 我被排進一堂課當老師／小幫手
   ATTENDANCE_OVERDUE // 每天早上：昨天還沒點名的課（管理員）
+  CHECKOUT // 下課結帳：這堂誰還沒付、誰沒有課卡，一堂一則
 }
 
 // 一類推播收哪些（src/lib/notificationTypes.ts）：關、只收我的課（我教的＋當小幫手的）、整間教室。
@@ -490,6 +491,8 @@ model LessonPeriod {
   attendanceReminderSentAt DateTime?
   // 隔天早上「昨天還沒點名」發過了（src/service/attendanceOverdue.ts）。
   overdueReminderSentAt    DateTime?
+  // 下課結帳發過了、或檢查過沒人要結帳（src/service/checkout.ts）。
+  checkoutReminderSentAt   DateTime?
   leaves                   PeriodLeave[]
   bookings                 PeriodBooking[]
 

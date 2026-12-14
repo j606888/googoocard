@@ -62,7 +62,7 @@ export async function POST(request: Request) {
   await refreshNeedsRenewalTag(student.id, card.classroomId);
 
   await notifyClassroom(card.classroomId, {
-    type: "UNPAID_CARD",
+    type: "CHECKOUT",
     title: "待確認收款",
     body: `${student.name} 自助購買了「${card.name}」${formatCardSerial(studentCard.serialNumber)}，NT$${formatMoney(card.price)}`,
     path: `/students/${student.id}`,

@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { toTaipeiTime } from "@/lib/taipei-date";
 import { notifyMembers } from "@/service/push";
+import { sendCheckoutDigests } from "@/service/checkout";
 
 /**
  * 「我的課」的排程提醒（每 5 分鐘由 /api/cron/lesson-reminders 叫一次）：
@@ -150,9 +151,10 @@ export async function sendAttendanceDueReminders(now: Date): Promise<number> {
 }
 
 export async function sendLessonReminders(now: Date) {
-  const [lessonStart, attendanceDue] = await Promise.all([
+  const [lessonStart, attendanceDue, checkout] = await Promise.all([
     sendLessonStartReminders(now),
     sendAttendanceDueReminders(now),
+    sendCheckoutDigests(now),
   ]);
-  return { lessonStart, attendanceDue };
+  return { lessonStart, attendanceDue, checkout };
 }

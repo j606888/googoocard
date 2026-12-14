@@ -7,6 +7,7 @@ import { useState } from "react";
 import { ChevronRight, LogOut, Smartphone } from "lucide-react";
 import {
   ACCOUNT_LINK,
+  NOTIFICATIONS_LINK,
   SECONDARY_LINKS,
   SETTINGS_ENTRY,
   isSettingsPath,
@@ -75,9 +76,14 @@ const MoreSheet = ({ open, onClose }: MoreSheetProps) => {
                   onClose={onClose}
                 />
                 <Row
+                  link={NOTIFICATIONS_LINK}
+                  active={pathname.startsWith(NOTIFICATIONS_LINK.href)}
+                  onClose={onClose}
+                />
+                <Row
                   link={ACCOUNT_LINK}
                   hint={me?.email}
-                  active={pathname.startsWith(ACCOUNT_LINK.href)}
+                  active={pathname === ACCOUNT_LINK.href}
                   onClose={onClose}
                 />
               </div>

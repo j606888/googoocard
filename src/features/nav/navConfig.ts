@@ -1,4 +1,5 @@
 import {
+  Bell,
   BookOpenText,
   CalendarDays,
   CreditCard,
@@ -55,6 +56,7 @@ export const SETTINGS_LINKS: NavLink[] = [
 
 export const SETTINGS_ENTRY = { name: "教室設定", icon: Settings, href: SETTINGS_LINKS[0].href };
 export const ACCOUNT_LINK: NavLink = { name: "帳號", icon: UserCog, href: "/account" };
+export const NOTIFICATIONS_LINK: NavLink = { name: "通知", icon: Bell, href: "/account/notifications" };
 
 export const isSettingsPath = (pathname: string) =>
   SETTINGS_LINKS.some((link) => pathname.startsWith(link.href));

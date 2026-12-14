@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import {
   ACCOUNT_LINK,
+  NOTIFICATIONS_LINK,
   PRIMARY_LINKS,
   SECONDARY_LINKS,
   SETTINGS_ENTRY,
@@ -201,17 +202,20 @@ const SidebarContent = ({ onClose }: SidebarContentProps) => {
         placement="top-end"
         className="z-50 flex w-48 flex-col rounded-2xl border border-neutral-200 bg-white p-1.5 shadow-[0_12px_40px_-12px_rgba(27,94,74,0.45)]"
       >
-        <Link
-          href={ACCOUNT_LINK.href}
-          onClick={() => {
-            setAccountMenuOpen(false);
-            onClose?.();
-          }}
-          className="flex h-11 items-center gap-2.5 rounded-lg px-3 text-sm text-neutral-700 hover:bg-neutral-100"
-        >
-          <ACCOUNT_LINK.icon className="size-4" />
-          帳號
-        </Link>
+        {[ACCOUNT_LINK, NOTIFICATIONS_LINK].map((link) => (
+          <Link
+            key={link.href}
+            href={link.href}
+            onClick={() => {
+              setAccountMenuOpen(false);
+              onClose?.();
+            }}
+            className="flex h-11 items-center gap-2.5 rounded-lg px-3 text-sm text-neutral-700 hover:bg-neutral-100"
+          >
+            <link.icon className="size-4" />
+            {link.name}
+          </Link>
+        ))}
         <button
           type="button"
           onClick={handleLogout}
