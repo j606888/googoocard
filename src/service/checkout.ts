@@ -19,15 +19,23 @@ const MAX_NAMES = 3;
 const giveUpBefore = (now: Date) =>
   new Date(now.getTime() - CHECKOUT_GIVE_UP_HOURS * 60 * 60 * 1000);
 
-/** 這些時段裡有沒有「下課結帳」已經不會再發的——有的話，新的欠款要當下推。 */
+/**
+ * 這些時段裡有沒有「下課結帳」已經不會再發的——有的話，新的欠款要當下推。
+ * **不 throw**：呼叫時簽到已經寫入了，查不到就當作還沒發，不能讓學生看到簽到失敗。
+ */
 export async function checkoutAlreadySent(periodIds: number[], now = new Date()): Promise<boolean> {
-  const gone = await prisma.lessonPeriod.count({
-    where: {
-      id: { in: periodIds },
-      OR: [{ checkoutReminderSentAt: { not: null } }, { endTime: { lte: giveUpBefore(now) } }],
-    },
-  });
-  return gone > 0;
+  try {
+    const gone = await prisma.lessonPeriod.count({
+      where: {
+        id: { in: periodIds },
+        OR: [{ checkoutReminderSentAt: { not: null } }, { endTime: { lte: giveUpBefore(now) } }],
+      },
+    });
+    return gone > 0;
+  } catch (error) {
+    console.error("[push] checkoutAlreadySent failed", error);
+    return false;
+  }
 }
 
 type Owing = {
