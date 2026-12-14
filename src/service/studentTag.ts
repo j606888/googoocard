@@ -110,7 +110,7 @@ async function notifyNeedsRenewal(studentId: number, classroomId: number, cardNa
 
   await notifyClassroom(classroomId, {
     type: "NEEDS_RENEWAL",
-    title: "需續約",
+    title: "已經沒卡",
     body: `${student.name} 的「${cardName}」用完了`,
     path: `/students/${studentId}`,
   }, { studentId });

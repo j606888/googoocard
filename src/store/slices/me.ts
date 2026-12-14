@@ -34,9 +34,8 @@ export interface MyLessons {
 }
 
 export type NotificationType =
-  | "UNPAID_CARD"
+  | "CHECKOUT"
   | "NEEDS_RENEWAL"
-  | "UNBOUND_ATTENDANCE"
   | "LESSON_START"
   | "ATTENDANCE_DUE"
   | "NEW_STUDENT"
@@ -46,11 +45,23 @@ export type NotificationType =
 export type NotificationScope = "OFF" | "MINE" | "ALL";
 export interface NotificationPreferenceItem {
   type: NotificationType;
+  /** 設定頁的分組標題。 */
+  group: string;
   label: string;
-  hint: string;
   scope: NotificationScope;
   /** 這個身分能選的範圍：2 個 = 開關，3 個 = 關／我的課／全教室。 */
   options: NotificationScope[];
+  optionHints: Partial<Record<NotificationScope, string | null>>;
+  /** 沒調過時的範圍，畫面標「建議」。 */
+  recommended: NotificationScope;
+  /** 從關切到開時的範圍。 */
+  switchOn: NotificationScope;
+  example: { title: string; body: string };
+  when: string;
+  who: string;
+  opens: string;
+  /** 關掉之後在哪裡還看得到。 */
+  fallback: string;
 }
 export interface NotificationPreferences {
   items: NotificationPreferenceItem[];
@@ -107,6 +118,21 @@ const meApi = api.injectEndpoints({
       query: () => "notification-preferences?v=2",
       providesTags: ["Classroom"],
     }),
+    resetNotificationPreferences: builder.mutation<void, void>({
+      query: () => ({ url: "notification-preferences", method: "DELETE" }),
+      async onQueryStarted(_, { dispatch, queryFulfilled }) {
+        const patch = dispatch(
+          meApi.util.updateQueryData("getNotificationPreferences", undefined, (draft) => {
+            for (const item of draft.items) item.scope = item.recommended;
+          })
+        );
+        try {
+          await queryFulfilled;
+        } catch {
+          patch.undo();
+        }
+      },
+    }),
     updateNotificationPreference: builder.mutation<
       void,
       { type: NotificationType; scope: NotificationScope }
@@ -151,4 +177,5 @@ export const {
   useDeleteAccountMutation,
   useGetNotificationPreferencesQuery,
   useUpdateNotificationPreferenceMutation,
+  useResetNotificationPreferencesMutation,
 } = meApi;

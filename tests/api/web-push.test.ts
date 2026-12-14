@@ -39,7 +39,7 @@ import { notifyClassroom } from "@/service/push";
 
 const ENDPOINT_A = "https://push.example/a";
 const ENDPOINT_B = "https://push.example/b";
-const push = { type: "NEEDS_RENEWAL" as const, title: "需續約", body: "小明 的卡用完了", path: "/students/5" };
+const push = { type: "ATTENDANCE_OVERDUE" as const, title: "需續約", body: "小明 的卡用完了", path: "/students/5" };
 
 let classroomId: number;
 
@@ -128,7 +128,7 @@ describe("notifyClassroom → 網頁推播", () => {
   it("關掉這一類的人不收", async () => {
     await addSubscription(1, ENDPOINT_A);
     await prisma.notificationPreference.create({
-      data: { userId: 1, classroomId, type: "NEEDS_RENEWAL", scope: "OFF" },
+      data: { userId: 1, classroomId, type: "ATTENDANCE_OVERDUE", scope: "OFF" },
     });
     await notifyClassroom(classroomId, push);
     expect(web.sent).toHaveLength(0);

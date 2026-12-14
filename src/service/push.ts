@@ -5,6 +5,7 @@ import { sendWebPush, webPushConfigured } from "@/lib/webPush";
 import { outboundPushDisabled } from "@/lib/appEnv";
 import { countTodos } from "@/service/todos";
 import { effectiveScope } from "@/lib/notificationTypes";
+import { isAdminRole } from "@/lib/roles";
 
 export type TodoPush = {
   type: NotificationType;
@@ -19,6 +20,9 @@ export type TodoPush = {
  * - `lessonId`：我教或當小幫手的這堂課。
  * - 只有 `studentId`：這位學生 MINE_STUDENT_DAYS 天內上過我的課。
  * - 都沒有：整間教室的事，只有選「全教室」的人收。
+ *
+ * 下課結帳（CHECKOUT）例外：找不到有帳號的老師或小幫手時（外師的課、沒上過課的學生買卡），
+ * 選「我的課」的管理員也收——不然欠款沒有人會知道。
  */
 export type PushContext = { lessonId?: number; studentId?: number };
 
@@ -27,7 +31,7 @@ export const MINE_STUDENT_DAYS = 30;
 
 /**
  * 有新的待處理事項時，推給教室成員：每個人依自己的範圍（關／我的課／全教室，
- * 沒設過就依身分預設，見 src/lib/notificationTypes.ts）決定收不收。
+ * 沒設過就用預設，見 src/lib/notificationTypes.ts）決定收不收。
  * 所有教室都會發（2026-10 拿掉了教室白名單）：真正的開關在老師自己——
  * 沒裝 App、沒在瀏覽器開啟通知的人本來就收不到。
  *
@@ -61,7 +65,9 @@ export async function notifyClassroom(
     }
     if (mineOnly.length > 0) {
       const related = await relatedUserIds(classroomId, context);
-      userIds.push(...mineOnly.filter((id) => related.has(id)));
+      const nobody = push.type === "CHECKOUT" && !members.some((m) => related.has(m.userId));
+      const admins = new Set(members.filter((m) => isAdminRole(m.role)).map((m) => m.userId));
+      userIds.push(...mineOnly.filter((id) => related.has(id) || (nobody && admins.has(id))));
     }
     await sendToUsers(userIds, classroomId, push);
   } catch (error) {

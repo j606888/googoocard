@@ -1,34 +1,23 @@
 import { useId, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, BellRing } from "lucide-react";
+import { AlertTriangle, ChevronRight } from "lucide-react";
 import Drawer from "@/components/Drawer";
-import { Switch } from "@/components/ui/switch";
 import {
-  type NotificationScope,
   useDeleteAccountMutation,
   useGetMeQuery,
   useGetNotificationPreferencesQuery,
-  useUpdateNotificationPreferenceMutation,
 } from "@/store/slices/me";
-import { useGetClassroomsQuery } from "@/store/slices/classrooms";
-import { useWebPush } from "@/hooks/useWebPush";
+import { NOTIFICATIONS_LINK } from "@/features/nav/navConfig";
 import { Skeleton } from "@/components/ui/skeleton";
-import SegmentedTabs from "@/components/SegmentedTabs";
 import { Button } from "@/components/ui/button";
 import { FieldError, FieldLabel, fieldControlClass } from "@/components/Field";
 import { cn } from "@/lib/utils";
-
-const SCOPE_LABELS: Record<NotificationScope, string> = { OFF: "關", MINE: "我的課", ALL: "全教室" };
 
 // Typed, not just clicked: the account can't be brought back.
 const CONFIRM_TEXT = "我確認要刪除";
 
 const AccountSettings = () => {
   const { data: me, isLoading: isMeLoading } = useGetMeQuery();
-  const { data: classrooms, isLoading: isClassroomsLoading } = useGetClassroomsQuery();
-  const currentClassroom = classrooms?.classrooms.find(
-    (c) => c.id === classrooms.currentClassroomId
-  );
 
   return (
     <div className="flex w-full max-w-[720px] flex-col gap-6 px-5 py-4 lg:px-8 lg:py-6">
@@ -46,10 +35,7 @@ const AccountSettings = () => {
         </dl>
       </section>
 
-      <NotificationSettings
-        classroomName={currentClassroom?.name}
-        isClassroomLoading={isClassroomsLoading}
-      />
+      <NotificationsEntry />
 
       <DeleteAccount />
 
@@ -61,107 +47,20 @@ const AccountSettings = () => {
   );
 };
 
-const NotificationSettings = ({
-  classroomName,
-  isClassroomLoading,
-}: {
-  classroomName?: string;
-  isClassroomLoading: boolean;
-}) => {
-  const { data: preferences, isLoading: isPreferencesLoading } =
-    useGetNotificationPreferencesQuery();
-  const [updatePreference] = useUpdateNotificationPreferenceMutation();
-
+/** 通知自己一頁（/account/notifications），這裡只留入口。 */
+const NotificationsEntry = () => {
+  const { data } = useGetNotificationPreferencesQuery();
+  const onCount = data?.items.filter((item) => item.scope !== "OFF").length;
   return (
-    <section className="rounded-2xl border border-neutral-200 bg-white p-4">
-      <h3 className="text-lg font-bold text-neutral-900">通知</h3>
-      <p className="mt-1 text-sm text-neutral-500">
-        {isClassroomLoading ? (
-          // A <span>, not <Skeleton> (a div), so it can sit inside the <p>.
-          <span aria-hidden="true" className="sk-shimmer mr-1 inline-block h-3.5 w-20 rounded-full align-middle" />
-        ) : classroomName ? (
-          `「${classroomName}」`
-        ) : (
-          "這間教室"
-        )}
-        上課前、下課還沒點名，或有事情需要處理時，推播到你開啟通知的裝置。「我的課」＝你教的和當小幫手的課。每間教室分開設定。
-      </p>
-      <ThisDevice />
-      <ul className="mt-3 divide-y divide-neutral-100">
-        {isPreferencesLoading
-          ? Array.from({ length: 4 }, (_, i) => (
-              <li key={i} className="py-3">
-                <Skeleton className="h-9 w-full" />
-              </li>
-            ))
-          : preferences?.items.map(({ type, label, hint, scope, options }) => (
-              // 三段的放在文字下面：手機寬度擺不下文字＋三段並排。
-              <li
-                key={type}
-                className={cn(
-                  "flex gap-x-4 gap-y-2 py-3",
-                  options.length > 2 ? "flex-col sm:flex-row sm:items-center sm:justify-between" : "items-center justify-between"
-                )}
-              >
-                <div className="flex min-w-0 flex-col">
-                  <span className="text-sm font-medium text-neutral-900">{label}</span>
-                  <span className="text-[13px] text-neutral-500">{hint}</span>
-                </div>
-                {options.length > 2 ? (
-                  <SegmentedTabs
-                    ariaLabel={label}
-                    className="shrink-0"
-                    options={options.map((value) => ({ value, label: SCOPE_LABELS[value] }))}
-                    value={scope}
-                    onChange={(next) => updatePreference({ type, scope: next })}
-                  />
-                ) : (
-                  <Switch
-                    aria-label={label}
-                    checked={scope !== "OFF"}
-                    onCheckedChange={(on) =>
-                      updatePreference({ type, scope: on ? options.find((o) => o !== "OFF")! : "OFF" })
-                    }
-                  />
-                )}
-              </li>
-            ))}
-      </ul>
-    </section>
-  );
-};
-
-// 這個瀏覽器收不收得到。App 裡用原生的推播，這塊藏起來（data-in-app）。
-const ThisDevice = () => {
-  const { status, busy, enable, disable } = useWebPush();
-  if (status === "loading") {
-    return <Skeleton data-in-app="hide" className="mt-3 h-14 w-full rounded-xl" />;
-  }
-  if (status === "unsupported") return null;
-
-  return (
-    <div
-      data-in-app="hide"
-      className="mt-3 flex items-center gap-3 rounded-xl bg-primary-50 px-3 py-2.5 text-sm"
+    <Link
+      href={NOTIFICATIONS_LINK.href}
+      className="flex min-h-14 items-center gap-3 rounded-2xl border border-neutral-200 bg-white px-4 hover:bg-neutral-50"
     >
-      <BellRing className="h-4 w-4 shrink-0 text-primary-700" />
-      <div className="flex-1 text-primary-900">
-        {status === "on" && "這個裝置會收到通知"}
-        {status === "off" && "這個裝置還沒開啟通知"}
-        {status === "denied" && "通知被瀏覽器封鎖了，請到瀏覽器的網站設定打開"}
-        {status === "needs-install" && "iPhone 要先把 Googoocard 加到主畫面，從主畫面打開後才能開啟通知"}
-      </div>
-      {status === "off" && (
-        <Button size="sm" onClick={enable} disabled={busy} className="shrink-0">
-          開啟
-        </Button>
-      )}
-      {status === "on" && (
-        <Button size="sm" variant="secondary" onClick={disable} disabled={busy} className="shrink-0">
-          關閉
-        </Button>
-      )}
-    </div>
+      <NOTIFICATIONS_LINK.icon className="size-5 text-ink-2" />
+      <span className="flex-1 font-semibold text-ink">{NOTIFICATIONS_LINK.name}</span>
+      {onCount !== undefined && <span className="text-sm text-ink-3">開 {onCount} 種</span>}
+      <ChevronRight className="size-4 text-ink-3" />
+    </Link>
   );
 };
 

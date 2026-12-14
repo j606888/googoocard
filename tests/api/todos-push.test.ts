@@ -50,6 +50,7 @@ vi.mock("@/lib/line", async (importActual) => {
 import { GET as GET_TODOS } from "@/app/api/todos/route";
 import { POST as POST_TOKEN, DELETE as DELETE_TOKEN } from "@/app/api/push-tokens/route";
 import {
+  DELETE as DELETE_PREFS,
   GET as GET_PREFS,
   PUT as PUT_PREFS,
 } from "@/app/api/notification-preferences/route";
@@ -470,32 +471,34 @@ describe("/api/push-tokens", () => {
 });
 
 describe("/api/notification-preferences", () => {
-  it("預設全開，關掉一類後只影響那一類", async () => {
+  it("預設：要動手的開、只是知道的關；關掉一類後只影響那一類", async () => {
     const before = await (await GET_PREFS(new Request("http://test.local"), { params: Promise.resolve({}) })).json();
     expect(before).toEqual({
+      CHECKOUT: true,
       UNPAID_CARD: true,
-      NEEDS_RENEWAL: true,
+      NEEDS_RENEWAL: false,
       UNBOUND_ATTENDANCE: true,
       LESSON_START: true,
       ATTENDANCE_DUE: true,
-      NEW_STUDENT: true,
+      NEW_STUDENT: false,
       LESSON_ASSIGNED: true,
       ATTENDANCE_OVERDUE: true,
     });
 
-    const put = await PUT_PREFS(jsonRequest("PUT", { type: "NEEDS_RENEWAL", enabled: false }), {
+    const put = await PUT_PREFS(jsonRequest("PUT", { type: "LESSON_START", enabled: false }), {
       params: Promise.resolve({}),
     });
     expect(put.status).toBe(200);
 
     const after = await (await GET_PREFS(new Request("http://test.local"), { params: Promise.resolve({}) })).json();
     expect(after).toEqual({
+      CHECKOUT: true,
       UNPAID_CARD: true,
       NEEDS_RENEWAL: false,
       UNBOUND_ATTENDANCE: true,
-      LESSON_START: true,
+      LESSON_START: false,
       ATTENDANCE_DUE: true,
-      NEW_STUDENT: true,
+      NEW_STUDENT: false,
       LESSON_ASSIGNED: true,
       ATTENDANCE_OVERDUE: true,
     });
@@ -506,24 +509,31 @@ describe("/api/notification-preferences", () => {
       items: { type: string; scope: string; options: string[] }[];
     };
 
-  it("v2：管理員的學生類預設全教室；老師預設我的課、看不到「昨天還沒點名」", async () => {
+  it("v2：下課結帳預設我的課、已經沒卡與新同學預設關；老師看不到「昨天還沒點名」", async () => {
     const admin = await getV2();
-    expect(admin.items.find((i) => i.type === "UNPAID_CARD")).toMatchObject({
-      scope: "ALL",
+    expect(admin.items.find((i) => i.type === "CHECKOUT")).toMatchObject({
+      scope: "MINE",
       options: ["OFF", "MINE", "ALL"],
     });
+    expect(admin.items.find((i) => i.type === "NEEDS_RENEWAL")?.scope).toBe("OFF");
+    expect(admin.items.find((i) => i.type === "NEW_STUDENT")?.scope).toBe("OFF");
+    expect(admin.items.some((i) => ["UNPAID_CARD", "UNBOUND_ATTENDANCE"].includes(i.type))).toBe(false);
     expect(admin.items.find((i) => i.type === "LESSON_START")).toMatchObject({ scope: "MINE", options: ["OFF", "MINE"] });
     expect(admin.items.some((i) => i.type === "ATTENDANCE_OVERDUE")).toBe(true);
 
     auth.role = "teacher";
     try {
       const teacher = await getV2();
-      expect(teacher.items.find((i) => i.type === "UNPAID_CARD")?.scope).toBe("MINE");
+      expect(teacher.items.find((i) => i.type === "CHECKOUT")?.scope).toBe("MINE");
       expect(teacher.items.some((i) => i.type === "ATTENDANCE_OVERDUE")).toBe(false);
-      // 舊版 App 打開關：開 = 回到預設（我的課）
+      // 舊版 App 送已合併的舊類別：算在下課結帳上
       await PUT_PREFS(jsonRequest("PUT", { type: "UNPAID_CARD", enabled: false }), { params: Promise.resolve({}) });
+      expect((await getV2()).items.find((i) => i.type === "CHECKOUT")?.scope).toBe("OFF");
       await PUT_PREFS(jsonRequest("PUT", { type: "UNPAID_CARD", enabled: true }), { params: Promise.resolve({}) });
-      expect((await getV2()).items.find((i) => i.type === "UNPAID_CARD")?.scope).toBe("MINE");
+      expect((await getV2()).items.find((i) => i.type === "CHECKOUT")?.scope).toBe("MINE");
+      // 預設是關的類別，舊版 App 打開要真的打開
+      await PUT_PREFS(jsonRequest("PUT", { type: "NEW_STUDENT", enabled: true }), { params: Promise.resolve({}) });
+      expect((await getV2()).items.find((i) => i.type === "NEW_STUDENT")?.scope).toBe("MINE");
       // 不能選的範圍 → 400
       const bad = await PUT_PREFS(jsonRequest("PUT", { type: "LESSON_START", scope: "ALL" }), {
         params: Promise.resolve({}),
@@ -542,6 +552,23 @@ describe("/api/notification-preferences", () => {
     expect((await getV2()).items.find((i) => i.type === "NEW_STUDENT")?.scope).toBe("MINE");
   });
 
+  it("恢復建議設定：只清自己在這間教室的偏好", async () => {
+    const other = await createMember(classroomId);
+    await prisma.notificationPreference.createMany({
+      data: [
+        { userId: 1, classroomId, type: "NEW_STUDENT", scope: "ALL" },
+        { userId: 1, classroomId, type: "CHECKOUT", scope: "OFF" },
+        { userId: other.id, classroomId, type: "CHECKOUT", scope: "ALL" },
+      ],
+    });
+    const res = await DELETE_PREFS(new Request("http://test.local", { method: "DELETE" }), {
+      params: Promise.resolve({}),
+    });
+    expect(res.status).toBe(200);
+    expect(await prisma.notificationPreference.findMany()).toMatchObject([{ userId: other.id, scope: "ALL" }]);
+    expect((await getV2()).items.find((i) => i.type === "CHECKOUT")?.scope).toBe("MINE");
+  });
+
   it("不認得的類別 → 400", async () => {
     const res = await PUT_PREFS(jsonRequest("PUT", { type: "NOPE", enabled: false }), {
       params: Promise.resolve({}),
@@ -551,7 +578,9 @@ describe("/api/notification-preferences", () => {
 });
 
 describe("notifyClassroom", () => {
-  const push = { type: "UNPAID_CARD" as const, title: "t", body: "b", path: "/x" };
+  const push = { type: "CHECKOUT" as const, title: "t", body: "b", path: "/x" };
+  const setScope = (userId: number, scope: "OFF" | "MINE" | "ALL") =>
+    prisma.notificationPreference.create({ data: { userId, classroomId, type: "CHECKOUT", scope } });
 
   it("推給 owner 與管理員，不推給其他教室的人；badge = 要處理的數字", async () => {
     const assistant = await createMember(classroomId, { role: "admin" });
@@ -569,7 +598,7 @@ describe("notifyClassroom", () => {
     expect(expo.sent.map((m) => m.to).sort()).toEqual([TOKEN_A, TOKEN_B]);
     expect(expo.sent[0]).toMatchObject({
       badge: 1,
-      data: { classroomId, type: "UNPAID_CARD", path: "/x" },
+      data: { classroomId, type: "CHECKOUT", path: "/x" },
     });
   });
 
@@ -578,14 +607,15 @@ describe("notifyClassroom", () => {
     await registerToken(1, TOKEN_A);
     await registerToken(assistant.id, TOKEN_B);
     await prisma.notificationPreference.create({
-      data: { userId: assistant.id, classroomId, type: "UNPAID_CARD", scope: "OFF" },
+      data: { userId: assistant.id, classroomId, type: "CHECKOUT", scope: "OFF" },
     });
 
     await notifyClassroom(classroomId, push);
     expect(expo.sent.map((m) => m.to)).toEqual([TOKEN_A]);
   });
 
-  it("老師與小幫手預設只收我的課：這堂課的、或學生 30 天內上過我的課", async () => {
+  it("我的課：這堂課的、或學生 30 天內上過我的課", async () => {
+    await setScope(1, "ALL");
     const mine = await createMember(classroomId, { email: "mine@test.local", role: "assistant" });
     const notMine = await createMember(classroomId, { email: "notmine@test.local", role: "teacher" });
     await registerToken(1, TOKEN_A);
@@ -614,11 +644,36 @@ describe("notifyClassroom", () => {
 
     // 選了全教室就都收
     await prisma.notificationPreference.create({
-      data: { userId: notMine.id, classroomId, type: "UNPAID_CARD", scope: "ALL" },
+      data: { userId: notMine.id, classroomId, type: "CHECKOUT", scope: "ALL" },
     });
     expo.sent = [];
     await notifyClassroom(classroomId, push);
     expect(sent()).toEqual([TOKEN_A, "ExponentPushToken[notmine]"].sort());
+  });
+
+  it("下課結帳：這堂課沒有人有帳號時，選我的課的管理員也收；有人有帳號就不多收", async () => {
+    const teacher = await createMember(classroomId, { email: "t@test.local", role: "teacher" });
+    await registerToken(1, TOKEN_A);
+    await registerToken(teacher.id, TOKEN_B);
+    const guest = await prisma.teacher.create({ data: { name: "外師", classroomId } });
+    const linked = await prisma.teacher.create({ data: { name: "老師", classroomId, userId: teacher.id } });
+    const { lesson } = await createLesson(classroomId);
+    await prisma.lessonTeacher.create({ data: { lessonId: lesson.id, teacherId: guest.id } });
+
+    await notifyClassroom(classroomId, push, { lessonId: lesson.id });
+    expect(expo.sent.map((m) => m.to)).toEqual([TOKEN_A]);
+
+    expo.sent = [];
+    await prisma.lessonAssistant.create({ data: { lessonId: lesson.id, teacherId: linked.id } });
+    await notifyClassroom(classroomId, push, { lessonId: lesson.id });
+    expect(expo.sent.map((m) => m.to)).toEqual([TOKEN_B]);
+
+    // 管理員自己關掉了就不收
+    expo.sent = [];
+    await prisma.lessonAssistant.deleteMany();
+    await setScope(1, "OFF");
+    await notifyClassroom(classroomId, push, { lessonId: lesson.id });
+    expect(expo.sent).toHaveLength(0);
   });
 
   it("封存的教室不發", async () => {
@@ -651,6 +706,15 @@ describe("notifyClassroom", () => {
 describe("觸發點", () => {
   beforeEach(async () => {
     await registerToken(1, TOKEN_A);
+    // 這兩類預設是關的，測觸發點要先打開。
+    await prisma.notificationPreference.createMany({
+      data: (["NEEDS_RENEWAL", "NEW_STUDENT"] as const).map((type) => ({
+        userId: 1,
+        classroomId,
+        type,
+        scope: "ALL" as const,
+      })),
+    });
   });
 
   it("需續約：只在 tag 新加上時推一次，拿掉再加上會再推", async () => {
@@ -662,7 +726,7 @@ describe("觸發點", () => {
     await refreshNeedsRenewalTag(student.id, classroomId);
     expect(expo.sent).toHaveLength(1);
     expect(expo.sent[0]).toMatchObject({
-      title: "需續約",
+      title: "已經沒卡",
       body: "小明 的「8 堂卡」用完了",
       data: { type: "NEEDS_RENEWAL", path: `/students/${student.id}` },
     });
@@ -718,33 +782,41 @@ describe("觸發點", () => {
     expect(expo.sent).toHaveLength(1);
     expect(expo.sent[0].title).toBe("待確認收款");
     expect(expo.sent[0].body).toContain("小美 自助購買了「10 堂卡」");
-    expect(expo.sent[0].data).toMatchObject({ type: "UNPAID_CARD", path: `/students/${student.id}` });
+    expect(expo.sent[0].data).toMatchObject({ type: "CHECKOUT", path: `/students/${student.id}` });
   });
 
-  it("出席沒有課卡：自助簽到沒卡可扣 → 推一則；有卡則不推", async () => {
+  it("下課結帳已經發過才簽到：沒卡的當下推一則；有卡、或還沒發過則不推", async () => {
     const card = await createCard(classroomId);
     const { lesson, period } = await createLesson(classroomId, {
       name: "週二 Bachata",
       cardIds: [card.id],
       withPeriod: true,
     });
+    const now = Date.now();
+    await prisma.lessonPeriod.update({
+      where: { id: period!.id },
+      data: { startTime: new Date(now - 60 * 60 * 1000), endTime: new Date(now + 60 * 60 * 1000) },
+    });
+    const early = await createStudent(classroomId, { name: "早到" });
     const noCard = await createStudent(classroomId, { name: "沒卡" });
     const withCard = await createStudent(classroomId, { name: "有卡" });
     await createStudentCard(withCard.id, card.id, { remainingSessions: 5 });
+    const checkout = () => expo.sent.filter((m) => m.data?.type === "CHECKOUT");
 
-    const unbound = () => expo.sent.filter((m) => m.data?.type === "UNBOUND_ATTENDANCE");
+    // 還沒下課：等合併的那一則
+    await selfCheckIn({ studentId: early.id, lessonId: lesson.id, lessonPeriodIds: [period!.id] });
+    expect(checkout()).toHaveLength(0);
+
+    await prisma.lessonPeriod.update({ where: { id: period!.id }, data: { checkoutReminderSentAt: new Date() } });
     await selfCheckIn({ studentId: withCard.id, lessonId: lesson.id, lessonPeriodIds: [period!.id] });
-    expect(unbound()).toHaveLength(0);
+    expect(checkout()).toHaveLength(0);
 
     await selfCheckIn({ studentId: noCard.id, lessonId: lesson.id, lessonPeriodIds: [period!.id] });
-    expect(unbound()).toHaveLength(1);
-    expect(unbound()[0]).toMatchObject({
-      title: "出席沒有課卡",
-      body: "沒卡 自助簽到了「週二 Bachata」，但沒有可用的課卡",
-      data: {
-        type: "UNBOUND_ATTENDANCE",
-        path: `/lessons/${lesson.id}/periods/${period!.id}/check-success`,
-      },
+    expect(checkout()).toHaveLength(1);
+    expect(checkout()[0]).toMatchObject({
+      title: "沒卡 要結帳",
+      body: "下課後自助簽到「週二 Bachata」，沒有可用的課卡",
+      data: { path: `/lessons/${lesson.id}/periods/${period!.id}/check-success` },
     });
   });
 

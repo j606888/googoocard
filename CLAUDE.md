@@ -25,7 +25,7 @@ Required env vars: `DATABASE_URL`, `JWT_SECRET`. For custom student avatar uploa
 
 For the renewal-reminder cron route (⚠️ built but **not scheduled yet** — no `vercel.ts`; see "續卡提醒推播" in `docs/architecture.md`): `CRON_SECRET` (the route refuses everything when it's unset) and `RENEWAL_REMINDER_CLASSROOM_IDS` (comma-separated classroom ids; **unset = no classroom gets pushes**). Leave the allowlist empty locally — a real `LINE_CHANNEL_ACCESS_TOKEN` plus a non-empty allowlist means the cron sends real messages to real students. Use `?dryRun=1` to inspect the list without sending.
 
-For the 我的課 reminders (上課前 30 分鐘、下課 15 分鐘還沒點名 — `src/service/lessonReminders.ts`, scheduled every 5 min by Vercel Schedules in `vercel.json`, only to that lesson's teachers + assistants; see "我的課排程提醒" in `docs/architecture.md`): `CRON_SECRET` — the route refuses everything when it's unset.
+For the 我的課 reminders (上課前 30 分鐘、下課 15 分鐘還沒點名 — `src/service/lessonReminders.ts`; the same cron sends 下課結帳, one digest per period of who still owes / has no card — `src/service/checkout.ts`, scheduled every 5 min by Vercel Schedules in `vercel.json`, only to that lesson's teachers + assistants; see "我的課排程提醒" in `docs/architecture.md`): `CRON_SECRET` — the route refuses everything when it's unset.
 
 For teacher push (see "待處理與老師端 App 推播" in `docs/architecture.md`) — sent for **every** classroom, to whoever turned notifications on (no classroom allowlist): optionally `EXPO_ACCESS_TOKEN`. Web push needs a VAPID pair, `NEXT_PUBLIC_VAPID_PUBLIC_KEY` + `VAPID_PRIVATE_KEY` (`npx web-push generate-vapid-keys`; local and production use **different** pairs — changing production's pair silently orphans every browser subscription).
 

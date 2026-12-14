@@ -351,7 +351,7 @@ Classroom（頂層容器，所有實體都屬於一間教室）
 - `card: { studentCardId }` —— 必須在 `cardOptionsFor(student, lesson).usable` 內（否則 `card_not_usable` 400）。
 - `card: { buyCardId }` —— 卡必須掛在這堂課（`lesson.cards`，否則 `card_not_offered` 400）且 `canBuyCard(card, levels, lesson)`（否則 `not_qualified` 403）。只有真的會用到時才建卡：`createStudentCardInTx()`（`src/service/studentCard.ts`，老師開卡、LIFF 購卡共用）、`purchaseSource STUDENT`、照牌價、未付款（體驗卡不在這裡賣，見下方「體驗課」）。
 - 沒指定 → 引擎自己挑（`cardOptionsFor().autoPick`：practice 優先時挑推薦的那張；否則只有唯一一張才自動挑）。
-- `card: { later: true }` ——「還不確定，下課問老師」（2026-11-24）：不扣卡（手上有卡也不扣）、不收單堂，寫一筆沒綁卡的出席（結果 `no_card`），交給老師在點名完成頁／待處理「出席沒綁課卡」決定買卡、單堂或整期；推播「出席沒有課卡」會寫「選了下課問老師」和備註。
+- `card: { later: true }` ——「還不確定，下課問老師」（2026-11-24）：不扣卡（手上有卡也不扣）、不收單堂，寫一筆沒綁卡的出席（結果 `no_card`），交給老師在點名完成頁／待處理「出席沒綁課卡」決定買卡、單堂或整期；算進推播「下課結帳」的沒有課卡。
 - **`requireCard`（LIFF 一律開）**：寫入前先用 `planPeriodCards()` 在卡片副本上模擬每個時段扣哪張（選定的卡用完就換引擎自動挑），任何一個時段會沒卡 → `card_required` 400，**什麼都不寫**（也不買卡）。只有學生明確選了 `later` 才會產生自助的「沒綁卡」出席。
 - **備註 `note`**（選填，最多 200 字，`STUDENT_NOTE_MAX`）：存到這次寫入的每一筆 `AttendanceRecord.studentNote`。LIFF 只在「怎麼付」那一步問（跟著那幾堂送）；老師端點名列（`StudentOption` / 整期區）與點名完成頁的未綁卡列都顯示「學生留言」。
 
@@ -700,9 +700,9 @@ build 設定」沒有實證，不值得為一個還沒要開的功能冒險。
 
 | 類別（`TodoType`） | 怎麼算 | 處理完 | 推播觸發點 |
 |---|---|---|---|
-| `UNPAID_CARD` 待確認收款 | `StudentCard.isPaid = false`（封存學生照列，欠款還是欠款），**拖越久排越前**，附已用堂數 | 確認付款 | 學生在 LIFF 自助買卡、或自助點名時當場買卡（體驗課卡不在學生端賣） |
+| `UNPAID_CARD` 待確認收款 | `StudentCard.isPaid = false`（封存學生照列，欠款還是欠款），**拖越久排越前**，附已用堂數 | 確認付款 | 下課結帳（每堂一則）；學生不是在上課時買的卡，買的當下推 |
 | `NEEDS_RENEWAL` 需續約 | 「Needs Renewal」tag（＝已經沒卡），排除封存學生；**只列 7 天內有來上課的**（`RENEWAL_ACTIVE_DAYS`，2026-11-26 從 30 天改短：使用者只想提醒「上週有來、現在真的沒卡」的人），更久沒來的只回 `inactiveRenewalCount`。查詢時再擋一次「手上有能用的卡／在整期期間」，tag 慢一拍也不會列錯。畫面上叫「已經沒卡」。每列附 `lastAttendedAt`、`lineBound`、`lastRemindedAt`（這次用完後的 LINE 續卡提醒） | 買新卡 → tag 移除 | `refreshNeedsRenewalTag()` 裡 tag **這次才加上**（`createMany skipDuplicates` 的 count = 1） |
-| `UNBOUND_ATTENDANCE` 出席沒綁課卡 | `AttendanceRecord.studentCardId = null` | 綁上課卡 | `selfCheckIn()` 有時段是 `no_card`（LIFF 開了 `requireCard`，實際上只剩不帶 `requireCard` 的呼叫會發生） |
+| `UNBOUND_ATTENDANCE` 出席沒綁課卡 | `AttendanceRecord.studentCardId = null` | 綁上課卡 | 下課結帳（每堂一則） |
 | 體驗後還沒買卡（**不是** `TodoType`、不推播） | 14 天內（`TRIAL_FOLLOW_UP_DAYS`）用體驗卡上過課、沒有任何非體驗卡的在籍學生，`trialFollowUps` | 買正式卡，或過了 14 天 | 無 |
 | 可能重複（**不是** `TodoType`、不推播） | 同教室、在籍、名字相同（trim、不分大小寫）的學生組，`findPossibleDuplicates()` | 合併學員或改名 | 無 |
 
@@ -720,13 +720,19 @@ build 設定」沒有實證，不值得為一個還沒要開的功能冒險。
 （跟點名完成頁的「未綁定課卡學生」同一套 `PendingRecordAction`，`ExpandableAction inline` 攤開）、
 「確認收款」開 `ConfirmPaymentDrawer`。兩個對話框都掛在 Popover 外面（Popover 一被點到外面就關，掛在裡面會連對話框一起卸載）。
 
-老師自己在後台建未付款卡、點名時沒卡，**不推**（人就在現場），但一樣會出現在待處理。
+老師自己在後台建未付款卡、點名時沒卡，當下**不推**（人就在現場），但會出現在待處理，那堂下課時還沒處理也會算進下課結帳。
 
 **推播**：`src/service/push.ts` 的 `notifyClassroom(classroomId, push, context)` → 教室所有 membership，
 每個人依自己這一類的**範圍**決定收不收（2026-12-10，`src/lib/notificationTypes.ts`）：
 
-- 範圍 = `NotificationPreference.scope`：`OFF` 關／`MINE` 我的課／`ALL` 全教室；**沒存過 = 依身分預設**：
-  學生類（待確認收款、出席沒有課卡、已經沒卡、新同學）管理員預設全教室、老師與小幫手預設我的課。
+- 範圍 = `NotificationPreference.scope`：`OFF` 關／`MINE` 我的課／`ALL` 全教室；**沒存過 = 建議的預設**
+  （`recommended`，2026-12-15 改）。原則是**要動手的才響，只是讓你知道的不響**：上課前提醒、該點名了、排課通知、
+  昨天還沒點名（管理員）開；下課結帳不分身分都是我的課；已經沒卡、新同學關。
+- **下課結帳**（`CHECKOUT`，2026-12-15）＝原本的待確認收款＋出席沒有課卡：時段一結束，把這堂來的人裡單堂／課卡／整期
+  未付的、沒有課卡的合併成一則（`src/service/checkout.ts`，跟 `lesson-reminders` 同一個排程，
+  `LessonPeriod.checkoutReminderSentAt` 防重複，沒人要結帳不推但照樣標記）。標記之後才自助簽到又要收錢的，`selfCheckIn()` 當下推。
+  **這堂課（或這位學生 30 天內的課）找不到有帳號的老師／小幫手時，選「我的課」的管理員也收**（外師的課）。
+  舊列舉值 `UNPAID_CARD`、`UNBOUND_ATTENDANCE` 不再發，只留給舊版 App 的請求對應（`activeType()`）。
 - 「我的課」看 `context`：`lessonId` → 我教或當小幫手的這堂課；只有 `studentId` → 這位學生 30 天內
   （`MINE_STUDENT_DAYS`）上過我的課（LIFF 買卡、需續約）；都沒有 → 整間教室的事，只有全教室的人收。
 - 只發給特定人的（上課前提醒、該點名了、排課通知、昨天還沒點名）走 `notifyMembers(classroomId, userIds, push)`，
@@ -736,27 +742,32 @@ build 設定」沒有實證，不值得為一個還沒要開的功能冒險。
   `src/service/lessonAssignment.ts`；自己排自己、翻新精靈整理舊課不推。
 - 昨天還沒點名（`ATTENDANCE_OVERDUE`）：只給管理員，每天 09:00（台北）`/api/cron/attendance-overdue`，
   `src/service/attendanceOverdue.ts`，每間教室彙整一則，`LessonPeriod.overdueReminderSentAt` 防重複。
-- `GET /api/notification-preferences` 無參數 = 舊版 App 的 `{ [type]: boolean }`；`?v=2` = `{ items: [{ type, label, hint, scope, options }] }`
-  （只列這個身分看得到的，網頁與新版 App 照這份畫）。`PUT` 收 `{ type, scope }` 或舊的 `{ type, enabled }`（開 = 回到預設）。
+- `GET /api/notification-preferences` 無參數 = 舊版 App 的 `{ [type]: boolean }`；`?v=2` = `{ items: [...] }`，
+  只列這個身分看得到的，**分組、文字、推播範例、建議值都在裡面**，網頁與 App 照這份畫。`PUT` 收 `{ type, scope }`
+  或舊的 `{ type, enabled }`；`DELETE` = 恢復建議設定（刪掉自己在這間教室存過的偏好）。
+- **設定頁**（2026-12-15 改版，設計稿 https://claude.ai/artifact/95Lze39nKYdcDZnbJjq3d1）：網頁 `/account/notifications`
+  （`src/features/notifications/`，`?type=` 記選到哪一種；入口在帳號頁、帳號選單、手機「更多」），App 是
+  `mobile/src/app/notifications.tsx`＋`notification-detail.tsx`（入口在「教室」分頁）。列表只放名稱和開關，
+  說明與範例都在細節裡；這個裝置還沒開通知時最上面放範例和開啟按鈕。
 
 兩個管道同時發、各自吞錯：
 - **App**：他們的 `PushToken` → `src/lib/expoPush.ts` → Expo Push Service（iOS 轉 APNs，日後 Android 轉 FCM）。
 - **網頁**：他們的 `WebPushSubscription` → `src/lib/webPush.ts`（`web-push` 套件，標準 VAPID，瀏覽器自己的推播服務送達，
   不用第三方帳號）。404/410 的訂閱刪掉。沒設 `NEXT_PUBLIC_VAPID_PUBLIC_KEY` + `VAPID_PRIVATE_KEY` 就不發。
-  - 瀏覽器端：`/account` 的「這個裝置」開關（`src/hooks/useWebPush.ts`）註冊 `public/sw.js`、訂閱、`POST /api/web-push-subscriptions`；
+  - 瀏覽器端：`/account/notifications` 的「這個裝置」開關（`src/hooks/useWebPush.ts`）註冊 `public/sw.js`、訂閱、`POST /api/web-push-subscriptions`；
     登出時 `disableWebPushOnLogout()` 退訂。**iPhone 要先加到主畫面（iOS 16.4+）才收得到**，瀏覽器分頁會顯示提示。
   - 點通知 → `/notification?classroomId=&next=`（`src/app/notification/page.tsx`）先切教室再整頁跳過去。
   - 主畫面圖示數字：推播時 sw.js 設、`TodoBell` 載入時也設（Badging API）。
 - **永遠不 throw**，一律在交易 commit 之後呼叫——推播失敗不能讓學生買卡／簽到失敗。
 - **所有教室都發**（原本的教室白名單 `PUSH_CLASSROOM_IDS` 在 2026-10 拿掉了）：收不收由老師自己決定——
-  要裝 App 或在 `/account` 開啟這個裝置的通知，再依類別關。封存教室自己擋。
+  要裝 App 或在 `/account/notifications` 開啟這個裝置的通知，再依類別關。封存教室自己擋。
   本機會發給本機資料庫裡的訂閱（就是開發者自己的瀏覽器）；測試一律 mock 兩個管道。
 - Expo 回 `DeviceNotRegistered` 的 token 直接刪掉。
 - `EXPO_ACCESS_TOKEN` 只有在 Expo 後台開了 Enhanced push security 才需要。
 - 測試一律 `vi.mock("@/lib/expoPush")`（`tests/api/todos-push.test.ts`）。
 
 **API**：`GET /api/todos`（apiRoute）、`POST/DELETE /api/push-tokens`（sessionRoute；token 掛在人身上，
-同一支手機換帳號登入會改掛）、`GET/PUT /api/notification-preferences`（apiRoute，目前教室；沒存過 = 開）。
+同一支手機換帳號登入會改掛）、`GET/PUT /api/notification-preferences`（apiRoute，目前教室；沒存過 = 建議的預設）。
 
 ### 我的課排程提醒（2026-12-10）
 
@@ -768,17 +779,18 @@ build 設定」沒有實證，不值得為一個還沒要開的功能冒險。
 | `LESSON_START` 上課前提醒 | 時段 `startTime` 在現在之後 30 分鐘內 | 「快上課了：課名」／時間 · 分部 · 預計 N 人（預計會來＋整期，扣請假） | 點名頁 |
 | `ATTENDANCE_DUE` 該點名了 | `endTime` 過了 15 分鐘、`attendanceTakenAt` 還是空的（下課超過 3 小時就不補發） | 「還沒點名：課名」／時間 已經下課，N 人自助簽到了 | 點名頁 |
 
+- 同一個排程也發「下課結帳」（見上面「推播」）。
 - **只發給這堂課的老師＋小幫手**（`LessonTeacher`／`LessonAssistant` → `Teacher.userId`，還是教室成員的），用 `notifyMembers()`；管理員不另外收。
 - 每個時段各只發一次：`LessonPeriod.startReminderSentAt`／`attendanceReminderSentAt` 先用 `updateMany(where: null)` 搶到才發，排程重送或重疊不會重複推。
 - 手動結束（`endedAt`）的課、封存教室不發。
-- 偏好：只有開／關（見上面「推播」的範圍），網頁 `/account` 與 App「教室」分頁各有開關。
+- 偏好：只有開／關（見上面「推播」的範圍），網頁 `/account/notifications` 與 App 的通知頁各有開關。
 - production 要設 `CRON_SECRET`（沒設路由一律 401，排程等於沒跑）。
 
 ### 老師端 iOS App（`mobile/`）
 
 Expo（SDK 57、Expo Router、EAS），架構照 `../dance-note/mobile`，開發規則見 `mobile/AGENTS.md`。
 分頁：**今天**／課程／學生／收入（WebView 開網站；今天＝網站的 `/today`，2026-11 起取代原本第一格的待處理）、
-**教室**（原生，檔名 `more.tsx`：標題是目前教室名稱，有多間時按了跳 ActionSheet 才切換；老師／課卡／行事曆、待處理、教室設定、通知開關）＋**帳號**（`account.tsx`，教室頁右上頭像進來：條款、登出，刪除帳號放最底下——2026-12-10 使用者要求，避免誤觸切換教室和刪除帳號太顯眼）。
+**教室**（原生，檔名 `more.tsx`：標題是目前教室名稱，有多間時按了跳 ActionSheet 才切換；老師／課卡／行事曆、待處理、通知、教室設定）＋**帳號**（`account.tsx`，教室頁右上頭像進來：條款、登出，刪除帳號放最底下——2026-12-10 使用者要求，避免誤觸切換教室和刪除帳號太顯眼）。
 **待處理**（原生，`GET /api/todos`）是推進來的頁面 `app/todos.tsx`：今天頁的待處理那一列在 App 裡
 `postMessage('app:todos?scope=…&tab=…')`（網頁的鈴鐺在 App 裡是藏的；1.0 的 App 只認得剛好等於 `app:todos` 的訊息，
 網頁用 `isLegacyTodosApp()` 分辨），`WebScreen` 接到就帶著範圍與分頁 `router.push('/todos')`；「教室」分頁也有入口。
