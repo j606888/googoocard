@@ -25,6 +25,7 @@ import ScheduleEventFormDrawer, {
 import { danceStyleMeta } from "@/lib/danceStyleColors";
 import FilterChip from "@/components/FilterChip";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import MonthGrid from "./MonthGrid";
 import DaySessionList from "./DaySessionList";
 import DueSessions from "./DueSessions";
@@ -152,7 +153,13 @@ const CalendarView = () => {
         <div className="min-w-0">
           <h1 className="text-[26px] font-semibold text-ink">行事曆</h1>
           {/* 這個月一眼看完：一行字，不放統計格。 */}
-          <p className="min-h-5 text-[13px] tabular-nums text-ink-3">{loading ? "" : summaryLine}</p>
+          {loading ? (
+            <div className="flex h-5 items-center">
+              <Skeleton className="h-3 w-44" />
+            </div>
+          ) : (
+            <p className="min-h-5 text-[13px] tabular-nums text-ink-3">{summaryLine}</p>
+          )}
         </div>
         <div className="flex items-center gap-1">
           <Button

@@ -7,6 +7,7 @@ import { sessionState } from "./status";
 import type { ScheduleEvent } from "@/store/slices/scheduleEvents";
 import { EventKindGlyph, cellKinds } from "@/features/scheduleEvents/eventKindMeta";
 import { SCHEDULE_EVENT_LABELS } from "@/lib/scheduleEvents";
+import { Skeleton } from "@/components/ui/skeleton";
 
 interface DayCellProps {
   day: Date;
@@ -18,6 +19,8 @@ interface DayCellProps {
   events: ScheduleEvent[];
   onSelect: (day: Date) => void;
   now: Date;
+  /** The month's sessions are still loading: draw a shimmer bar where the dots go. */
+  loading?: boolean;
 }
 
 /** 一格最多畫幾個點（手機兩排）；再多的堂數寫在 aria-label 與下方當日清單。 */
@@ -38,6 +41,7 @@ const DayCell = ({
   events,
   onSelect,
   now,
+  loading,
 }: DayCellProps) => {
   const inMonth = isSameMonth(day, viewMonth);
   const hasDue = periods.some((p) => sessionState(p, now) === "due");
@@ -74,6 +78,9 @@ const DayCell = ({
         {format(day, "d")}
       </span>
 
+      {loading ? (
+        inMonth && <Skeleton className="h-2 w-6 lg:w-10" />
+      ) : (
       <span
         aria-hidden="true"
         className={`flex max-w-full flex-wrap justify-center gap-1 px-1 lg:justify-start lg:px-0 ${
@@ -87,6 +94,7 @@ const DayCell = ({
           <EventKindGlyph key={kind} kind={kind} />
         ))}
       </span>
+      )}
 
       {hasDue && (
         <span

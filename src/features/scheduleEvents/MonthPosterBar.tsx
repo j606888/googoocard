@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { ImagePlus, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { MAX_UPLOAD_BYTES, uploadToCloudinary } from "@/lib/cloudinaryUpload";
 import {
@@ -67,7 +68,7 @@ export default function MonthPosterBar({ month }: { month: string }) {
     <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={onFile} aria-hidden tabIndex={-1} />
   );
 
-  if (poster === undefined && isFetching) return <div className="h-14" aria-hidden />;
+  if (poster === undefined && isFetching) return <Skeleton className="h-14 w-full rounded-xl" />;
 
   if (!poster) {
     return (
