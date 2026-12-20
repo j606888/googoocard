@@ -15,6 +15,7 @@ import { isAdminRole } from "@/lib/roles";
 import InviteDrawer from "@/features/teams/TeamList/InviteDrawer";
 import TeacherForm from "./TeacherForm";
 import TeacherRow from "./TeacherRow";
+import { groupByRegion } from "./teacherLessons";
 
 type Tab = "active" | "archived";
 
@@ -32,7 +33,8 @@ const TeacherList = () => {
   const { data: me } = useGetMeQuery();
   const { data: locationData } = useGetLocationsQuery();
   const isAdmin = isAdminRole(memberships?.find((m) => m.userId === me?.id)?.role);
-  const showLocation = (locationData?.locations ?? []).filter((l) => !l.archivedAt).length >= 2;
+  const liveLocations = (locationData?.locations ?? []).filter((l) => !l.archivedAt);
+  const showLocation = liveLocations.length >= 2;
   // 上課中／每堂課的時段 depend on the clock, and lesson edits elsewhere don't
   // invalidate this — refetch whenever the page is opened.
   const { data, isLoading, isError, refetch } = useGetTeachersOverviewQuery(undefined, {
@@ -54,8 +56,14 @@ const TeacherList = () => {
   const archived = data?.teachers.filter((t) => t.archivedAt) ?? [];
   const shown = tab === "active" || archived.length === 0 ? active : archived;
   const uninvited = active.filter((t) => t.userId === null).length;
+  const assistantCount = active.filter((t) => t.kind === "ASSISTANT").length;
+  const teacherCount = active.length - assistantCount;
   const summary = data
-    ? [active.length > 0 && `${active.length} 位老師`, uninvited > 0 && `${uninvited} 位還沒邀請`]
+    ? [
+        teacherCount > 0 && `${teacherCount} 位老師`,
+        assistantCount > 0 && `${assistantCount} 位小幫手`,
+        uninvited > 0 && `${uninvited} 位還沒邀請`,
+      ]
         .filter(Boolean)
         .join(" · ")
     : "";
@@ -68,7 +76,7 @@ const TeacherList = () => {
             <h1 className="text-[26px] font-semibold leading-9 text-ink">老師</h1>
             <p className="min-h-5 text-[13px] tabular-nums text-ink-3">{summary}</p>
           </div>
-          {/* 老師＝會教課的人，沒帳號也能先建（空殼）；有帳號的成員在團隊頁連過來。 */}
+          {/* 老師＋小幫手，沒帳號也能先建（空殼）；有帳號的成員在團隊頁連過來。 */}
           <Button onClick={() => setFormKey(Date.now())}>
             <Plus className="size-4" />
             新增老師
@@ -112,20 +120,34 @@ const TeacherList = () => {
                 description="先新增老師，開課時才能指定誰來教。"
               />
             ) : (
-              <ul
-                aria-label={shown === archived ? "已封存的老師" : "在職中的老師"}
-                className="mt-4 divide-y divide-line border-b border-line"
-              >
-                {shown.map((teacher) => (
-                  <TeacherRow
-                    key={teacher.id}
-                    teacher={teacher}
-                    showLocation={showLocation}
-                    isMe={teacher.userId !== null && teacher.userId === me?.id}
-                    onInvite={isAdmin ? () => setInviting(teacher) : undefined}
-                  />
-                ))}
-              </ul>
+              // 兩個以上分部：依分部分區（1A）；只有一個分部或看已封存時一整串。
+              (showLocation && shown === active
+                ? groupByRegion(shown, liveLocations)
+                : [{ key: "all", label: "", teachers: shown }]
+              ).map((section) => (
+                <section key={section.key} aria-label={section.label || undefined} className="mt-4 lg:mt-6">
+                  {section.label && (
+                    <h2 className="flex items-baseline gap-2 border-b border-line pb-2 text-[15px] font-semibold text-primary-800">
+                      {section.label}
+                      <span className="text-[13px] font-normal tabular-nums text-ink-3">{section.teachers.length} 位</span>
+                    </h2>
+                  )}
+                  <ul
+                    aria-label={section.label ? `${section.label}的老師` : shown === archived ? "已封存的老師" : "在職中的老師"}
+                    className="divide-y divide-line border-b border-line"
+                  >
+                    {section.teachers.map((teacher) => (
+                      <TeacherRow
+                        key={teacher.id}
+                        teacher={teacher}
+                        showLocation={showLocation}
+                        isMe={teacher.userId !== null && teacher.userId === me?.id}
+                        onInvite={isAdmin ? () => setInviting(teacher) : undefined}
+                      />
+                    ))}
+                  </ul>
+                </section>
+              ))
             )}
           </>
         )}

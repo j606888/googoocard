@@ -35,6 +35,10 @@ export interface TeacherOverviewRow extends TeacherProfile {
   /** 連到的帳號（團隊成員），沒帳號是 null。 */
   userId: number | null;
   lessonCount: number;
+  /** 這個月照課程分潤分到的錢（只算已點名的堂）；這個月沒算到是 null。 */
+  monthPay: { month: string; amount: number; periodCount: number; lastStart: string } | null;
+  /** 他進行中的課至少一門的分潤規則有他。 */
+  paySetUp: boolean;
   /** In-progress lessons this teacher teaches. */
   activeLessons: OverviewLesson[];
   /** In-progress lessons this person assists (課程小幫手) — never counted as teaching. */
@@ -105,6 +109,35 @@ export interface TeacherDetail {
   regulars: { id: number; name: string; avatarUrl: string; count: number }[];
 }
 
+/** 薪資分頁的一堂。 */
+export interface TeacherPayPeriod {
+  periodId: number;
+  lessonId: number;
+  lessonName: string;
+  location: LocationSummary | null;
+  startTime: string;
+  attendeeCount: number;
+  /** 整期報名、這堂算進收入的人數。 */
+  termEnrolledCount: number;
+  /** 這堂收入（取整，跟課程頁「每一堂分到多少」同一個數）。 */
+  income: number;
+  /** 他分到的。 */
+  amount: number;
+  /** 「總收入 × 1/3（33%）」，一步一行。 */
+  formulas: string[];
+}
+
+/** GET /teachers/:id/pay?month= */
+export interface TeacherPay {
+  month: string;
+  total: number;
+  periodCount: number;
+  /** 一天一張，新的在上。`date` = 台北日期 YYYY-MM-DD。 */
+  days: { date: string; total: number; periods: TeacherPayPeriod[] }[];
+  /** 他教／協助、這個月上過，卻沒算到他的課。`hasSplit` = 有設分潤但沒有他。 */
+  unsplitLessons: { id: number; name: string; hasSplit: boolean }[];
+}
+
 export interface TeacherFields {
   name?: string;
   color?: TeacherColor;
@@ -133,6 +166,10 @@ const teachersApi = api.injectEndpoints({
       query: ({ id, month }) => `teachers/${id}?month=${month}`,
       providesTags: ['Teacher'],
     }),
+    getTeacherPay: builder.query<TeacherPay, { id: number; month: string }>({
+      query: ({ id, month }) => `teachers/${id}/pay?month=${month}`,
+      providesTags: ['Teacher'],
+    }),
     createTeacher: builder.mutation<TeacherSummary, TeacherFields & { name: string }>({
       query: (body) => ({ url: 'teachers', method: 'POST', body }),
       invalidatesTags: ['Teacher'],
@@ -155,6 +192,7 @@ export const {
   useGetTeachersQuery,
   useGetTeachersOverviewQuery,
   useGetTeacherQuery,
+  useGetTeacherPayQuery,
   useCreateTeacherMutation,
   useUpdateTeacherMutation,
   useDeleteTeacherMutation,

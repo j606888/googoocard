@@ -13,13 +13,13 @@ const TeacherPage = () => {
   const searchParams = useSearchParams();
   const month = searchParams.get("month");
   const tabParam = searchParams.get("tab");
-  const tab: TeacherTab = isTeacherTab(tabParam) ? tabParam : "lessons";
+  const tab: TeacherTab = isTeacherTab(tabParam) ? tabParam : "pay";
   const router = useRouter();
   const pathname = usePathname();
   // 分頁記在網址：重新整理、從學生頁返回都回到同一個分頁。
   const changeTab = (next: TeacherTab) => {
     const params = new URLSearchParams(searchParams.toString());
-    if (next === "lessons") params.delete("tab");
+    if (next === "pay") params.delete("tab");
     else params.set("tab", next);
     const query = params.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });

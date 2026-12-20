@@ -1,6 +1,9 @@
 import prisma from "@/lib/prisma";
 import { danceStyleSummarySelect, type DanceStyleSummary } from "@/lib/danceStyles";
-import { parseTaipeiMonthRange } from "@/lib/taipei-date";
+import { parseTaipeiMonthRange, toTaipeiMonthKey } from "@/lib/taipei-date";
+import { parseRevenueSplit } from "@/lib/revenueSplit";
+import { splitIncludes } from "@/lib/teacherPay";
+import { monthlyPayByTeacher } from "@/service/teacherPay";
 import { locationSummarySelect } from "@/lib/locations";
 import { teacherPayloadSelect } from "@/lib/teachers";
 import {
@@ -60,6 +63,7 @@ const overviewLessonSelect = {
   status: true,
   danceStyle: { select: danceStyleSummarySelect },
   location: { select: locationSummarySelect },
+  revenueSplit: true,
   periods: { select: { startTime: true }, orderBy: { startTime: "desc" }, take: 1 },
 } as const;
 
@@ -124,10 +128,11 @@ const byLastStart = (a: { lastStart: Date | null }, b: { lastStart: Date | null 
  * on top. (Monthly numbers live on the teacher's own page.)
  */
 export async function getTeachersOverview(classroomId: number, now = new Date()) {
-  const [teachers, upcoming, unassignedLessonCount] = await Promise.all([
+  const month = toTaipeiMonthKey(now);
+  const [teachers, upcoming, unassignedLessonCount, pay] = await Promise.all([
     prisma.teacher.findMany({
-      // 老師頁只放會教課的人（老師／老師＋小幫手）；純小幫手、不上課的管理員在團隊頁。
-      where: { classroomId, kind: { notIn: ["ASSISTANT", "NONE"] } },
+      // 老師頁放會上課的人：老師、小幫手（2026-12 起，要看分到多少）；不上課的管理員在團隊頁。
+      where: { classroomId, kind: { not: "NONE" } },
       select: {
         ...teacherPayloadSelect,
         userId: true,
@@ -157,6 +162,7 @@ export async function getTeachersOverview(classroomId: number, now = new Date())
     prisma.lesson.count({
       where: { classroomId, status: "inProgress", teachers: { none: {} } },
     }),
+    monthlyPayByTeacher(classroomId, month),
   ]);
 
   // 每堂課「現在」的時段：還沒上完的下一堂，沒有就用最近一堂——不是開課第一堂（可能早就過了）。
@@ -178,12 +184,17 @@ export async function getTeachersOverview(classroomId: number, now = new Date())
       period.lesson.teachers.some((link) => link.teacherId === teacher.id)
     );
 
+    const activeTaught = lessons.filter(({ lesson }) => lesson.status === "inProgress");
+    const monthPay = pay.get(teacher.id);
     return {
       ...teacher,
+      // 這個月照分潤分到的錢；沒算到就是 null。`paySetUp`：他進行中的課至少一門的分潤有他。
+      monthPay: monthPay ? { month, ...monthPay } : null,
+      paySetUp: [...activeTaught, ...assistedLessons].some(({ lesson }) =>
+        splitIncludes(parseRevenueSplit(lesson.revenueSplit), teacher.id)
+      ),
       lessonCount: lessons.length,
-      activeLessons: lessons
-        .filter(({ lesson }) => lesson.status === "inProgress")
-        .map(({ lesson }) => toOverviewLesson(lesson)),
+      activeLessons: activeTaught.map(({ lesson }) => toOverviewLesson(lesson)),
       assistedLessons: assistedLessons.map(({ lesson }) => toOverviewLesson(lesson)),
       nextPeriod: next
         ? {

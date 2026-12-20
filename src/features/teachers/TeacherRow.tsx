@@ -2,16 +2,17 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import DanceStyleDot from "@/components/DanceStyleDot";
 import { Button } from "@/components/ui/button";
+import { formatMoney } from "@/lib/money";
 import type { OverviewLesson, TeacherOverviewRow } from "@/store/slices/teachers";
 import TeacherAvatar from "./TeacherAvatar";
 import { capLessons, lessonMeta } from "./teacherLessons";
 
 /**
- * 一列的欄位。手機：頭像｜內容（名字、課、帳號往下疊）｜›。
- * 電腦：頭像｜名字｜教的課｜帳號｜›，同一棵樹只換格線（docs/ui-responsive.md L1）。
+ * 一列的欄位。手機：頭像｜名字｜這個月分到｜›，課和帳號在名字下面往下疊。
+ * 電腦：頭像｜名字｜教的課｜這個月分到｜帳號｜›，同一棵樹只換格線（docs/ui-responsive.md L1）。
  */
 const ROW_GRID =
-  "grid grid-cols-[36px_minmax(0,1fr)_16px] gap-x-3 lg:grid-cols-[36px_200px_minmax(0,1fr)_132px_16px] lg:gap-x-5";
+  "grid grid-cols-[36px_minmax(0,1fr)_auto_16px] gap-x-3 lg:grid-cols-[36px_200px_minmax(0,1fr)_120px_132px_16px] lg:gap-x-5";
 
 /**
  * 老師列表的一列：這個人是誰、教哪些課（不用展開就看得到）、有沒有帳號。
@@ -62,7 +63,9 @@ const TeacherRow = ({
           )}
         </div>
 
-        <div className="col-start-2 mt-2 flex min-w-0 flex-col gap-0.5 lg:col-start-3 lg:row-start-1 lg:mt-0 lg:py-1.5">
+        <PayCell teacher={teacher} />
+
+        <div className="col-span-2 col-start-2 mt-2 flex min-w-0 flex-col gap-0.5 lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:mt-0 lg:py-1.5">
           {activeLessons.length === 0 && assistedLessons.length === 0 ? (
             <p className="text-[13px] leading-6 text-ink-3">目前沒有排課</p>
           ) : (
@@ -89,7 +92,7 @@ const TeacherRow = ({
           )}
         </div>
 
-        <div className="col-start-2 mt-1 flex min-h-9 items-center gap-1 text-[13px] lg:col-start-4 lg:row-start-1 lg:mt-0">
+        <div className="col-span-2 col-start-2 mt-1 flex min-h-9 items-center gap-1 text-[13px] lg:col-span-1 lg:col-start-5 lg:row-start-1 lg:mt-0">
           <span className="text-ink-3">{hasAccount ? (isMe ? "已加入（你）" : "已加入") : "還沒邀請"}</span>
           {!hasAccount && onInvite && !archived && (
             <Button
@@ -106,10 +109,39 @@ const TeacherRow = ({
 
         <ChevronRight
           aria-hidden="true"
-          className="col-start-3 row-start-1 mt-2.5 size-4 text-ink-3 lg:col-start-5"
+          className="col-start-4 row-start-1 mt-2.5 size-4 text-ink-3 lg:col-start-6"
         />
       </div>
     </li>
+  );
+};
+
+/**
+ * 這個月照分潤分到多少（只算已點名的堂）。分潤沒有他的課就寫「還沒設分潤」，不猜數字；
+ * 沒排課的人留白。
+ */
+const PayCell = ({ teacher }: { teacher: TeacherOverviewRow }) => {
+  const { monthPay, paySetUp } = teacher;
+  const hasLessons = teacher.activeLessons.length > 0 || teacher.assistedLessons.length > 0;
+  const monthLabel = `${new Date().getMonth() + 1} 月`;
+  return (
+    <div className="col-start-3 row-start-1 flex min-h-9 flex-col items-end justify-center text-right lg:col-start-4">
+      {monthPay ? (
+        <>
+          <span className="text-[15px] font-semibold tabular-nums text-ink">${formatMoney(monthPay.amount)}</span>
+          <span className="text-xs tabular-nums text-ink-3">
+            {monthLabel} · {monthPay.periodCount} 堂
+          </span>
+        </>
+      ) : paySetUp ? (
+        <>
+          <span className="text-[15px] font-semibold tabular-nums text-ink-3">$0</span>
+          <span className="text-xs text-ink-3">{monthLabel}</span>
+        </>
+      ) : hasLessons ? (
+        <span className="text-[13px] text-ink-3">還沒設分潤</span>
+      ) : null}
+    </div>
   );
 };
 

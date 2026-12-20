@@ -64,3 +64,59 @@ export function attendanceChangeLabel(current: number, previous: number): string
   if (pct === 0) return "跟上個月一樣";
   return `比上個月${pct > 0 ? "多" : "少"} ${Math.abs(pct)}%`;
 }
+
+export interface RegionSection<T> {
+  key: string;
+  /** 「台南」「台南＋高雄」「還沒設分部」 */
+  label: string;
+  teachers: T[];
+}
+
+/**
+ * 老師列表依分部分區（2026-12 使用者挑的 1A）：老師「資料」設了分部就用；沒設就看他
+ * 進行中教／協助的課在哪些分部；都沒有放最後「還沒設分部」。同時在兩個分部的另成一區
+ * （「台南＋高雄」），不重複出現。區的順序跟著 `locations`（教室分部的排序），組合區在後。
+ */
+export function groupByRegion<
+  T extends {
+    locations: { id: number }[];
+    activeLessons: { location: { id: number } | null }[];
+    assistedLessons: { location: { id: number } | null }[];
+  },
+>(teachers: readonly T[], locations: readonly { id: number; name: string }[]): RegionSection<T>[] {
+  const order = new Map(locations.map((l, i) => [l.id, i]));
+  const name = new Map(locations.map((l) => [l.id, l.name]));
+  const sections = new Map<string, RegionSection<T> & { rank: number[] }>();
+
+  for (const teacher of teachers) {
+    const own = teacher.locations.map((l) => l.id);
+    const fromLessons = [...teacher.activeLessons, ...teacher.assistedLessons].flatMap((l) =>
+      l.location ? [l.location.id] : []
+    );
+    const ids = [...new Set(own.length > 0 ? own : fromLessons)]
+      .filter((id) => order.has(id))
+      .sort((a, b) => order.get(a)! - order.get(b)!);
+    const key = ids.length > 0 ? ids.join("+") : "none";
+    if (!sections.has(key)) {
+      sections.set(key, {
+        key,
+        label: ids.length > 0 ? ids.map((id) => name.get(id)).join("＋") : "還沒設分部",
+        teachers: [],
+        // 單一分部在前（照分部順序），組合在後，「還沒設分部」最後。
+        rank: ids.length === 0 ? [Infinity] : [ids.length > 1 ? 1 : 0, ...ids.map((id) => order.get(id)!)],
+      });
+    }
+    sections.get(key)!.teachers.push(teacher);
+  }
+
+  const compare = (a: number[], b: number[]) => {
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      const d = (a[i] ?? -1) - (b[i] ?? -1);
+      if (d !== 0) return d;
+    }
+    return 0;
+  };
+  return [...sections.values()]
+    .sort((a, b) => compare(a.rank, b.rank))
+    .map(({ key, label, teachers }) => ({ key, label, teachers }));
+}
