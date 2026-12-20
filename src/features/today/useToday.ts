@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useGetLessonAgendaQuery } from "@/store/slices/lessons";
+import { useGetLessonAgendaQuery, useGetUsualTodayQuery } from "@/store/slices/lessons";
 import { useGetMeQuery, useGetMyLessonsQuery } from "@/store/slices/me";
 import { useGetTodosQuery } from "@/store/slices/todos";
 import type { Todos } from "@/store/slices/todos";
@@ -34,6 +34,7 @@ export const useToday = () => {
   const { data: me } = useGetMeQuery();
   const agenda = useGetLessonAgendaQuery(undefined, LIVE);
   const myLessons = useGetMyLessonsQuery(undefined, LIVE);
+  const usual = useGetUsualTodayQuery(undefined, LIVE);
   const myTodos = useGetTodosQuery("mine", { refetchOnFocus: true });
   const allTodos = useGetTodosQuery("all", { refetchOnFocus: true, skip: !isAdmin });
 
@@ -71,5 +72,7 @@ export const useToday = () => {
     renewals: myTodos.data?.needsRenewal ?? NO_RENEWALS,
     allRenewals: allTodos.data?.needsRenewal ?? NO_RENEWALS,
     collect,
+    /** 平常有課、今天還沒開（管理員看全教室，其他人看自己的課）。 */
+    usual: usual.data ?? [],
   };
 };

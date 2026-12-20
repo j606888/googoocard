@@ -58,6 +58,18 @@ export const NOTIFICATION_DEFINITIONS: Definition[] = [
     example: { title: "快上課了：Bachata 初階", body: "19:30–21:00 · 台南 · 預計 12 人" },
   },
   {
+    type: "USUAL_LESSON_UNOPENED",
+    kind: "personal",
+    group: "上課",
+    label: "平常有課、今天還沒開",
+    recommended: "MINE",
+    when: "平常這時候有上的課，開課前 1 小時還沒排。有人開了課或按了「今天不上課」就不會響",
+    who: "上次這堂課的老師和小幫手",
+    opens: "「今天」頁，一鍵照上次開課",
+    fallback: "「今天」頁的「今天還沒開」",
+    example: { title: "14:00 的 Body movement 還沒開課", body: "平常週日這時候有課。點一下照上次開一堂，學生才能簽到。" },
+  },
+  {
     type: "ATTENDANCE_DUE",
     kind: "personal",
     group: "上課",

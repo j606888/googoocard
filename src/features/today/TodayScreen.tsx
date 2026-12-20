@@ -19,6 +19,7 @@ import { studentDetailHref } from "@/lib/studentNav";
 import { cn } from "@/lib/utils";
 import { AvatarImg } from "@/components/StudentAvatar";
 import NextLessonHero from "./NextLessonHero";
+import UsualLessonCard from "./UsualLessonCard";
 import { dayLabel, type CollectItem, type TodayLesson, type TodoRow } from "./today";
 import { useToday } from "./useToday";
 
@@ -387,7 +388,11 @@ const TodayScreen = () => {
           <Skeleton aria-busy="true" className="h-56 w-full rounded-2xl" />
         ) : (
           <>
-            <NextLessonHero row={view.hero} now={now} isToday={view.heroIsToday} />
+            <UsualLessonCard lessons={today.usual} />
+            {/* 有「今天還沒開」的卡時，「接下來沒有排課」那張空的主角卡就不用了。 */}
+            {(view.hero || today.usual.length === 0) && (
+              <NextLessonHero row={view.hero} now={now} isToday={view.heroIsToday} />
+            )}
             {view.later.length > 0 && (
               <ul aria-label="今天稍後的課" className="divide-y divide-line border-b border-line">
                 {view.later.map((row) => (

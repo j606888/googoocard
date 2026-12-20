@@ -40,7 +40,8 @@ export type NotificationType =
   | "ATTENDANCE_DUE"
   | "NEW_STUDENT"
   | "LESSON_ASSIGNED"
-  | "ATTENDANCE_OVERDUE";
+  | "ATTENDANCE_OVERDUE"
+  | "USUAL_LESSON_UNOPENED";
 /** 關／只收我的課／全教室（src/lib/notificationTypes.ts）。 */
 export type NotificationScope = "OFF" | "MINE" | "ALL";
 export interface NotificationPreferenceItem {

@@ -483,6 +483,7 @@ describe("/api/notification-preferences", () => {
       NEW_STUDENT: false,
       LESSON_ASSIGNED: true,
       ATTENDANCE_OVERDUE: true,
+      USUAL_LESSON_UNOPENED: true,
     });
 
     const put = await PUT_PREFS(jsonRequest("PUT", { type: "LESSON_START", enabled: false }), {
@@ -501,6 +502,7 @@ describe("/api/notification-preferences", () => {
       NEW_STUDENT: false,
       LESSON_ASSIGNED: true,
       ATTENDANCE_OVERDUE: true,
+      USUAL_LESSON_UNOPENED: true,
     });
   });
 

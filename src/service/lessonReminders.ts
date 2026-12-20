@@ -3,9 +3,11 @@ import prisma from "@/lib/prisma";
 import { toTaipeiTime } from "@/lib/taipei-date";
 import { notifyMembers } from "@/service/push";
 import { sendCheckoutDigests } from "@/service/checkout";
+import { sendUsualLessonReminders } from "@/service/usualLessons";
 
 /**
  * 「我的課」的排程提醒（每 5 分鐘由 /api/cron/lesson-reminders 叫一次）：
+ * - 平常有課、今天還沒開：開課前 1 小時（src/service/usualLessons.ts）。
  * - 上課前：時段開始前 LESSON_START_LEAD_MINUTES 分鐘內發一次。
  * - 該點名了：時段結束 ATTENDANCE_DUE_AFTER_MINUTES 分鐘後還沒點名（attendanceTakenAt）發一次。
  *
@@ -151,10 +153,11 @@ export async function sendAttendanceDueReminders(now: Date): Promise<number> {
 }
 
 export async function sendLessonReminders(now: Date) {
-  const [lessonStart, attendanceDue, checkout] = await Promise.all([
+  const [lessonStart, attendanceDue, checkout, usualUnopened] = await Promise.all([
     sendLessonStartReminders(now),
     sendAttendanceDueReminders(now),
     sendCheckoutDigests(now),
+    sendUsualLessonReminders(now),
   ]);
-  return { lessonStart, attendanceDue, checkout };
+  return { lessonStart, attendanceDue, checkout, usualUnopened };
 }

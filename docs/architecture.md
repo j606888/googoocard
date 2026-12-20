@@ -215,6 +215,7 @@ Classroom（頂層容器，所有實體都屬於一間教室）
   | 追蹤 | 管理員 | 全教室的提醒類：已經沒卡、體驗後還沒買卡、可能重複、LINE 自助認領 |
 
   管理員自己沒有課時主角卡已經在看全教室，「待處理」那一區跟全教室重複所以不列。桌面兩欄：管理員左邊是自己的、右邊是全教室；其他人把手上的區塊左右分開。
+- **平常有課、今天還沒開**（2026-12-20，`UsualLessonCard.tsx`，`GET /api/lessons/usual-today`）：主角卡上方一張淡黃卡，每堂「開這堂」→ Drawer（時間、分部、老師小幫手、收的卡都照上次；「只開今天這堂／之後每週X都開」）→「開課，開始點名」開完直接到點名頁。兩堂以上多「N 堂都開」（只開今天、不跳頁）；「今天不上課」先確認，再建停課 `ScheduleEvent`（同舞種＋分部併一筆，標題寫課名——學生在 LINE 課表會看到）。管理員看全教室，其他人只看自己教的、當小幫手的課。有這張卡時，空的「接下來沒有排課」主角卡不顯示。規則見下面「一鍵照上次開課」。
 - **待處理的每一列**（`todoRows()`）：一種一列、帶 `tab`（要處理／提醒）；點下去 `openTodoBell({ scope, tab })`（`src/features/TodoBell.tsx`）發一個 window 事件，畫面上看得到的那顆鈴鐺打開並停在同一個範圍（側欄與手機頁首各掛一顆，用 `offsetParent` 分辨）。App 裡鈴鐺是隱藏的，沒人接就 `postMessage('app:todos')` 交給原生待處理頁（原生頁是全教室）。
 - **「最近上過」已移除**（2026-11-26，使用者：從來不看）：`GET /api/lessons/recent`、`src/service/recentPeriods.ts` 一起刪掉；點名紀錄從課程頁進。
 - **導向守門**：以前寫在 `Navbar` 裡的「沒登入 → `/login`、沒教室 → `/onboarding`」抽成 `src/hooks/useClassroomGuard.ts`，今天頁不掛 `Navbar` 也一樣有。
@@ -805,6 +806,14 @@ build 設定」沒有實證，不值得為一個還沒要開的功能冒險。
 - 手動結束（`endedAt`）的課、封存教室不發。
 - 偏好：只有開／關（見上面「推播」的範圍），網頁 `/account/notifications` 與 App 的通知頁各有開關。
 - production 要設 `CRON_SECRET`（沒設路由一律 401，排程等於沒跑）。
+
+### 一鍵照上次開課（2026-12-20）
+
+`src/service/usualLessons.ts`。起因：Bailamore 週日 14:00／15:00 平常有課，12/20 沒排時段，學生在 LINE 簽到看不到，沒人發現。
+
+- **規則**（`findUsualUnopened()`）：只看**持續開課**（`kind = ongoing`）、沒手動結束的課——固定期數的日期是事先排好的，少一天多半是故意的。最近 8 週裡同星期幾＋同開始時間（台北）至少 2 堂、最近一堂在 4 週內；今天那門課沒有任何時段、同課種（`groupId`）的別門課今天也沒有（換期了），也沒有蓋到它的停課（`closedCoversPeriod()`）。（原本想「4 週內 ≥2 堂」，但 Bailamore 實際資料是 11/15、11/29 各一堂、中間就沒開——正是要抓的情況，所以拉長成 8 週。）
+- **開課**（`POST /api/lessons/[id]/quick-open`，`{ fromPeriodId, weeks: 1 | 4 }`）：照上次那堂的台北時分與長度開；`weeks: 4` 開今天加之後 3 週同一天。那天這門課已經有時段就跳過（重按不會開兩堂）；之後幾週碰到停課也跳過，今天的照開。回傳今天那堂的 `periodId`。建時段跟課程頁共用 `addLessonPeriods()`（`src/service/lesson.ts`：整期堂數檢查、重開手動結束的課、`refreshLesson`）。老師／小幫手／收的卡是 Lesson 層級，本來就跟上次一樣。
+- **推播 `USUAL_LESSON_UNOPENED`**（同一支 `lesson-reminders` 排程）：開課前 60 分鐘落在這一輪的 5 分鐘窗內（`startTime ∈ (now+55m, now+60m]`）就發給那門課的老師＋小幫手（有帳號的），點開到 `/today`。**不記發過沒**：窗口只命中一次；有人開了或停課就不會被找到。老師都沒帳號的課不會有人收到。偏好只有開／關，預設開。
 
 ### 老師端 iOS App（`mobile/`）
 

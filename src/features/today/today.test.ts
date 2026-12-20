@@ -10,6 +10,9 @@ import {
   prepParts,
   termProgressLabel,
   todoRows,
+  usualCardTitle,
+  usualCloseEvents,
+  usualMeta,
 } from "./today";
 
 // 本地時間，跟畫面一樣用瀏覽器時區算「今天」。
@@ -291,6 +294,31 @@ describe("collectToday", () => {
       [`card-${usedToday.id}`, "10 堂卡", 3000],
       ["dropin-26", "單堂 · 學生價", 400],
       ["enrollment-5", "課 5 整期", 2400],
+    ]);
+  });
+});
+
+describe("usual lessons (平常有課、今天還沒開)", () => {
+  const style = (id: number) => ({ id, name: `S${id}`, color: "blue", abbreviation: null, hasLevels: false });
+  const usual = (name: string, styleId: number, locationId: number | null) => ({
+    lessonName: name,
+    startTime: new Date(2026, 11, 20, 14).toISOString(), // 週日
+    lastStartTime: new Date(2026, 10, 29, 14).toISOString(),
+    danceStyle: style(styleId),
+    location: locationId ? { id: locationId, name: "台南" } : null,
+  });
+
+  it("標題寫星期幾、每列寫分部與上次日期", () => {
+    expect(usualCardTitle([usual("Body movement", 1, 1)])).toBe("平常週日有課，今天還沒開");
+    expect(usualMeta(usual("Body movement", 1, 1))).toBe("台南 · 上次 11/29");
+    expect(usualMeta(usual("Body movement", 1, null))).toBe("上次 11/29");
+  });
+
+  it("今天不上課：同舞種＋分部併成一筆停課，標題寫課名", () => {
+    const events = usualCloseEvents([usual("A", 1, 1), usual("B", 2, 1), usual("C", 1, 1)]);
+    expect(events).toEqual([
+      { kind: "closed", startDate: "2026-12-20", danceStyleId: 1, locationId: 1, title: "A、C 停課" },
+      { kind: "closed", startDate: "2026-12-20", danceStyleId: 2, locationId: 1, title: "B 停課" },
     ]);
   });
 });
