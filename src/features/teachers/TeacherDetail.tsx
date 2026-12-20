@@ -30,6 +30,7 @@ import {
 import MonthSwitcher from "./MonthSwitcher";
 import TeacherAvatar from "./TeacherAvatar";
 import TeacherForm from "./TeacherForm";
+import TeacherPayTab from "./TeacherPayTab";
 import { monthLabel, periodLabel, shortMonthLabel, sinceLabel } from "./format";
 import { attendanceChangeLabel, monthSentence, progressLabel, slotLabel } from "./teacherLessons";
 
@@ -37,6 +38,8 @@ type LessonStatus = "inProgress" | "finished";
 
 /** 細節頁的分頁，記在網址 `?tab=`（重新整理、返回都會回到同一頁）。 */
 export const TEACHER_TABS = [
+  // 薪資在最前面、是預設（2026-12）：每週二下課要看該付老師／助教多少。
+  { value: "pay", label: "薪資" },
   { value: "lessons", label: "課程" },
   { value: "periods", label: "時段" },
   { value: "stats", label: "數字" },
@@ -65,8 +68,8 @@ const ROW_LINK =
 const Band = () => <div aria-hidden="true" className="-mx-5 my-7 h-2 bg-band lg:hidden" />;
 
 /**
- * 老師細節：頂端只有頭像、名字、一行摘要；其他分成四個分頁，一次只看一件事——
- * 課程（教的／協助的，各自進行中或已結束）、時段（某個月）、數字（月統計＋趨勢＋常來的學生）、
+ * 老師細節：頂端只有頭像、名字、一行摘要；其他分成五個分頁，一次只看一件事——
+ * 薪資（預設，一天一張單）、課程（教的／協助的，各自進行中或已結束）、時段（某個月）、數字（月統計＋趨勢＋常來的學生）、
  * 資料（編輯／封存在這裡）。不包框：一組一個標題，列與列之間一條細線。
  */
 const TeacherDetail = ({
@@ -158,6 +161,9 @@ const TeacherDetail = ({
           className="mt-5 mb-6 border-b border-line"
         />
 
+        {tab === "pay" && (
+          <TeacherPayTab teacherId={teacher.id} teacherName={teacher.name} month={month} onMonthChange={setMonth} />
+        )}
         {tab === "lessons" && (
           <LessonsTab data={data} status={lessonStatus} onStatusChange={setLessonStatus} showLocation={showLocation} />
         )}

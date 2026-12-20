@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { periodRevenue } from "@/lib/income";
 import { termRevenueByPeriod } from "@/service/termEnrollment";
@@ -8,8 +9,25 @@ import { termRevenueByPeriod } from "@/service/termEnrollment";
  * 收入走 `periodRevenue()`——跟收入頁、點名完成頁、今天頁的「最近上過」同一支。
  */
 export async function getLessonPeriodStats(lessonId: number) {
+  const exact = await periodIncomes({ lessonId, attendanceTakenAt: { not: null } });
+  return {
+    periods: exact.map((period) => ({
+      ...period,
+      revenue: Math.round(period.revenue),
+      termRevenue: Math.round(period.termRevenue),
+    })),
+    // 先加總再取整：每堂各自四捨五入再加，六堂下來會差到幾塊錢。
+    totalRevenue: Math.round(exact.reduce((sum, period) => sum + period.revenue, 0)),
+  };
+}
+
+/**
+ * 符合 `where` 的每個時段：出席人數、收入（`periodRevenue()` ＋ 整期攤到這堂的，未取整）。
+ * 時間由舊到新。這一期頁和老師薪資（`teacherPay.ts`）共用，數字才會一樣。
+ */
+export async function periodIncomes(where: Prisma.LessonPeriodWhereInput) {
   const periods = await prisma.lessonPeriod.findMany({
-    where: { lessonId, attendanceTakenAt: { not: null } },
+    where,
     orderBy: [{ startTime: "asc" }, { id: "asc" }],
     select: {
       id: true,
@@ -24,7 +42,7 @@ export async function getLessonPeriodStats(lessonId: number) {
   });
 
   const term = await termRevenueByPeriod(periods.map((p) => p.id));
-  const exact = periods.map((period) => {
+  return periods.map((period) => {
     const termShare = term.get(period.id) ?? { amount: 0, count: 0 };
     return {
       periodId: period.id,
@@ -34,14 +52,4 @@ export async function getLessonPeriodStats(lessonId: number) {
       termEnrolledCount: termShare.count,
     };
   });
-
-  return {
-    periods: exact.map((period) => ({
-      ...period,
-      revenue: Math.round(period.revenue),
-      termRevenue: Math.round(period.termRevenue),
-    })),
-    // 先加總再取整：每堂各自四捨五入再加，六堂下來會差到幾塊錢。
-    totalRevenue: Math.round(exact.reduce((sum, period) => sum + period.revenue, 0)),
-  };
 }
