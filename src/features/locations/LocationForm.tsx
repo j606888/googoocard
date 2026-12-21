@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import Drawer from "@/components/Drawer";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
 import InputField from "@/components/InputField";
 import {
   useCreateLocationMutation,
@@ -26,6 +28,7 @@ const LocationForm = ({
   /** Every location, archived included — names are unique across all of them. */
   all: Location[];
 }) => {
+  const isAdmin = useIsAdmin();
   const [name, setName] = useState(location?.name ?? "");
   const [address, setAddress] = useState(location?.address ?? "");
   const [error, setError] = useState<string>();
@@ -90,6 +93,14 @@ const LocationForm = ({
           />
           <p className="text-[13px] text-neutral-500">填了的話，LINE 課表會附「地圖」按鈕。</p>
         </div>
+        {location && isAdmin && (
+          <Link
+            href={`/income/book/${location.id}`}
+            className="inline-flex min-h-11 items-center self-start text-[15px] font-medium text-primary-800 hover:underline"
+          >
+            {location.hasBook ? `打開${location.name}帳` : `幫${location.name}開一本帳`}
+          </Link>
+        )}
       </form>
     </Drawer>
   );

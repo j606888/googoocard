@@ -464,6 +464,16 @@ webhook（`src/app/api/line/webhook/route.ts`）只驗簽章，每個事件交�
 
 買卡會建立 `Event`（購買課卡）並刷新 Needs Renewal tag。四個寫入點（老師開卡、LIFF「購買課卡」、自助點名時當場選卡、課程頁體驗名單登記）都走 `createStudentCardInTx()`（`src/service/studentCard.ts`）。
 
+### 分部帳（2026-12-21）
+
+`/income/book/[locationId]`（收入頁上方的「台南帳」、分部編輯抽屜進去）：某個分部的錢歸一個人管時，那個人手上的帳。像試算表、只能看，底下四個分頁（總覽／收支／上課／課卡），上面切月份與班別（班別＝課種 `LessonGroup` 名字，沒有就課名）。**只給管理員**（`assertAdmin`）。
+
+- 設定存在 `Location.book`（Json，null = 沒開帳；形狀在 `src/lib/locationBook.ts`）：`ownerUserId` 錢在誰手上、`startDate` 從哪天起算、`lessonStarts` 個別課晚一點才算進來。只有 `PUT /api/locations/[id]/book` 會寫；`GET /api/locations` 只回 `hasBook`。
+- 收入 = 這個人起算後收的錢（`paidByUserId`＋`paidAt`）：這個分部的單堂、整期，加上**他收的所有課卡**（課卡不綁分部，所以他若也收別的分部的卡，會一起算進來）。轉換／轉讓的卡沒有金流不算；算「誰收的錢」時往回找原卡。
+- 支出 = 已點名的堂照分潤分出去的（有 `teacherId` 的步驟是教師費，其他是場地費）。**還沒有「付了沒」的紀錄，一律當上課那天就付**；沒設分潤的標「未設定」，不猜。
+- 別人收的卡在這裡用掉：那堂展開會標「用到別人收的卡」，不算收入；近 90 天在這個分部用過的才列進課卡分頁。
+- 計算在 `src/service/locationBook.ts`（撈資料）＋ `src/lib/locationBook.ts`（加總，畫面共用）。廣告、雜支這類系統外的收支還沒有地方記。
+
 ## 收款（確認付款）
 
 `POST /api/students/[id]/student-cards/[studentCardId]/confirm-payment`，body **全部選填**（不帶 body 的舊版 App 照常可確認）：

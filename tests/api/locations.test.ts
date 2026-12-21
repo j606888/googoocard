@@ -54,7 +54,7 @@ describe("/api/locations", () => {
     expect(body.lineListed).toBe(false);
     expect(body.locations.map((l: { name: string }) => l.name)).toEqual(["台南", "高雄"]);
     expect(Object.keys(body.locations[0]).sort()).toEqual(
-      ["address", "archivedAt", "id", "name", "sortOrder"].sort()
+      ["address", "archivedAt", "hasBook", "id", "name", "sortOrder"].sort()
     );
   });
 

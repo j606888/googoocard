@@ -10,12 +10,16 @@ export const GET = apiRoute(async ({ classroomId }) => {
   const [locations, classroom] = await Promise.all([
     prisma.location.findMany({
       where: { classroomId },
-      select: locationPayloadSelect,
+      select: { ...locationPayloadSelect, book: true },
       orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
     }),
     prisma.classroom.findUniqueOrThrow({ where: { id: classroomId }, select: { lineListed: true } }),
   ]);
-  return { locations, lineListed: classroom.lineListed };
+  return {
+    // 分部帳的設定只給管理員看（/api/locations/[id]/book），這裡只說有沒有開。
+    locations: locations.map(({ book, ...location }) => ({ ...location, hasBook: book !== null })),
+    lineListed: classroom.lineListed,
+  };
 });
 
 export const POST = apiRoute(async ({ request, classroomId }) => {

@@ -410,6 +410,9 @@ model Location {
   address        String?
   sortOrder      Int             @default(0)
   archivedAt     DateTime?
+  // 分部帳的設定（錢在誰手上、從哪天起算、哪門課晚點才算），null = 沒開帳。
+  // 形狀與驗證在 src/lib/locationBook.ts，只有 /api/locations/[id]/book 會寫。
+  book           Json?
   lessons        Lesson[]
   teachers       Teacher[]
   scheduleEvents ScheduleEvent[]
