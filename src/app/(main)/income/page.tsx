@@ -13,7 +13,7 @@ import { useIsAdmin } from "@/hooks/useIsAdmin";
 
 const IncomePage = () => {
   const [unpaidOpen, setUnpaidOpen] = useState(false);
-  const { data: unpaidCards, isLoading: unpaidLoading } = useGetUnpaidStudentCardsQuery();
+  const { data: unpaidCards } = useGetUnpaidStudentCardsQuery();
   const { locations } = useLocations();
   const isAdmin = useIsAdmin();
   const books = isAdmin ? locations.filter((l) => l.hasBook) : [];
@@ -23,7 +23,7 @@ const IncomePage = () => {
   return (
     <>
       <Navbar />
-      <div className="flex w-full flex-col px-5 pt-3 pb-10 lg:max-w-[1180px] lg:px-12 lg:pt-9">
+      <div className="flex w-full flex-col px-5 pt-3 pb-10 lg:max-w-[1480px] lg:px-12 lg:pt-9">
         {books.length > 0 && (
           <div className="mb-3 flex flex-wrap gap-2">
             {books.map((location) => (
@@ -42,7 +42,6 @@ const IncomePage = () => {
         <IncomeCalendar
           unpaidCount={unpaidCount}
           unpaidTotal={unpaidTotal}
-          unpaidLoading={unpaidLoading}
           onOpenUnpaid={() => setUnpaidOpen(true)}
         />
       </div>

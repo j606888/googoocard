@@ -399,9 +399,16 @@ Classroom（頂層容器，所有實體都屬於一間教室）
 - **課卡不分部限定**：點名、選卡、購卡規則完全沒變。
 - `Classroom.lineListed`（分部頁上的開關，`PATCH /api/locations/settings`）＝在 LINE 官方帳號公開課表與價目表，見下一節。
 
-### 收入依分部（2026-11-26）
+### 收入頁（2026-12-22 改版）
 
-只有**課程收入**（已點名時段的 `periodRevenue` + `termRevenueByPeriod`）依 `lesson.locationId` 拆，沒設分部的課歸「未指定分部」；各分部加總 = 當月課程收入。**課卡收入不分部**（課卡各分部通用，系統沒記在哪裡買的），選了分部時課卡分頁仍是整間教室的數字並寫明。`GET /api/income/session-monthly/[month]` 多回 `byLocation`；`daily-summary/list`、`daily-summary`、`session-monthly/[month]` 接受 `?locationId=<id>|none`（`src/app/api/income/locationFilter.ts`，格式不對回 400）。收入頁只有在教室有 2 個以上未封存分部時才出現分部切換。
+四個分頁：課程／課卡／付老師各一本大月曆（點一天滑出抽屜 `DaySheet`），總表是每週表（依課程／依分潤／依星期）。分部直接按（所有／台南／高雄…），記在 `localStorage`，四個分頁都跟著篩。
+
+- 資料一個月一包：`GET /api/income/month/[month]`（`src/service/incomeMonth.ts`）——每一堂的收入、分潤（`computeSplit`）、每個學生多少錢，加上這個月賣的課卡。畫面的加總在 `src/features/income/incomeInsights.ts`，切分頁、切分部不再打 API。
+- 每堂收入 = 每個學生的金額加總，等於 `periodRevenue` + `termRevenueByPeriod`（整期沒來的人也列一列、照算）。還沒點名的堂只列名稱、不算錢。
+- **哪個分部的錢歸誰**看分部帳的 `Location.book.ownerUserId`：上這個分部的課、錢卻不是他收的 → 學生標黃（「Sean 收」）；還沒付款一律標。沒開帳的分部不標。轉換／轉讓的卡往回找原卡的收款人（`src/lib/cardOrigin.ts`）。
+- **課卡歸哪個分部**：帳主收的算他的分部（不管在哪裡用）；其他人收的是代收（`onBehalf`），歸這張卡第一次上課的分部，還沒用過就看學生最近上課的分部，都沒有 → 「分部待確認」。
+- 付老師 = 分潤裡有 `teacherId` 的步驟，跟老師頁薪資同一套規則；沒設分潤的課不算、不猜。
+- 舊的 `income/daily-summary*`、`session-monthly`、`card-monthly` 收入頁已不用，見 roadmap P3-4。
 
 ## LINE（只給學生用，2026-10）
 
@@ -540,7 +547,6 @@ webhook（`src/app/api/line/webhook/route.ts`）只驗簽章，每個事件交�
 
 **營收語意（改動這裡前務必看懂）**：
 
-- **課程月營收依舞種**（`income/session-monthly/[month]`）跟 `daily-summary` 用同一個 `periodRevenue`，各舞種加總必等於當月每日營收加總；收入頁的「依卡種」拆分則是前端從 `card-monthly/[month]` 的 `purchases` 推（`src/features/income/incomeInsights.ts`），不另開 API。
 - **課卡月營收**（`income/card-monthly`，依購買日認列全額）必須 `where: { origin: "PURCHASE" }`，
   否則同一筆錢會在原始購買月與轉換月各算一次。
 - **每日營收**（`periodRevenue` = `finalPrice / totalSessions`）照常攤提。因為新卡帶走的是

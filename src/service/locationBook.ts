@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { badRequest, notFound } from "@/lib/apiError";
+import { cardRootsOf } from "@/lib/cardOrigin";
 import { formatCardSerial } from "@/lib/cardSerial";
 import {
   ENTRY_LABEL,
@@ -193,16 +194,7 @@ export async function getLocationBook(locationId: number, classroomId: number) {
     return p.paidBy?.name ?? "沒記錄";
   };
   const cardById = new Map(allCards.map((c) => [c.id, c]));
-  /** 原卡（可能合併自好幾張）；轉換鏈不會成環，但壞資料也不要卡死。 */
-  const roots = (id: number, seen = new Set<number>()): (typeof allCards)[number][] => {
-    const card = cardById.get(id);
-    if (!card || seen.has(id)) return [];
-    seen.add(id);
-    if (card.origin === "PURCHASE") return [card];
-    const from = [...card.convertedFrom, ...(card.transferredFrom ? [card.transferredFrom] : [])];
-    const found = from.flatMap((f) => roots(f.id, seen));
-    return found.length > 0 ? found : [card];
-  };
+  const roots = cardRootsOf(allCards);
   const payer = new Map(
     allCards.map((card) => {
       const from = roots(card.id);

@@ -538,12 +538,11 @@ import `renewalReminder` / `pushMessage` / `findExhaustedRenewableCard`），沒
 欄位白名單統一走 `toStudentPayload()`。**仍未做**：GET 仍把全部出席與課卡拉進記憶體（無分頁），
 route 與 `buildStudentDetailPayload()` 仍各自寫一份 Prisma 查詢，沒有合併成單一 builder。
 
-## [ ] P3-4 收入頁改用 RTK Query
+## [ ] P3-4 移除收入頁的舊 API
 
-`src/features/income/IncomeCalendar.tsx` 用 `fetch` + `useState` 自己管四種資料與快取（每日列表、單日明細、
-課卡月列表／單月明細、舞種月拆分），違反「RTK Query 管所有 server state」的慣例：買卡、確認付款之後
-收入頁不會跟著失效重抓。2026-10 改版只在上面加功能、沒有搬遷。另外 `GET /api/income`（舊的課卡紀錄
-分頁列表）改版後已沒有前端使用者，可以一起移除。
+收入頁 2026-12-22 改用 RTK Query（`GET /api/income/month/[month]`）。`GET /api/income`、`income/daily-summary*`、
+`income/session-monthly/[month]`、`income/card-monthly*` 已沒有前端使用者，連同測試可以一起移除
+（`tests/api/income-month.test.ts` 有拿 `session-monthly` 對帳，移除時一起改）。
 
 ## [ ] P3-2 其他
 
