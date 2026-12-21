@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Download } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -8,18 +8,19 @@ import { Button } from "@/components/ui/button";
 import SegmentedTabs from "@/components/SegmentedTabs";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { useLocations } from "@/hooks/useLocations";
-import { danceStyleMeta } from "@/lib/danceStyleColors";
 import { postToApp } from "@/lib/inApp";
 import { toTaipeiDateKey } from "@/lib/taipei-date";
-import { cn } from "@/lib/utils";
 import { useGetIncomeMonthQuery } from "@/store/slices/income";
 import { formatDayLabel, monthKeyOf, shiftMonth } from "./calendarUtils";
 import CardRows from "./CardRows";
 import DaySheet from "./DaySheet";
 import { formatMoney, monthLabel } from "./format";
-import { cardGroups, cardsToCsv, payRows, sumBy, type CardGroup } from "./incomeInsights";
+import { HandoverSheet } from "./Handover";
+import { byLocation, cardGroups, cardsToCsv, payRows, sumBy } from "./incomeInsights";
+import LocationDot from "./LocationDot";
 import MonthGrid, { type DayEntry } from "./MonthGrid";
-import type { IncomeCard, IncomeTab } from "./types";
+import type { IncomeCard, IncomeLesson, IncomeTab, MoneyKeepers } from "./types";
+import { useLocationTones } from "./useLocationTones";
 import { useStoredLocation } from "./useStoredLocation";
 import WeekTable from "./WeekTable";
 
@@ -29,14 +30,6 @@ const TABS = [
   { value: "pay", label: "付老師" },
   { value: "table", label: "總表" },
 ] as const;
-
-const CARD_TONE: Record<CardGroup["tone"], string> = {
-  first: "bg-primary-100 text-primary-900",
-  second: "bg-slate-100 text-slate-700",
-  behalf: "bg-warning-100 text-warning-950",
-  unpaid: "text-warning-800 ring-1 ring-inset ring-warning-300",
-  plain: "bg-primary-100 text-primary-900",
-};
 
 /** 依日期分組，保留原本的先後。 */
 const groupByDate = <T extends { date: string }>(rows: T[]) => {
@@ -48,7 +41,7 @@ const groupByDate = <T extends { date: string }>(rows: T[]) => {
 /**
  * 收入頁本體（2026-12-22 使用者挑的 B「三本日曆」）：課程／課卡／付老師各一本大月曆，
  * 點一天滑出抽屜看細節；總表另一頁。分部直接按、會記住，四個分頁都跟著篩。
- * 資料一個月一包（`src/service/incomeMonth.ts`），切分頁、切分部都不用再打 API。
+ * 顏色只代表分部（`useLocationTones`）。資料一個月一包（`src/service/incomeMonth.ts`），切分頁、切分部都不用再打 API。
  */
 export default function IncomeCalendar({
   unpaidCount,
@@ -67,6 +60,8 @@ export default function IncomeCalendar({
   const thisMonth = monthKeyOf(today);
   const [month, setMonth] = useState(thisMonth);
   const [openDate, setOpenDate] = useState<string | null>(null);
+  const [handoverOpen, setHandoverOpen] = useState(false);
+  const tones = useLocationTones();
 
   // 點名不會讓這包資料失效——每次打開、切回來都重抓。
   const { currentData: data, isError, refetch } = useGetIncomeMonthQuery(month, {
@@ -83,8 +78,11 @@ export default function IncomeCalendar({
     [data, locationId]
   );
   const taken = useMemo(() => lessons.filter((l) => l.taken), [lessons]);
-  const keepers = useMemo(() => data?.keepers ?? [], [data]);
-  const keeperIds = keepers.map((k) => k.locationId);
+  const money: MoneyKeepers = useMemo(
+    () => ({ keepers: data?.keepers ?? [], canReceiveFor: data?.canReceiveFor ?? [] }),
+    [data]
+  );
+  const behalf = cards.filter((c) => c.onBehalf);
   const myTeacherId = data?.myTeacherId ?? null;
 
   const entries = useMemo(() => {
@@ -93,35 +91,43 @@ export default function IncomeCalendar({
       for (const [date, rows] of groupByDate(cards)) {
         days.set(
           date,
-          cardGroups(rows, keepers).map((g) => ({
+          cardGroups(rows, money.keepers).map((g) => ({
             key: g.key,
             label: g.label,
             amount: formatMoney(g.amount),
-            className: CARD_TONE[g.tone],
+            style: g.solid ? tones.solid(g.locationId) : tones.hollow(g.locationId),
           }))
         );
       }
       return days;
     }
     for (const [date, rows] of groupByDate(lessons)) {
-      const list: DayEntry[] =
-        tab === "pay"
-          ? payRows(rows, myTeacherId).map((p) => ({
-              key: String(p.teacherId),
-              label: p.name,
-              amount: formatMoney(p.amount),
-              className: p.teacherId === myTeacherId ? "bg-primary-100 text-primary-900" : "bg-primary-900 text-white",
-            }))
-          : rows.map((l) => ({
-              key: String(l.periodId),
-              label: l.lessonName,
-              amount: l.taken ? formatMoney(l.revenue) : null,
-              style: l.taken ? danceStyleMeta(l.danceStyle).chip : undefined,
-            }));
+      // 同一天先排完一個分部再排下一個，顏色才不會跳來跳去。
+      const list = byLocation(rows, tones.order).flatMap(({ location, items }): DayEntry[] => {
+        const key = location?.id ?? "none";
+        if (tab !== "pay") {
+          return items.map((l) => ({
+            key: String(l.periodId),
+            label: l.lessonName,
+            amount: l.taken ? formatMoney(l.revenue) : null,
+            status: "還沒點名",
+            style: l.taken ? tones.solid(location?.id) : undefined,
+          }));
+        }
+        const paid: DayEntry[] = payRows(items, myTeacherId).map((p) => ({
+          key: `${key}-${p.teacherId}`,
+          label: p.name,
+          amount: formatMoney(p.amount),
+          style: tones.solid(location?.id),
+        }));
+        return items.some((l) => l.taken && !l.split)
+          ? [...paid, { key: `${key}-unsplit`, label: `${location?.name ?? ""}未設分潤`, amount: null }]
+          : paid;
+      });
       if (list.length > 0) days.set(date, list);
     }
     return days;
-  }, [tab, lessons, cards, keepers, myTeacherId]);
+  }, [tab, lessons, cards, money, myTeacherId, tones]);
 
   const monthPay = payRows(taken, myTeacherId);
   const headline =
@@ -150,7 +156,18 @@ export default function IncomeCalendar({
               setLocationId(value === "all" ? null : Number(value));
               setOpenDate(null);
             }}
-            options={[{ value: "all", label: "所有" }, ...locations.map((l) => ({ value: String(l.id), label: l.name }))]}
+            options={[
+              { value: "all", label: "所有" },
+              ...locations.map((l) => ({
+                value: String(l.id),
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <LocationDot id={l.id} />
+                    {l.name}
+                  </span>
+                ),
+              })),
+            ]}
           />
         )}
       </div>
@@ -197,17 +214,19 @@ export default function IncomeCalendar({
         )}
       </div>
 
-      {tab === "card" && unpaidCount > 0 && (
-        <button
-          type="button"
-          onClick={onOpenUnpaid}
-          className="-mx-3 -mt-2 mb-1 flex min-h-11 cursor-pointer items-center gap-1 self-start rounded-xl px-3 text-left text-[15px] font-semibold text-warning-800 outline-none hover:bg-warning-100 focus-visible:ring-[3px] focus-visible:ring-primary-300"
-        >
-          <span className="tabular-nums">
-            {unpaidCount} 張課卡還沒收款，共 ${formatMoney(unpaidTotal)}
-          </span>
-          <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
-        </button>
+      {tab === "card" && (unpaidCount > 0 || behalf.length > 0) && (
+        <div className="-mx-3 -mt-2 mb-1 flex flex-wrap">
+          {behalf.length > 0 && (
+            <NoticeButton onClick={() => setHandoverOpen(true)}>
+              {behalf.length} 張代收還沒轉交，共 ${formatMoney(sumBy(behalf, (c) => c.finalPrice))}
+            </NoticeButton>
+          )}
+          {unpaidCount > 0 && (
+            <NoticeButton onClick={onOpenUnpaid}>
+              {unpaidCount} 張課卡還沒收款，共 ${formatMoney(unpaidTotal)}
+            </NoticeButton>
+          )}
+        </div>
       )}
 
       {!data ? (
@@ -231,9 +250,9 @@ export default function IncomeCalendar({
           onOpen={setOpenDate}
           footer={
             tab === "card" ? (
-              <CardMonth cards={cards} keepers={keepers} month={month} />
-            ) : tab === "pay" && monthPay.length === 0 ? (
-              <p className="mt-3 text-[13px] text-ink-3">這個月還沒有要付的錢。在課程頁設好分潤、點完名就會出現。</p>
+              <CardMonth cards={cards} money={money} month={month} />
+            ) : tab === "pay" ? (
+              <PayMonth taken={taken} myTeacherId={myTeacherId} />
             ) : null
           }
         />
@@ -256,25 +275,70 @@ export default function IncomeCalendar({
           tab={tab}
           lessons={lessons.filter((l) => l.date === openDate)}
           cards={cards.filter((c) => c.date === openDate)}
-          keeperIds={keeperIds}
+          money={money}
           myTeacherId={myTeacherId}
           onClose={() => setOpenDate(null)}
         />
       )}
+      {handoverOpen && <HandoverSheet cards={behalf} money={money} onClose={() => setHandoverOpen(false)} />}
     </div>
   );
 }
 
+const NoticeButton = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className="flex min-h-11 cursor-pointer items-center gap-1 rounded-xl px-3 text-left text-[15px] font-semibold text-warning-800 outline-none hover:bg-neutral-100 focus-visible:ring-[3px] focus-visible:ring-primary-300"
+  >
+    <span className="tabular-nums">{children}</span>
+    <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
+  </button>
+);
+
+/** 付老師月曆下面：這個月每個分部要付誰多少，和還沒設分潤（所以名單上看不到老師）的課。 */
+const PayMonth = ({ taken, myTeacherId }: { taken: IncomeLesson[]; myTeacherId: number | null }) => {
+  const tones = useLocationTones();
+  if (taken.length === 0) return <p className="mt-3 text-[13px] text-ink-3">這個月還沒有點過名的課。</p>;
+  return (
+    <section aria-label="這個月付給誰" className="mt-6 grid gap-4 lg:grid-cols-2">
+      {byLocation(taken, tones.order).map(({ location, items }) => {
+        const unsplit = [...new Map(items.filter((l) => !l.split).map((l) => [l.lessonId, l])).values()];
+        const pay = payRows(items, myTeacherId);
+        return (
+          <div key={location?.id ?? "none"} className="rounded-2xl border border-line px-4 py-3">
+            <h2 className="flex items-center gap-2 text-[15px] font-semibold text-ink">
+              <LocationDot id={location?.id} />
+              {location?.name ?? "未設分部"}這個月付給
+            </h2>
+            <ul className="mt-1">
+              {pay.map((p) => (
+                <li key={p.teacherId} className="flex min-h-9 items-center justify-between gap-3 text-[15px] text-ink">
+                  {p.name}
+                  <b className="font-semibold tabular-nums">${formatMoney(p.amount)}</b>
+                </li>
+              ))}
+            </ul>
+            {unsplit.length > 0 && (
+              <p className="text-[13px] leading-6 text-ink-3">
+                還沒設分潤，看不到要付誰：
+                {unsplit.map((l) => (
+                  <Link key={l.lessonId} href={`/lessons/${l.lessonId}`} className="mr-3 inline-block font-medium text-primary-800 hover:underline">
+                    {l.lessonName}
+                  </Link>
+                ))}
+              </p>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+};
+
 /** 課卡月曆下面：這個月的錢在誰手上，和整個月一筆一筆的明細。 */
-const CardMonth = ({
-  cards,
-  keepers,
-  month,
-}: {
-  cards: IncomeCard[];
-  keepers: { locationId: number; locationName: string; name: string }[];
-  month: string;
-}) => {
+const CardMonth = ({ cards, money, month }: { cards: IncomeCard[]; money: MoneyKeepers; month: string }) => {
+  const tones = useLocationTones();
   if (cards.length === 0) return <p className="mt-3 text-[15px] text-ink-3">這個月沒有人買課卡。</p>;
 
   const downloadCsv = () => {
@@ -293,8 +357,12 @@ const CardMonth = ({
   return (
     <>
       <ul className="mt-3 flex flex-wrap gap-2" aria-label="課卡的錢在誰手上">
-        {cardGroups(cards, keepers).map((g) => (
-          <li key={g.key} className={cn("rounded-lg px-2.5 py-1 text-[14px]", CARD_TONE[g.tone])}>
+        {cardGroups(cards, money.keepers).map((g) => (
+          <li
+            key={g.key}
+            className="rounded-lg border border-transparent px-2.5 py-1 text-[14px]"
+            style={g.solid ? tones.solid(g.locationId) : tones.hollow(g.locationId)}
+          >
             {g.label} <b className="font-semibold tabular-nums">${formatMoney(g.amount)}</b>
           </li>
         ))}
@@ -312,7 +380,7 @@ const CardMonth = ({
         {[...groupByDate(cards)].map(([date, rows]) => (
           <div key={date} className="mt-3">
             <h3 className="text-[13px] font-medium tabular-nums text-ink-3">{formatDayLabel(date)}</h3>
-            <CardRows cards={rows} keeperIds={keepers.map((k) => k.locationId)} />
+            <CardRows cards={rows} money={money} />
           </div>
         ))}
       </section>

@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import { asHeldNow, cardHolderSelect } from "@/lib/cardHolder";
 import { cardRootsOf } from "@/lib/cardOrigin";
 import { formatCardSerial } from "@/lib/cardSerial";
 import { danceStyleSummarySelect } from "@/lib/danceStyles";
@@ -6,6 +7,7 @@ import { periodRevenue } from "@/lib/income";
 import { parseLocationBook } from "@/lib/locationBook";
 import { locationSummarySelect, type LocationSummary } from "@/lib/locations";
 import { computeSplit, parseRevenueSplit } from "@/lib/revenueSplit";
+import { canReceiveFor } from "@/service/cardHandover";
 import { parseTaipeiMonthRange, toTaipeiDateKey, toTaipeiMonthKey, toTaipeiTime } from "@/lib/taipei-date";
 import { enrollmentCoversIndex, termPerSession } from "@/lib/termEnrollment";
 
@@ -23,7 +25,7 @@ export type PayKind = "card" | "dropIn" | "term" | "none";
  *   還沒上過課就看學生最近上課的分部，都沒有是 null。
  * 沒開帳的分部不標——還不知道錢該在誰那裡。
  */
-export async function getIncomeMonth(classroomId: number, userId: number, month: string) {
+export async function getIncomeMonth(classroomId: number, userId: number, role: string, month: string) {
   const { start, end } = parseTaipeiMonthRange(month);
 
   const [locations, me, periods, purchases, firstPeriod, firstCard] = await Promise.all([
@@ -70,7 +72,7 @@ export async function getIncomeMonth(classroomId: number, userId: number, month:
         createdAt: true,
         finalPrice: true,
         serialNumber: true,
-        ...payerSelect,
+        ...cardHolderSelect,
         card: { select: { name: true } },
         student: {
           select: {
@@ -133,7 +135,7 @@ export async function getIncomeMonth(classroomId: number, userId: number, month:
       select: {
         id: true,
         origin: true,
-        ...payerSelect,
+        ...cardHolderSelect,
         convertedFrom: { select: { id: true } },
         transferredFrom: { select: { id: true } },
       },
@@ -150,7 +152,7 @@ export async function getIncomeMonth(classroomId: number, userId: number, month:
       },
     }),
   ]);
-  const rootsOf = cardRootsOf(allCards);
+  const rootsOf = cardRootsOf(allCards.map(asHeldNow));
   const termByLesson = new Map(termLessons.map((l) => [l.id, l]));
 
   const lessons = periods.map((period) => {
@@ -225,7 +227,8 @@ export async function getIncomeMonth(classroomId: number, userId: number, month:
   });
 
   const cards = purchases.map((card) => {
-    const own = card.isPaid ? keepers.filter((k) => k.userId === card.paidByUserId) : [];
+    const holderId = asHeldNow(card).paidByUserId;
+    const own = card.isPaid ? keepers.filter((k) => k.userId === holderId) : [];
     const used =
       (card.attendanceRecords[0] ?? card.student.attendanceRecords[0])?.lessonPeriod.lesson.location ?? null;
     const location = own.length > 0 ? (own.find((k) => k.location.id === used?.id) ?? own[0]).location : used;
@@ -238,9 +241,12 @@ export async function getIncomeMonth(classroomId: number, userId: number, month:
       serial: formatCardSerial(card.serialNumber),
       finalPrice: card.finalPrice,
       isPaid: card.isPaid,
+      receiverId: card.isPaid ? card.paidByUserId : null,
       receiver: card.isPaid ? (card.paidBy?.name ?? null) : null,
+      /** 代收的錢後來交給了誰。 */
+      handedTo: card.handedTo && card.handedAt ? { userId: card.handedToUserId!, name: card.handedTo.name, date: toTaipeiDateKey(card.handedAt) } : null,
       location,
-      /** 收錢的人不是任何分部的帳主：要轉交給 `location`。 */
+      /** 錢還在別人手上（收的人不是任何分部的帳主、也還沒交出來）：要轉交給 `location`。 */
       onBehalf: card.isPaid && card.finalPrice > 0 && keepers.length > 0 && own.length === 0,
     };
   });
@@ -251,7 +257,9 @@ export async function getIncomeMonth(classroomId: number, userId: number, month:
     /** 有資料的第一個月，月份往前切到這裡為止。 */
     firstMonth: firsts.sort()[0] ?? month,
     myTeacherId: me?.id ?? null,
-    keepers: keepers.map((k) => ({ locationId: k.location.id, locationName: k.location.name, name: k.name })),
+    keepers: keepers.map((k) => ({ locationId: k.location.id, locationName: k.location.name, userId: k.userId, name: k.name })),
+    /** 登入的人可以替誰按「收到了」；空的＝不能按。 */
+    canReceiveFor: canReceiveFor([...new Set(keepers.map((k) => k.userId))], userId, role),
     lessons,
     cards,
   };

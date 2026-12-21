@@ -16,6 +16,7 @@ const { mockAuth } = vi.hoisted(() => ({ mockAuth: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ decodeAuthToken: mockAuth }));
 
 import { GET } from "@/app/api/income/month/[month]/route";
+import { POST as receive, DELETE as undo } from "@/app/api/student-cards/handover/route";
 import { GET as getSessionMonth } from "@/app/api/income/session-monthly/[month]/route";
 
 const at = (date: string) => new Date(`${date}T20:00:00+08:00`);
@@ -153,6 +154,67 @@ describe("GET /api/income/month/:month", () => {
     expect([of("尚收").location?.name, of("尚收").onBehalf]).toEqual(["高雄", false]);
     expect([of("代收").location?.name, of("代收").onBehalf, of("代收").receiver]).toEqual(["高雄", true, "Serena"]);
     expect([of("新人").location, of("新人").onBehalf]).toEqual([null, true]);
+  });
+
+  describe("代收轉交", () => {
+    const hand = async (method: "POST" | "DELETE", body: object) => {
+      const res = await (method === "POST" ? receive : undo)(
+        new Request("http://test/api", { method, body: JSON.stringify(body) }),
+        routeParams({})
+      );
+      return { status: res.status, code: ((await res.json()) as { code?: string }).code };
+    };
+    const login = (userId: number, role: string) => mockAuth.mockResolvedValue({ userId, classroomId, role });
+    let held: number;
+    beforeEach(async () => {
+      await keepKaohsiung();
+      const lesson = (await createLesson(classroomId, { name: "Salsa", locationId: kaohsiung })).lesson.id;
+      const s = await student("代收");
+      held = (await buy(s, helperId)).id;
+      await attend((await addPeriod(lesson, "2026-12-03")).id, s, held);
+    });
+    const only = async () => {
+      const { cards, lessons } = (await get()).body;
+      const c = cards.find((x) => x.id === held)!;
+      return [c.location?.name, c.onBehalf, c.receiver, c.handedTo?.name ?? null, lessons[0].students[0].flag];
+    };
+
+    it("收到後算管錢的人的，還看得到當初誰收；可以改回來", async () => {
+      expect(await only()).toEqual(["高雄", true, "Serena", null, "Serena 收"]);
+      login(seanId, "assistant");
+      expect((await get()).body.canReceiveFor).toEqual([seanId]);
+      expect((await hand("POST", { studentCardIds: [held], toUserId: seanId })).status).toBe(200);
+      expect(await only()).toEqual(["高雄", false, "Serena", "Sean", null]);
+      expect(await prisma.event.count({ where: { title: "代收轉交", resourceId: held } })).toBe(1);
+      expect(await hand("POST", { studentCardIds: [held], toUserId: seanId })).toEqual({ status: 400, code: "NOT_ON_BEHALF" });
+
+      expect((await hand("DELETE", { studentCardIds: [held] })).status).toBe(200);
+      expect((await only())[1]).toBe(true);
+    });
+
+    it("只有管理員和管錢的人自己能按；只能交給管錢的人", async () => {
+      login(helperId, "assistant");
+      expect((await get()).body.canReceiveFor).toEqual([]);
+      expect((await hand("POST", { studentCardIds: [held], toUserId: seanId })).status).toBe(403);
+      login(seanId, "assistant");
+      expect((await hand("POST", { studentCardIds: [held], toUserId: ownerId })).status).toBe(403);
+      login(ownerId, "owner");
+      expect((await hand("POST", { studentCardIds: [held], toUserId: helperId })).code).toBe("INVALID_RECEIVER");
+      expect((await hand("POST", { studentCardIds: [held], toUserId: seanId })).status).toBe(200);
+      login(helperId, "assistant");
+      expect((await hand("DELETE", { studentCardIds: [held] })).status).toBe(403);
+    });
+
+    it("還沒付款、管錢的人自己收的、別間教室的都不能按，整批不寫", async () => {
+      const s = await student("其他");
+      for (const id of [(await buy(s, null)).id, (await buy(s, seanId)).id]) {
+        expect((await hand("POST", { studentCardIds: [held, id], toUserId: seanId })).code).toBe("NOT_ON_BEHALF");
+      }
+      const other = await createClassroom({ email: "other@test.local" });
+      const theirs = await createStudentCard((await createStudent(other.id)).id, (await createCard(other.id)).id);
+      expect((await hand("POST", { studentCardIds: [held, theirs.id], toUserId: seanId })).status).toBe(404);
+      expect((await only())[1]).toBe(true);
+    });
   });
 
   it("does not leak another classroom and rejects a bad month", async () => {

@@ -8,7 +8,16 @@ const incomeApi = api.injectEndpoints({
       query: (month) => `income/month/${month}`,
       providesTags: ["StudentCard", "Lesson", "Location"],
     }),
+    /** 代收的課卡錢收到了。 */
+    receiveCards: builder.mutation<{ ok: boolean }, { studentCardIds: number[]; toUserId: number }>({
+      query: (body) => ({ url: "student-cards/handover", method: "POST", body }),
+      invalidatesTags: ["StudentCard"],
+    }),
+    undoReceiveCards: builder.mutation<{ ok: boolean }, { studentCardIds: number[] }>({
+      query: (body) => ({ url: "student-cards/handover", method: "DELETE", body }),
+      invalidatesTags: ["StudentCard"],
+    }),
   }),
 });
 
-export const { useGetIncomeMonthQuery } = incomeApi;
+export const { useGetIncomeMonthQuery, useReceiveCardsMutation, useUndoReceiveCardsMutation } = incomeApi;

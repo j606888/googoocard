@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { badRequest, notFound } from "@/lib/apiError";
+import { asHeldNow, cardHolderSelect } from "@/lib/cardHolder";
 import { cardRootsOf } from "@/lib/cardOrigin";
 import { formatCardSerial } from "@/lib/cardSerial";
 import {
@@ -19,13 +20,6 @@ import { periodIncomes } from "@/service/lessonStats";
 
 /** 別人收的卡：這個分部最近幾天內用過才列進「課卡」，太久沒來的當作不存在。 */
 const RECENT_DAYS = 90;
-
-const paymentSelect = {
-  isPaid: true,
-  paidAt: true,
-  paidByUserId: true,
-  paidBy: { select: { name: true } },
-} as const;
 
 type Payment = { isPaid: boolean; paidAt: Date | null; paidByUserId: number | null; paidBy: { name: string } | null };
 
@@ -100,7 +94,7 @@ export async function getLocationBook(locationId: number, classroomId: number) {
     lesson: { classroomId, locationId },
   };
 
-  const [periods, incomes, dropIns, enrollments, allCards, recent] = await Promise.all([
+  const [periods, incomes, dropIns, enrollments, storedCards, recent] = await Promise.all([
     prisma.lessonPeriod.findMany({
       where: periodWhere,
       orderBy: [{ startTime: "asc" }, { id: "asc" }],
@@ -162,7 +156,7 @@ export async function getLocationBook(locationId: number, classroomId: number) {
         totalSessions: true,
         remainingSessions: true,
         expiredAt: true,
-        ...paymentSelect,
+        ...cardHolderSelect,
         card: { select: { name: true } },
         student: { select: { id: true, name: true } },
         convertedFrom: { select: { id: true } },
@@ -186,7 +180,8 @@ export async function getLocationBook(locationId: number, classroomId: number) {
   const classOf = (lesson: { name: string; group: { name: string } | null }) => lesson.group?.name ?? lesson.name;
   const counted = (lessonId: number, date: string) => date >= lessonStart(config, lessonId);
 
-  // ---- 每張卡是誰收的錢 ----
+  // ---- 每張卡是誰收的錢（代收的已經交過來，就算交過來那天收的）----
+  const allCards = storedCards.map(asHeldNow);
   const isOwners = (p: Payment) => p.isPaid && p.paidByUserId === config.ownerUserId && p.paidAt !== null && p.paidAt >= start;
   const holderOf = (p: Payment) => {
     if (!p.isPaid) return "還沒付款";

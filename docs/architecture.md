@@ -401,13 +401,15 @@ Classroom（頂層容器，所有實體都屬於一間教室）
 
 ### 收入頁（2026-12-22 改版）
 
-四個分頁：課程／課卡／付老師各一本大月曆（點一天滑出抽屜 `DaySheet`），總表是每週表（依課程／依分潤／依星期）。分部直接按（所有／台南／高雄…），記在 `localStorage`，四個分頁都跟著篩。
+四個分頁：課程／課卡／付老師各一本大月曆（點一天滑出抽屜 `DaySheet`），總表是每週表（先分分部、各有小計，裡面再依課程／分潤／星期）。分部直接按（所有／台南／高雄…），記在 `localStorage`，四個分頁都跟著篩。
 
 - 資料一個月一包：`GET /api/income/month/[month]`（`src/service/incomeMonth.ts`）——每一堂的收入、分潤（`computeSplit`）、每個學生多少錢，加上這個月賣的課卡。畫面的加總在 `src/features/income/incomeInsights.ts`，切分頁、切分部不再打 API。
 - 每堂收入 = 每個學生的金額加總，等於 `periodRevenue` + `termRevenueByPeriod`（整期沒來的人也列一列、照算）。還沒點名的堂只列名稱、不算錢。
+- **顏色只代表分部**（`useLocationTones`：照分部排序，第一個綠、第二個橘…），不代表舞種。實心＝錢在管錢的人手上，空心＝還沒到（代收、還沒收款、還沒點名）。滑過去只畫外框、不換底色。
 - **哪個分部的錢歸誰**看分部帳的 `Location.book.ownerUserId`：上這個分部的課、錢卻不是他收的 → 學生標黃（「Sean 收」）；還沒付款一律標。沒開帳的分部不標。轉換／轉讓的卡往回找原卡的收款人（`src/lib/cardOrigin.ts`）。
 - **課卡歸哪個分部**：帳主收的算他的分部（不管在哪裡用）；其他人收的是代收（`onBehalf`），歸這張卡第一次上課的分部，還沒用過就看學生最近上課的分部，都沒有 → 「分部待確認」。
-- 付老師 = 分潤裡有 `teacherId` 的步驟，跟老師頁薪資同一套規則；沒設分潤的課不算、不猜。
+- **代收轉交**（`src/service/cardHandover.ts`，`POST／DELETE /api/student-cards/handover`）：`StudentCard.paidByUserId` 永遠是跟學生收錢的人；交給管錢的人之後另記 `handedToUserId`／`handedAt`，並寫一筆學生動態。管理員可以替每個帳主記，帳主自己（不管角色）只能記自己收到；可以改回來。判斷「錢現在在誰手上」一律先過 `asHeldNow()`（`src/lib/cardHolder.ts`）；分部帳把它算成交過來那天的收入。目前只有課卡，單堂和整期的代收還沒有。
+- 付老師 = 分潤裡有 `teacherId` 的步驟，跟老師頁薪資同一套規則；沒設分潤的課不算、不猜，但會列出來連到課程頁。分部各付各的，同一位老師教兩個分部會分兩筆。
 - 舊的 `income/daily-summary*`、`session-monthly`、`card-monthly` 收入頁已不用，見 roadmap P3-4。
 
 ## LINE（只給學生用，2026-10）

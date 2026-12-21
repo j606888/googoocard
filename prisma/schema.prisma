@@ -84,6 +84,7 @@ model User {
   memberships                Membership[]
   purchasedStudentCards      StudentCard[]            @relation("PurchasedStudentCards")
   confirmedStudentCards      StudentCard[]            @relation("ConfirmedStudentCards")
+  handedStudentCards         StudentCard[]            @relation("HandedStudentCards")
   confirmedDropIns           DropInCharge[]           @relation("ConfirmedDropIns")
   currentClassroomId         Int?
   currentClassroom           Classroom?               @relation(fields: [currentClassroomId], references: [id])
@@ -295,6 +296,11 @@ model StudentCard {
   // 收款人：錢現在在誰手上（確認付款時可改選其他老師）。
   paidByUserId      Int?
   paidBy            User?              @relation("ConfirmedStudentCards", fields: [paidByUserId], references: [id])
+  // 代收轉交：收款人不是管錢的人時，錢後來交給了誰、哪天。null = 還沒交（或不用交）。
+  // 只有 src/service/cardHandover.ts 會寫；判斷錢現在在誰手上用 src/lib/cardHolder.ts。
+  handedToUserId    Int?
+  handedTo          User?              @relation("HandedStudentCards", fields: [handedToUserId], references: [id])
+  handedAt          DateTime?
   paymentMethod     PaymentMethod?
   paymentReference  String? // 轉帳末五碼，選填
   attendanceRecords AttendanceRecord[]

@@ -9,21 +9,24 @@ import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { formatDayLabel } from "./calendarUtils";
 import CardRows from "./CardRows";
-import { flaggedStudents, otherShares, payRows, sumBy } from "./incomeInsights";
-import type { IncomeCard, IncomeLesson, IncomeStudent, IncomeTab } from "./types";
+import { byLocation, flaggedStudents, otherShares, payRows, sumBy } from "./incomeInsights";
+import LocationDot from "./LocationDot";
+import type { IncomeCard, IncomeLesson, IncomeStudent, IncomeTab, MoneyKeepers } from "./types";
+import { useLocationTones } from "./useLocationTones";
 
 const KIND_LABEL = { card: "課卡", dropIn: "單堂", term: "整期", none: "還沒扣卡" } as const;
 
 /**
  * 點日曆上的一天滑出來的抽屜，內容跟著分頁：課程（每堂怎麼分、每個學生多少）、
- * 課卡（誰收的、歸哪個分部）、付老師（點老師 → 那天的明細，排成可以直接截圖的樣子）。
+ * 課卡（誰收的、歸哪個分部、代收的錢到了沒）、付老師（分部各一本帳；點老師 → 那天的明細，
+ * 排成可以直接截圖的樣子）。
  */
 const DaySheet = ({
   date,
   tab,
   lessons,
   cards,
-  keeperIds,
+  money,
   myTeacherId,
   onClose,
 }: {
@@ -31,14 +34,16 @@ const DaySheet = ({
   tab: Exclude<IncomeTab, "table">;
   lessons: IncomeLesson[];
   cards: IncomeCard[];
-  keeperIds: number[];
+  money: MoneyKeepers;
   myTeacherId: number | null;
   onClose: () => void;
 }) => {
-  const [teacherId, setTeacherId] = useState<number | null>(null);
+  const [picked, setPicked] = useState<{ locationId: number | null; teacherId: number } | null>(null);
+  const { order } = useLocationTones();
   const taken = lessons.filter((l) => l.taken);
-  const pay = payRows(taken, myTeacherId);
-  const slip = tab === "pay" ? pay.find((p) => p.teacherId === teacherId) : undefined;
+  const payByLocation = byLocation(taken, order).map((group) => ({ ...group, pay: payRows(group.items, myTeacherId) }));
+  const slipGroup = picked && payByLocation.find((g) => (g.location?.id ?? null) === picked.locationId);
+  const slip = slipGroup?.pay.find((p) => p.teacherId === picked?.teacherId);
 
   return (
     <ResponsiveDialog
@@ -50,7 +55,7 @@ const DaySheet = ({
     >
       <header className="flex items-center gap-1 px-5 pb-1 pt-4 lg:px-6">
         {slip && (
-          <Button variant="ghost" size="icon" className="-ml-3" aria-label="回到這天" onClick={() => setTeacherId(null)}>
+          <Button variant="ghost" size="icon" className="-ml-3" aria-label="回到這天" onClick={() => setPicked(null)}>
             <ChevronLeft />
           </Button>
         )}
@@ -65,8 +70,8 @@ const DaySheet = ({
         {tab === "lesson" && (
           <>
             <Total label="課程收入" amount={sumBy(taken, (l) => l.revenue)} />
-            <ul className="divide-y divide-line">
-              {lessons.map((lesson) => (
+            <ul className="space-y-3">
+              {byLocation(lessons, order).flatMap((group) => group.items).map((lesson) => (
                 <LessonRow key={lesson.periodId} lesson={lesson} startOpen={lessons.length === 1} />
               ))}
             </ul>
@@ -75,15 +80,15 @@ const DaySheet = ({
         {tab === "card" && (
           <>
             <Total label={`賣出 ${cards.length} 張`} amount={sumBy(cards, (c) => c.finalPrice)} />
-            <CardRows cards={cards} keeperIds={keeperIds} />
+            <CardRows cards={cards} money={money} />
           </>
         )}
         {tab === "pay" && !slip && (
-          <PayDay taken={taken} pay={pay} myTeacherId={myTeacherId} onPick={setTeacherId} />
+          <PayDay groups={payByLocation} myTeacherId={myTeacherId} onPick={setPicked} />
         )}
         {slip && (
           <>
-            <Total label="這天分到" amount={slip.amount} />
+            <Total label={slipGroup?.location ? `${slipGroup.location.name} · 這天分到` : "這天分到"} amount={slip.amount} />
             {slip.lessons.map(({ lesson, amount, formulas }) => (
               <section key={lesson.periodId} className="mt-2 border-t border-line pt-3">
                 <h3 className="flex justify-between gap-3 text-[15px] font-semibold text-ink">
@@ -109,6 +114,17 @@ const Total = ({ label, amount }: { label: string; amount: number }) => (
     <span className="block text-[13px] text-ink-3">{label}</span>
     <span className="text-[32px] font-semibold leading-10 tabular-nums text-ink">${formatMoney(amount)}</span>
   </p>
+);
+
+/** 明細的一小段：左邊寫這段是什麼、右邊是小計，下面一列一列加起來就是它。 */
+const Part = ({ title, amount, children }: { title: string; amount: number; children: ReactNode }) => (
+  <div className="border-t border-line px-4 pb-3 pt-3">
+    <h4 className="mb-1 flex items-baseline justify-between gap-2 text-[13px] font-semibold text-ink-2">
+      {title}
+      <span className="tabular-nums">共 ${formatMoney(amount)}</span>
+    </h4>
+    {children}
+  </div>
 );
 
 const Line = ({ label, note, amount }: { label: ReactNode; note?: string; amount: number }) => (
@@ -153,111 +169,162 @@ const FlagNote = ({ lessons }: { lessons: IncomeLesson[] }) => {
   );
 };
 
+/**
+ * 一堂課一張卡片，展開的明細都在同一個框裡：先是錢從哪些學生來、再是分給誰，
+ * 兩段的小計都等於右上角那個數字。
+ */
 const LessonRow = ({ lesson, startOpen }: { lesson: IncomeLesson; startOpen: boolean }) => {
   const [open, setOpen] = useState(startOpen);
-  const meta = [
-    lesson.time,
-    lesson.location?.name,
-    lesson.taken ? `${lesson.attendeeCount} 人到` : "還沒點名",
-  ].filter(Boolean).join(" · ");
   const title = (
     <span className="min-w-0 flex-1">
-      <span className="block truncate text-[15px] font-medium text-ink">{lesson.lessonName}</span>
-      <span className="block text-[13px] tabular-nums text-ink-3">{meta}</span>
+      <span className="block truncate text-[16px] font-semibold text-ink">{lesson.lessonName}</span>
+      <span className="flex items-center gap-1.5 text-[13px] tabular-nums text-ink-3">
+        {lesson.location && (
+          <>
+            <LocationDot id={lesson.location.id} />
+            {`${lesson.location.name} · `}
+          </>
+        )}
+        {`${lesson.time} · ${lesson.taken ? `${lesson.attendeeCount} 人到` : "還沒點名"}`}
+      </span>
     </span>
   );
-  if (!lesson.taken) return <li className="flex min-h-14 items-center py-2">{title}</li>;
+  const box = "overflow-hidden rounded-2xl border border-line bg-white";
+  if (!lesson.taken) return <li className={cn(box, "flex min-h-16 items-center px-4 py-2.5")}>{title}</li>;
 
   const pending = lesson.students.some((s) => s.kind === "none");
   return (
-    <li>
+    <li className={box}>
       <button
         type="button"
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="-mx-2 flex min-h-14 w-[calc(100%+1rem)] cursor-pointer items-center gap-2 rounded-xl px-2 py-2 text-left outline-none hover:bg-primary-50 focus-visible:ring-[3px] focus-visible:ring-primary-300"
+        onClick={(event) => {
+          // 滑鼠點完放掉焦點，免得之後按鍵冒出一圈框（同 SegmentedTabs）。
+          if (event.detail !== 0) event.currentTarget.blur();
+          setOpen(!open);
+        }}
+        className="flex min-h-16 w-full cursor-pointer items-center gap-2 rounded-2xl px-4 py-2.5 text-left outline-none hover:bg-neutral-50 focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-primary-300"
       >
         {title}
-        <span className="text-[17px] font-semibold tabular-nums text-ink">${formatMoney(lesson.revenue)}</span>
+        <span className="text-[19px] font-semibold tabular-nums text-ink">${formatMoney(lesson.revenue)}</span>
         <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 text-ink-3 transition-transform", open && "rotate-180")} />
       </button>
       {open && (
-        <div className="pb-4">
+        <>
+          <Part title={`學生付的（${lesson.students.length} 位）`} amount={lesson.revenue}>
+            <StudentRows students={lesson.students} />
+            {pending && (
+              <Link
+                href={`/lessons/${lesson.lessonId}/periods/${lesson.periodId}/check-success`}
+                className="inline-flex min-h-11 items-center text-[13px] font-semibold text-primary-800 hover:underline lg:min-h-9"
+              >
+                回到該堂點名頁扣卡
+              </Link>
+            )}
+          </Part>
           {lesson.split ? (
-            <ul className="rounded-xl bg-surface px-3.5 py-2">
-              {lesson.split.lines.map((line, i) => (
-                <Line key={i} label={line.label} note={line.formula} amount={line.amount} />
-              ))}
-              <Line label={lesson.split.remainder.label} note="剩下的" amount={lesson.split.remainder.amount} />
-            </ul>
+            <Part title="分給" amount={lesson.revenue}>
+              <ul>
+                {lesson.split.lines.map((line, i) => (
+                  <Line key={i} label={line.label} note={line.formula} amount={line.amount} />
+                ))}
+                <Line label={lesson.split.remainder.label} note="剩下的" amount={lesson.split.remainder.amount} />
+              </ul>
+            </Part>
           ) : (
-            <p className="text-[13px] text-ink-3">
-              這門課還沒設分潤。
+            <p className="border-t border-line px-4 py-3 text-[13px] text-ink-3">
+              還沒設分潤，所以不知道要分給誰。
               <Link href={`/lessons/${lesson.lessonId}`} className="font-medium text-primary-800 hover:underline">
                 去課程頁設定
               </Link>
             </p>
           )}
-          <h4 className="mb-0.5 mt-3 text-[13px] text-ink-3">學生</h4>
-          <StudentRows students={lesson.students} />
-          {pending && (
-            <Link
-              href={`/lessons/${lesson.lessonId}/periods/${lesson.periodId}/check-success`}
-              className="inline-flex min-h-11 items-center text-[13px] font-semibold text-primary-800 hover:underline lg:min-h-9"
-            >
-              回到該堂點名頁扣卡
-            </Link>
-          )}
-        </div>
+        </>
       )}
     </li>
   );
 };
 
+/** 要付的錢：一個分部一框（兩邊各付各的），還沒設分潤的課也列出來，才知道名單少了誰。 */
 const PayDay = ({
-  taken,
-  pay,
+  groups,
   myTeacherId,
   onPick,
 }: {
-  taken: IncomeLesson[];
-  pay: ReturnType<typeof payRows>;
+  groups: { location: IncomeLesson["location"]; items: IncomeLesson[]; pay: ReturnType<typeof payRows> }[];
   myTeacherId: number | null;
-  onPick: (teacherId: number) => void;
+  onPick: (picked: { locationId: number | null; teacherId: number }) => void;
 }) => {
-  const { costs, kept } = otherShares(taken);
-  const row = "flex min-h-13 items-center gap-2 border-b border-line py-2 text-[15px] text-ink";
+  const sections = groups.map((group) => {
+    const shares = otherShares(group.items);
+    return { ...group, ...shares, due: sumBy(group.pay, (p) => p.amount) + sumBy(shares.costs, (c) => c.amount) };
+  });
+  const row = "flex min-h-12 items-center gap-2 px-4 py-2 text-[15px] text-ink";
   return (
     <>
-      <Total label="要付的錢" amount={sumBy(pay, (p) => p.amount) + sumBy(costs, (c) => c.amount)} />
-      <ul className="border-t border-line">
-        {pay.map((p) => (
-          <li key={p.teacherId}>
-            <button
-              type="button"
-              onClick={() => onPick(p.teacherId)}
-              className={cn(
-                row,
-                "w-full cursor-pointer text-left outline-none hover:bg-primary-50 focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-primary-300"
-              )}
-            >
-              <span className="min-w-0 flex-1 truncate font-medium">
-                {p.name}
-                {p.teacherId === myTeacherId && <span className="ml-1.5 text-[13px] font-normal text-ink-3">你自己</span>}
-              </span>
-              <span className="text-[19px] font-semibold tabular-nums">${formatMoney(p.amount)}</span>
-              <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-ink-3" />
-            </button>
-          </li>
+      <Total label="要付的錢" amount={sumBy(sections, (s) => s.due)} />
+      <div className="space-y-3">
+        {sections.map(({ location, items, pay, costs, kept, due }) => (
+          <section key={location?.id ?? "none"} className="overflow-hidden rounded-2xl border border-line">
+            <h3 className="flex min-h-12 items-center gap-2 px-4 text-[15px] font-semibold text-ink">
+              <LocationDot id={location?.id} />
+              <span className="flex-1">{location?.name ?? "未設分部"}</span>
+              {due > 0 && <span className="tabular-nums">共 ${formatMoney(due)}</span>}
+            </h3>
+            <ul className="divide-y divide-line border-t border-line">
+              {pay.map((p) => (
+                <li key={p.teacherId}>
+                  <button
+                    type="button"
+                    onClick={() => onPick({ locationId: location?.id ?? null, teacherId: p.teacherId })}
+                    className={cn(
+                      row,
+                      "w-full cursor-pointer text-left outline-none hover:bg-neutral-50 focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-primary-300"
+                    )}
+                  >
+                    <span className="min-w-0 flex-1 truncate font-medium">
+                      {p.name}
+                      {p.teacherId === myTeacherId && <span className="ml-1.5 text-[13px] font-normal text-ink-3">你自己</span>}
+                    </span>
+                    <span className="text-[17px] font-semibold tabular-nums">${formatMoney(p.amount)}</span>
+                    <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-ink-3" />
+                  </button>
+                </li>
+              ))}
+              {costs.map((c) => (
+                <li key={c.label} className={row}>
+                  <span className="min-w-0 flex-1">{c.label}</span>
+                  <span className="mr-6 font-semibold tabular-nums">${formatMoney(c.amount)}</span>
+                </li>
+              ))}
+              {kept.map((k) => (
+                <li key={`kept-${k.label}`} className={cn(row, "text-ink-3")}>
+                  <span className="min-w-0 flex-1">留在{k.label}，不用付</span>
+                  <span className="mr-6 tabular-nums">${formatMoney(k.amount)}</span>
+                </li>
+              ))}
+              {items
+                .filter((l) => !l.split)
+                .map((l) => (
+                  <li key={l.periodId}>
+                    <Link
+                      href={`/lessons/${l.lessonId}`}
+                      className={cn(row, "outline-none hover:bg-neutral-50 focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-primary-300")}
+                    >
+                      <span className="min-w-0 flex-1 truncate">
+                        {l.lessonName}
+                        <span className="ml-1.5 text-[13px] text-ink-3">還沒設分潤</span>
+                      </span>
+                      <span className="text-[13px] font-semibold text-primary-800">去設定</span>
+                      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-ink-3" />
+                    </Link>
+                  </li>
+                ))}
+            </ul>
+          </section>
         ))}
-        {[...costs, ...kept.map((k) => ({ ...k, label: `留在${k.label}` }))].map((c) => (
-          <li key={c.label} className={row}>
-            <span className="min-w-0 flex-1">{c.label}</span>
-            <span className="font-semibold tabular-nums">${formatMoney(c.amount)}</span>
-          </li>
-        ))}
-      </ul>
-      <FlagNote lessons={taken.filter((l) => l.split)} />
+      </div>
+      <FlagNote lessons={groups.flatMap((g) => g.items).filter((l) => l.split)} />
     </>
   );
 };

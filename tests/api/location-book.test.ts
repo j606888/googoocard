@@ -157,6 +157,15 @@ describe("/api/locations/:id/book", () => {
     expect(body.entries.some((e) => e.kind === "card")).toBe(false);
   });
 
+  it("別人代收、後來交過來的卡：算交過來那天的收入", async () => {
+    await open();
+    const card = await paidCard(otherId, "2026-12-01");
+    await prisma.studentCard.update({ where: { id: card.id }, data: { handedToUserId: ownerId, handedAt: at("2026-12-10") } });
+    const { body } = await get();
+    expect(body.entries).toEqual([expect.objectContaining({ kind: "card", date: "2026-12-10", amount: 2000 })]);
+    expect(body.cards).toEqual([expect.objectContaining({ mine: true })]);
+  });
+
   it("晚一點才算的課：那天以前的課和錢都不算；沒設分潤的課不猜", async () => {
     const { lesson: sunday } = await createLesson(classroomId, { name: "Salsa", locationId: tainan });
     await open({ [sunday.id]: "2026-12-20" });

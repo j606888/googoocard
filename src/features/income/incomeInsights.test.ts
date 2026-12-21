@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cardGroups, cardsToCsv, flaggedStudents, monthWeeks, otherShares, payRows, weekRows } from "./incomeInsights";
+import { behalfByCollector, byLocation, cardGroups, cardsToCsv, flaggedStudents, monthWeeks, otherShares, payRows, weekRows } from "./incomeInsights";
 import type { IncomeCard, IncomeLesson, IncomeStudent } from "./types";
 
 const card = (overrides: Partial<IncomeCard>): IncomeCard => ({
@@ -11,7 +11,9 @@ const card = (overrides: Partial<IncomeCard>): IncomeCard => ({
   serial: "#A0425",
   finalPrice: 2000,
   isPaid: true,
+  receiverId: 1,
   receiver: "丁丁",
+  handedTo: null,
   location: { id: 1, name: "台南" },
   onBehalf: false,
   ...overrides,
@@ -71,6 +73,21 @@ it("flaggedStudents merges one student's two lessons", () => {
   expect(flaggedStudents([l, l])).toEqual([{ name: "Yoyo", flag: "Sean 收", amount: 2000 }]);
 });
 
+it("byLocation follows the location order, no location last", () => {
+  const items = [lesson({ location: null }), lesson({ location: { id: 2, name: "高雄" } }), lesson({})];
+  expect(byLocation(items, (id) => (id ? [1, 2].indexOf(id) : 9)).map((g) => g.location?.name)).toEqual(["台南", "高雄", undefined]);
+});
+
+it("behalfByCollector groups only cards not handed over yet", () => {
+  const cards = [
+    card({ onBehalf: true, receiverId: 7, receiver: "暘", finalPrice: 400 }),
+    card({ onBehalf: true, receiverId: 8, receiver: "Serena" }),
+    card({ onBehalf: true, receiverId: 8, receiver: "Serena" }),
+    card({}),
+  ];
+  expect(behalfByCollector(cards).map((g) => [g.name, g.cards.length])).toEqual([["Serena", 2], ["暘", 1]]);
+});
+
 describe("cardGroups", () => {
   const cards = [
     card({ isPaid: false }),
@@ -80,7 +97,12 @@ describe("cardGroups", () => {
   ];
   it("splits by who holds the money", () => {
     const groups = cardGroups(cards, [{ locationId: 1, name: "丁丁" }, { locationId: 2, name: "Sean" }]);
-    expect(groups.map((g) => [g.label, g.count])).toEqual([["丁丁 收", 1], ["Sean 收", 1], ["別人代收", 1], ["還沒收款", 1]]);
+    expect(groups.map((g) => [g.label, g.locationId, g.solid])).toEqual([
+      ["丁丁 收", 1, true],
+      ["Sean 收", 2, true],
+      ["別人代收", 2, false],
+      ["還沒收款", null, false],
+    ]);
   });
   it("is one group when no location has a keeper", () => {
     expect(cardGroups([card({}), card({})], []).map((g) => [g.label, g.amount])).toEqual([["已收", 4000]]);

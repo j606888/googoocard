@@ -5,6 +5,21 @@ import type { IncomeCard, IncomeLesson } from "./types";
 export const sumBy = <T>(rows: T[], pick: (row: T) => number): number =>
   rows.reduce((sum, row) => sum + pick(row), 0);
 
+/** 依分部分組，照分部的先後；沒有分部的一組排最後。 */
+export const byLocation = <T extends { location: IncomeLesson["location"] }>(
+  items: T[],
+  order: (id: number | null | undefined) => number
+) => {
+  const groups = new Map<number | null, { location: IncomeLesson["location"]; items: T[] }>();
+  for (const item of items) {
+    const key = item.location?.id ?? null;
+    const group = groups.get(key) ?? { location: item.location, items: [] };
+    group.items.push(item);
+    groups.set(key, group);
+  }
+  return [...groups.values()].sort((a, b) => order(a.location?.id) - order(b.location?.id));
+};
+
 // ---- 付老師 ----
 
 export interface PayRow {
@@ -67,34 +82,54 @@ export const flaggedStudents = (lessons: IncomeLesson[]) => {
 
 export interface CardGroup {
   key: string;
-  /** 「丁丁收」「別人代收」「還沒收款」 */
+  /** 「丁丁 收」「別人代收」「還沒收款」 */
   label: string;
-  tone: "first" | "second" | "behalf" | "unpaid" | "plain";
+  /** 顏色跟著分部；null 是灰色。 */
+  locationId: number | null;
+  /** 錢已經在管錢的人手上＝實心；代收、還沒收款＝空心。 */
+  solid: boolean;
   count: number;
   amount: number;
 }
 
 /**
- * 課卡的錢現在在誰手上：每個分部的帳主各一組、別人代收一組、還沒收款一組。
+ * 課卡的錢現在在誰手上：每個分部的帳主各一組、別人代收（各分部一組）、還沒收款一組。
  * 還沒開任何分部帳 → 只有「已收」一組。空的組不列。
  */
 export const cardGroups = (cards: IncomeCard[], keepers: { locationId: number; name: string }[]): CardGroup[] => {
-  const groups = new Map<string, CardGroup>();
-  const add = (key: string, label: string, tone: CardGroup["tone"], card: IncomeCard) => {
-    const group = groups.get(key) ?? { key, label, tone, count: 0, amount: 0 };
+  const groups = new Map<string, CardGroup & { rank: number }>();
+  const add = (key: string, rank: number, label: string, locationId: number | null, solid: boolean, card: IncomeCard) => {
+    const group = groups.get(key) ?? { key, rank, label, locationId, solid, count: 0, amount: 0 };
     group.count += 1;
     group.amount += card.finalPrice;
     groups.set(key, group);
   };
   for (const card of cards) {
-    const index = keepers.findIndex((k) => k.locationId === card.location?.id);
-    if (!card.isPaid) add("unpaid", "還沒收款", "unpaid", card);
-    else if (card.onBehalf) add("behalf", "別人代收", "behalf", card);
-    else if (index === -1) add("plain", "已收", "plain", card);
-    else add(`keeper-${index}`, `${keepers[index].name} 收`, index === 0 ? "first" : "second", card);
+    const locationId = card.location?.id ?? null;
+    const index = keepers.findIndex((k) => k.locationId === locationId);
+    const place = index === -1 ? keepers.length : index;
+    if (!card.isPaid) add("unpaid", 999, "還沒收款", null, false, card);
+    else if (card.onBehalf) add(`behalf-${locationId}`, 500 + place, "別人代收", locationId, false, card);
+    else if (index === -1) add("plain", 400, "已收", null, true, card);
+    else add(`keeper-${index}`, index, `${keepers[index].name} 收`, locationId, true, card);
   }
-  const order = (key: string) => (key.startsWith("keeper-") ? Number(key.slice(7)) : { plain: 97, behalf: 98, unpaid: 99 }[key] ?? 97);
-  return [...groups.values()].sort((a, b) => order(a.key) - order(b.key));
+  return [...groups.values()]
+    .sort((a, b) => a.rank - b.rank)
+    .map(({ key, label, locationId, solid, count, amount }) => ({ key, label, locationId, solid, count, amount }));
+};
+
+/** 還沒轉交的代收，依代收的人分組，金額大的在前。 */
+export const behalfByCollector = (cards: IncomeCard[]) => {
+  const groups = new Map<string, { key: string; name: string; cards: IncomeCard[] }>();
+  for (const card of cards) {
+    if (!card.onBehalf) continue;
+    const key = String(card.receiverId);
+    const group = groups.get(key) ?? { key, name: card.receiver ?? "沒記收款人", cards: [] };
+    group.cards.push(card);
+    groups.set(key, group);
+  }
+  const total = (g: { cards: IncomeCard[] }) => sumBy(g.cards, (c) => c.finalPrice);
+  return [...groups.values()].sort((a, b) => total(b) - total(a));
 };
 
 const csvCell = (value: string | number): string => {
@@ -114,7 +149,7 @@ export const cardsToCsv = (cards: IncomeCard[]): string => {
       c.isPaid ? "已付款" : "未付款",
       c.receiver ?? "",
       c.location?.name ?? "",
-      c.onBehalf ? "是" : "",
+      c.onBehalf ? "還沒轉交" : c.handedTo ? `已交給 ${c.handedTo.name}` : "",
     ]),
   ];
   return "\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\n");
@@ -157,7 +192,7 @@ export type TableDimension = "lesson" | "split" | "weekday";
 export interface WeekRow {
   key: string;
   label: string;
-  /** 依課程時：連到課程頁、帶舞種圓點。 */
+  /** 依課程時：連到課程頁。 */
   lesson?: IncomeLesson;
   /** 每週一格；那週沒有任何一堂是 null（畫成「–」），跟「有上課但 $0」分得開。 */
   cells: (number | null)[];

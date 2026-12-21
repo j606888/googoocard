@@ -4,12 +4,13 @@ import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { WEEKDAYS_SHORT, buildMonthGrid, formatDayLabel } from "./calendarUtils";
 
-/** 日曆格子裡的一條。`amount` 空著＝排好了還沒點名。 */
+/** 日曆格子裡的一條。`amount` 空著＝還沒有金額，`status` 說為什麼（還沒點名、未設分潤）。 */
 export interface DayEntry {
   key: string;
   label: string;
   amount: string | null;
-  className?: string;
+  status?: string;
+  /** 分部的顏色；空心的外框也從這裡來。 */
   style?: CSSProperties;
 }
 
@@ -62,7 +63,7 @@ const MonthGrid = ({
                 row.amount === null ? (
                   <span
                     key={row.key}
-                    className="mx-auto my-0.5 size-1.5 rounded-full border border-ink-3 lg:mx-0 lg:my-0 lg:size-auto lg:truncate lg:rounded-md lg:border-line lg:px-1.5 lg:text-[13px] lg:leading-[22px] lg:text-ink-3"
+                    className="mx-auto my-0.5 size-1.5 rounded-full border border-ink-3 lg:mx-0 lg:my-0 lg:size-auto lg:truncate lg:rounded-md lg:border-line lg:bg-white lg:px-1.5 lg:text-[13px] lg:leading-[22px] lg:text-ink-3"
                   >
                     <span className="sr-only lg:not-sr-only">{row.label}</span>
                   </span>
@@ -70,10 +71,7 @@ const MonthGrid = ({
                   <span
                     key={row.key}
                     style={row.style}
-                    className={cn(
-                      "flex items-baseline justify-center gap-1 rounded text-[11.5px] leading-[18px] tracking-tight lg:justify-between lg:rounded-md lg:px-1.5 lg:text-[13px] lg:leading-[22px]",
-                      row.className
-                    )}
+                    className="flex items-baseline justify-center gap-1 rounded border border-transparent text-[11.5px] leading-4 tracking-tight lg:justify-between lg:rounded-md lg:px-1.5 lg:text-[13px] lg:leading-[22px]"
                   >
                     <span className="hidden truncate lg:block">{row.label}</span>
                     <span className="font-semibold tabular-nums">{row.amount}</span>
@@ -88,11 +86,12 @@ const MonthGrid = ({
               type="button"
               onClick={() => onOpen(date)}
               aria-label={`${formatDayLabel(date)}${isToday ? " 今天" : ""}：${rows
-                .map((r) => `${r.label} ${r.amount === null ? "還沒點名" : `$${r.amount}`}`)
+                .map((r) => `${r.label} ${r.amount === null ? (r.status ?? "") : `$${r.amount}`}`)
                 .join("、")}`}
               className={cn(
                 cellClass,
-                "cursor-pointer text-left outline-none hover:bg-primary-50 focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-primary-300"
+                // 滑過去畫一圈深色框、底色不變——格子裡的顏色是分部，不能被蓋掉。
+                "cursor-pointer text-left outline-none hover:ring-2 hover:ring-inset hover:ring-ink/45 focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-primary-300"
               )}
             >
               {body}
