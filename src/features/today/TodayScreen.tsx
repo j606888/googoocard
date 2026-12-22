@@ -1,5 +1,6 @@
 "use client";
 
+import { queueStartHref } from "@/features/lessons/LessonDetail/attendanceQueue";
 import Link from "next/link";
 import { format } from "date-fns";
 import { ChevronRight } from "lucide-react";
@@ -107,13 +108,19 @@ const TodoLine = ({
 
 const TODO_ROW = "flex min-h-13 w-full cursor-pointer items-center gap-3 py-2 text-left";
 
-/** 「N 堂還沒點名」：只有一堂就直接去點，不然去課程頁。 */
+/**
+ * 「N 堂還沒點名」：從最舊的那堂開始點；兩堂以上帶著隊伍（`?queue=`），
+ * 點完一堂、結完帳，底部直接去下一堂（`attendanceQueue.ts`）。
+ */
 const OverdueRow = ({ rows }: { rows: AgendaRow[] }) => {
   const oldest = rows[0];
   if (!oldest) return null;
+  const href =
+    queueStartHref(rows.map((row) => ({ lessonId: row.period.lesson.id, periodId: row.period.id }))) ??
+    checkHref(oldest);
   return (
     <li>
-      <Link href={rows.length === 1 ? checkHref(oldest) : "/lessons"} className={TODO_ROW}>
+      <Link href={href} className={TODO_ROW}>
         <TodoLine
           count={rows.length}
           sub={[

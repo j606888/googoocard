@@ -1,4 +1,4 @@
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -8,7 +8,9 @@ import {
   useGetPeriodTermQuery,
   useTakeAttendanceMutation,
 } from "@/store/slices/lessons";
-import PeriodAttendanceForm from "../PeriodAttendanceForm";
+import PeriodAttendanceForm, { type DropInToCharge } from "../PeriodAttendanceForm";
+import { parseQueue, queueParam } from "../attendanceQueue";
+import { useChargeDropIns } from "../useChargeDropIns";
 import { describeAttendanceSubmitError } from "../attendanceSubmitError";
 
 const CheckPeriod = () => {
@@ -17,6 +19,8 @@ const CheckPeriod = () => {
   const [fetchAttendance, { isFetching: isRefetching }] = useLazyGetAttendanceQuery();
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
+  const queue = parseQueue(useSearchParams().get("queue"));
+  const { chargeDropIns, isCharging } = useChargeDropIns({ id: Number(id), periodId: Number(periodId) });
 
   // Students may have self-checked-in via LIFF before the teacher finalizes —
   // those already have an AttendanceRecord. Pre-select them and badge the ones
@@ -72,7 +76,8 @@ const CheckPeriod = () => {
   const handleSubmit = async (
     studentIds: number[],
     leaveStudentIds?: number[],
-    cardChoices?: Record<string, number>
+    cardChoices?: Record<string, number>,
+    dropIns?: DropInToCharge[]
   ) => {
     if (studentIds.length === 0 && !hasEnrolled) {
       setError("請至少選一位學生");
@@ -100,13 +105,14 @@ const CheckPeriod = () => {
       const { alreadyTaken, message } = describeAttendanceSubmitError(err);
       if (alreadyTaken) {
         toast.info(message);
-        router.push(`/lessons/${id}/periods/${periodId}/check-success`);
+        router.push(`/lessons/${id}/periods/${periodId}/check-success${queueParam(queue, "?")}`);
         return;
       }
       toast.error(`點名送出失敗：${message}`);
       return;
     }
-    router.push(`/lessons/${id}/periods/${periodId}/check-success?justSubmitted=1`);
+    await chargeDropIns(dropIns);
+    router.push(`/lessons/${id}/periods/${periodId}/check-success?justSubmitted=1${queueParam(queue, "&")}`);
   };
 
   return (
@@ -117,9 +123,8 @@ const CheckPeriod = () => {
         studentNotes={studentNotes}
         trialStudentIds={trialStudentIds}
         onSubmit={handleSubmit}
-        submitLabel="完成點名"
         error={error}
-        isLoading={isLoading || isRefetching}
+        isLoading={isLoading || isRefetching || isCharging}
         isRecordsLoading={isRecordsLoading || isTrialsLoading || isTermLoading}
       />
     </>

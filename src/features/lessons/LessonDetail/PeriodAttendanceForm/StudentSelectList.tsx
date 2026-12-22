@@ -9,7 +9,9 @@ import {
   moreRowLabel,
   pickableCardLine,
   type AttendanceGroups,
+  type PayChoice,
 } from "@/hooks/attendanceRows";
+import type { DropInOption } from "@/lib/dropInOptions";
 import type { CardPreview } from "@/service/attendancePreview";
 import type { Regularity } from "@/domains/attendance/rosterInsights";
 import { Button } from "@/components/ui/button";
@@ -18,7 +20,7 @@ import StudentOption, { type RowDisplayTag } from "./StudentOption";
 import BuyCardDrawer from "../BuyCardDrawer";
 
 /**
- * 點名名單（2026-12 改版）：「預計會來」→「最近常來」→ 收起來的一列
+ * 點名名單（2026-12 改版）：「學生自己簽到的」→「預計會來」→「常來的」→ 收起來的一列
  * 「很久沒來 N 人 · 教室其他學生 M 人 ›」。搜尋時全部攤開（只列符合的）；
  * 上面兩組都沒有人（第一堂）時直接攤開；一進來就勾著的人（自助簽到…）在收起來那段時也攤開。
  */
@@ -33,6 +35,9 @@ const StudentSelectList = ({
   cardPreviews,
   cardChoices,
   onChooseCard,
+  dropInOptions,
+  payChoices,
+  onChoosePay,
   rosterPresence,
   selfCheckInStudentIds = [],
   studentNotes,
@@ -55,6 +60,10 @@ const StudentSelectList = ({
   cardPreviews?: Record<number, CardPreview>;
   cardChoices: Map<number, number>;
   onChooseCard: (studentId: number, studentCardId: number) => void;
+  /** 這堂課的單堂方案（沒開放是 []）——勾了沒卡的人「怎麼付？」用。 */
+  dropInOptions: DropInOption[];
+  payChoices: Map<number, PayChoice>;
+  onChoosePay: (studentId: number, choice: PayChoice | undefined) => void;
   rosterPresence: Map<number, { presence: boolean[]; regularity: Regularity }>;
   selfCheckInStudentIds?: number[];
   studentNotes?: Map<number, string>;
@@ -66,7 +75,7 @@ const StudentSelectList = ({
   onSetMany: (studentIds: number[], checked: boolean) => void;
   onCreateClick: () => void;
 }) => {
-  const { booked, recent, lapsed, others } = groups;
+  const { selfChecked, booked, recent, lapsed, others } = groups;
   const isSearching = keyword.trim().length > 0;
   const selected = new Set(selectedIds);
   const roster = new Set(rosterIds);
@@ -84,7 +93,7 @@ const StudentSelectList = ({
       return next;
     });
 
-  if (isSearching && booked.length + recent.length + lapsed.length + others.length === 0) {
+  if (isSearching && selfChecked.length + booked.length + recent.length + lapsed.length + others.length === 0) {
     const name = keyword.trim();
     return (
       <EmptyState
@@ -120,12 +129,10 @@ const StudentSelectList = ({
     const pickLine = pickableCardLine(preview, choice);
     const cardLine = withCard ? (pickLine ?? cardLines.get(student.id)) : undefined;
     const problem = withCard ? rowTags.get(student.id) : undefined;
-    const choosing = preview?.kind === "choose" && currentCardId(preview, choice) === null;
-    // 第二行還沒講「N 張卡」時才標。
-    const tag: RowDisplayTag | undefined =
-      problem ?? (options.length > 1 && !choosing ? { tone: "neutral", label: `${options.length} 張卡` } : undefined);
-    // 勾了卻沒卡：當場就能買（買完引擎會自己挑到那張）。
-    const canBuyNow = isChecked && problem?.tone === "warning" && !cardLine;
+    // 有好幾張卡的人，第二行已經寫「用 #A0414 … 換一張」，不再多一個「N 張卡」標籤。
+    const tag: RowDisplayTag | undefined = problem;
+    // 勾了卻沒卡：當場決定怎麼付（買卡的話，買完引擎會自己挑到那張）。
+    const needsPay = isChecked && problem?.tone === "warning" && !cardLine;
     return (
       <StudentOption
         key={student.id}
@@ -159,17 +166,28 @@ const StudentSelectList = ({
               }
             : undefined
         }
-        action={
-          canBuyNow ? (
-            <BuyCardDrawer
-              student={student}
-              trigger={(open) => (
-                <Button variant="secondary" size="sm" onClick={open}>
-                  買卡
-                </Button>
-              )}
-            />
-          ) : undefined
+        pay={
+          needsPay
+            ? {
+                dropInOptions,
+                choice: payChoices.get(student.id),
+                onChoose: (choice) => onChoosePay(student.id, choice),
+                buy: (
+                  <BuyCardDrawer
+                    student={student}
+                    trigger={(open) => (
+                      <button
+                        type="button"
+                        onClick={open}
+                        className="min-h-11 shrink-0 cursor-pointer rounded-xl bg-primary-900 px-3.5 text-sm font-semibold text-white outline-none hover:bg-primary-800 focus-visible:ring-[3px] focus-visible:ring-primary-300"
+                      >
+                        賣他一張卡
+                      </button>
+                    )}
+                  />
+                ),
+              }
+            : undefined
         }
       />
     );
@@ -192,11 +210,22 @@ const StudentSelectList = ({
   const showBooked = booked.length > 0 || (onBookClick && !isSearching);
   const hasMore = lapsed.length + others.length > 0;
   // 上面沒有人可勾（這門課還沒有人來過）時，收起來就什麼都看不到——直接攤開。
-  const moreExpanded = isSearching || (booked.length === 0 && recent.length === 0) || moreOpen;
+  const moreExpanded =
+    isSearching || (selfChecked.length === 0 && booked.length === 0 && recent.length === 0) || moreOpen;
   const othersTitle = roster.size > 0 ? "教室其他學生" : "學生";
 
   return (
     <div className="-mx-5 flex flex-col border-b border-neutral-100">
+      {selfChecked.length > 0 && (
+        <section>
+          {header(
+            "學生自己簽到的",
+            selfChecked.length,
+            <span className="pb-1.5 text-[13px] text-neutral-500">已幫你勾好</span>
+          )}
+          {selfChecked.map((student) => renderRow(student, true))}
+        </section>
+      )}
       {showBooked && (
         <section>
           {header(
@@ -215,7 +244,7 @@ const StudentSelectList = ({
       {recent.length > 0 && (
         <section>
           {header(
-            "最近常來",
+            "常來的",
             recent.length,
             <Button
               variant="ghost"
@@ -262,7 +291,7 @@ const StudentSelectList = ({
               {others.map((student) => renderRow(student, false))}
             </section>
           )}
-          {moreOpen && !isSearching && booked.length + recent.length > 0 && (
+          {moreOpen && !isSearching && selfChecked.length + booked.length + recent.length > 0 && (
             <button
               type="button"
               aria-expanded

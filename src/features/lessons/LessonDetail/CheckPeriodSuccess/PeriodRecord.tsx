@@ -153,6 +153,8 @@ export const PeriodRecordFigures = ({ data }: { data: PeriodRecordData }) => (
   </dl>
 );
 
+const dropInOf = (record: AttendanceRecord) => record.dropIn;
+
 const AmberTag = ({ children }: { children: React.ReactNode }) => (
   <span className="shrink-0 rounded-[5px] bg-warning-100 px-1.5 py-px text-[11px] font-medium text-warning-900">
     {children}
@@ -167,10 +169,13 @@ export const PeriodRecordList = ({
   data,
   lesson,
   onOpenStudent,
+  parts = ["pending", "people", "missed"],
 }: {
   data: PeriodRecordData;
   lesson: Lesson;
   onOpenStudent?: (studentId: number) => void;
+  /** 只畫其中幾段（下課結帳頁把三段拆開、中間插「要收的錢」「該續卡了」）。預設全部。 */
+  parts?: ("pending" | "people" | "missed")[];
 }) => {
   const router = useRouter();
   const pathname = usePathname();
@@ -178,20 +183,26 @@ export const PeriodRecordList = ({
     onOpenStudent ? onOpenStudent(studentId) : router.push(studentDetailHref(studentId, pathname));
   const dropInOptions = lessonDropInOptions(lesson);
   const { period } = data;
+  const showPending = parts.includes("pending") && data.pending.length > 0 && period;
+  const showPeople = parts.includes("people") && (data.paid.length > 0 || data.enrolledMissing.length > 0);
+  const showMissed = parts.includes("missed") && (data.regularsMissed.length > 0 || data.bookedNoShows.length > 0);
+  // 什麼都沒有就不佔位（結帳頁把三段拆開各放一次，空的那段不能留下一格空白）。
+  if (!showPending && !showPeople && !showMissed) return null;
 
   return (
     <div className="flex flex-col gap-4">
-      {data.pending.length > 0 && period && (
+      {showPending && period && (
         <PendingStudents records={data.pending} lesson={lesson} periodId={period.id} />
       )}
 
-      {(data.paid.length > 0 || data.enrolledMissing.length > 0) && (
+      {showPeople && (
         <ul className="flex flex-col">
           {data.paid.map((record) => {
             const runningOut =
               data.isLatest && record.cardName && !record.dropIn
                 ? cardRunningOutNote(record.remainingSessions)
                 : null;
+            const cardUnpaid = !dropInOf(record) && (record.cardUnpaidAmount ?? 0) > 0;
             const dropIn = record.dropIn;
             const line2 = dropIn
               ? [
@@ -228,6 +239,7 @@ export const PeriodRecordList = ({
                     </button>
                     {runningOut && <AmberTag>{runningOut}</AmberTag>}
                     {dropIn && !dropIn.isPaid && <AmberTag>單堂未付</AmberTag>}
+                    {cardUnpaid && <AmberTag>未付 ${formatMoney(record.cardUnpaidAmount ?? 0)}</AmberTag>}
                   </div>
                   <p className="truncate text-[13px] text-ink-2">{line2}</p>
                 </div>
@@ -279,10 +291,10 @@ export const PeriodRecordList = ({
         </ul>
       )}
 
-      {(data.regularsMissed.length > 0 || data.bookedNoShows.length > 0) && (
+      {showMissed && (
         <div className="flex flex-col gap-1 rounded-xl bg-neutral-50 px-3.5 py-3 text-sm leading-normal text-ink-2">
           {data.regularsMissed.length > 0 && (
-            <p>最近常來、這次沒來：{data.regularsMissed.map((s) => s.name).join("、")}</p>
+            <p>常來、這次沒來：{data.regularsMissed.map((s) => s.name).join("、")}</p>
           )}
           {data.bookedNoShows.length > 0 && (
             <p>說會來、這次沒來：{data.bookedNoShows.map((b) => b.student.name).join("、")}</p>

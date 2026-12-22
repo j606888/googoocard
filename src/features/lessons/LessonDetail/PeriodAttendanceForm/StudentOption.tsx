@@ -6,7 +6,9 @@ import PresenceDots from "@/components/PresenceDots";
 import { Info, MessageSquareText } from "lucide-react";
 import StatusTag, { type StatusTone } from "@/components/StatusTag";
 import type { CardOption } from "@/service/attendancePreview";
-import { cardOptionMeta } from "@/hooks/attendanceRows";
+import { cardOptionMeta, cardOptionTitle, type PayChoice } from "@/hooks/attendanceRows";
+import type { DropInOption } from "@/lib/dropInOptions";
+import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 export type RowDisplayTag = { tone: StatusTone; label: string };
@@ -21,6 +23,22 @@ export type CardPicker = {
   onLineClick: () => void;
   onPick: (studentCardId: number) => void;
 };
+
+/** 勾了卻沒卡的人當場決定「怎麼付？」：賣卡（`buy`）、單堂、先記著。 */
+export type PayPicker = {
+  /** 這堂課的單堂方案；沒開放單堂是 []。 */
+  dropInOptions: DropInOption[];
+  choice: PayChoice | undefined;
+  onChoose: (choice: PayChoice | undefined) => void;
+  /** 「賣他一張卡」按鈕（BuyCardDrawer 的 trigger）。 */
+  buy: ReactNode;
+};
+
+const payChipClass = (on: boolean) =>
+  cn(
+    "min-h-11 shrink-0 cursor-pointer rounded-xl px-3.5 text-sm font-semibold outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-primary-300",
+    on ? "bg-primary-900 text-white" : "bg-primary-100 text-primary-900 hover:bg-primary-200"
+  );
 
 /**
  * 點名名單的一列（2026-12 改版）：滿版、列與列之間一條細線，不用圓角外框。
@@ -45,7 +63,7 @@ const StudentOption = ({
   cardLine,
   presence,
   picker,
-  action,
+  pay,
 }: {
   student: Student;
   isChecked: boolean;
@@ -62,8 +80,8 @@ const StudentOption = ({
   /** 最近 4 堂有沒有來（舊→新）；名冊外的人沒有。 */
   presence?: boolean[];
   picker?: CardPicker;
-  /** 勾選框左邊的動作（買卡）。 */
-  action?: ReactNode;
+  /** 勾了卻沒卡時才給：列下面展開「怎麼付？」。 */
+  pay?: PayPicker;
   onClick: (student: Student) => void;
 }) => {
   const needsCard = isChecked && tag?.tone === "warning" && !cardLine;
@@ -73,11 +91,15 @@ const StudentOption = ({
     isTrial && "體驗報名",
     student.isNewStudent && "新學員",
   ].filter(Boolean);
-  // 沒卡不擋點名：送出後這個人會進完成頁的「待處理」。先講清楚，老師才敢按完成。
-  const line = needsCard
-    ? "沒卡 · 可以先點名再補"
-    : [...origins, cardLine].filter(Boolean).join(" · ");
-  const showTag = tag && !needsCard;
+  // 沒卡不擋點名：當場選怎麼付，沒選就是「先記著」——送出後這個人會在下課結帳頁等著處理。
+  const payLine =
+    pay?.choice?.kind === "dropIn"
+      ? `單堂${pay.choice.optionName ? ` ${pay.choice.optionName}` : ""} $${formatMoney(pay.choice.amount)} · 下課收`
+      : pay?.choice?.kind === "later"
+        ? "先記著，下課結帳再處理"
+        : "怎麼付？";
+  const line = needsCard ? payLine : [...origins, cardLine].filter(Boolean).join(" · ");
+  const showTag = Boolean(tag);
 
   return (
     <div
@@ -91,6 +113,7 @@ const StudentOption = ({
         role="checkbox"
         aria-checked={isChecked}
         aria-label={`${student.name} 出席${tag ? `（${tag.label}）` : ""}`}
+        data-testid="attendance-row"
         className="absolute inset-0 cursor-pointer outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-primary-300"
         onClick={() => onClick(student)}
       />
@@ -108,17 +131,20 @@ const StudentOption = ({
               {student.name}
             </span>
             {student.note && <span className="truncate text-sm text-neutral-500">({student.note})</span>}
-            {showTag && <StatusTag tone={tag.tone}>{tag.label}</StatusTag>}
+            {showTag && tag && <StatusTag tone={tag.tone}>{tag.label}</StatusTag>}
           </div>
           {line &&
             (picker && !needsCard ? (
               <button
                 type="button"
                 aria-expanded={picker.open}
-                className="pointer-events-auto relative -my-1 block max-w-full cursor-pointer truncate py-1 text-left text-[13px] font-medium text-primary-900 underline-offset-2 hover:underline"
+                className="pointer-events-auto relative -my-1 flex max-w-full cursor-pointer items-baseline gap-2 py-1 text-left text-[13px] text-neutral-600"
                 onClick={picker.onLineClick}
               >
-                {line}
+                <span className="min-w-0 truncate">{line}</span>
+                <span className="shrink-0 font-semibold text-primary-900 underline-offset-2 hover:underline">
+                  {picker.selectedId === null ? "選一張" : "換一張"}
+                </span>
               </button>
             ) : (
               <p
@@ -133,7 +159,6 @@ const StudentOption = ({
           {bookingNote && <p className="truncate text-xs text-neutral-500">預約備註：{bookingNote}</p>}
         </div>
         {presence && <PresenceDots presence={presence} />}
-        {action && <div className="pointer-events-auto relative shrink-0">{action}</div>}
         <RoundCheckbox isChecked={isChecked} className="size-[26px] shrink-0" />
       </div>
       {(studentNote || isFirstTime) && (
@@ -145,6 +170,38 @@ const StudentOption = ({
               <span className="text-xs font-medium text-primary-700">第一次上這門課</span>
             </div>
           )}
+        </div>
+      )}
+      {needsCard && pay && (
+        <div className="relative flex flex-wrap gap-2 pr-5 pb-3 pl-[72px]">
+          {pay.buy}
+          {pay.dropInOptions.map((option) => {
+            const on =
+              pay.choice?.kind === "dropIn" && (pay.choice.optionName ?? "") === option.name;
+            return (
+              <button
+                key={option.name}
+                type="button"
+                aria-pressed={on}
+                className={payChipClass(on)}
+                onClick={() =>
+                  pay.onChoose(
+                    on ? undefined : { kind: "dropIn", amount: option.price, optionName: option.name || null }
+                  )
+                }
+              >
+                {option.name ? `單堂 ${option.name}` : "單堂"} ${formatMoney(option.price)}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            aria-pressed={pay.choice?.kind === "later"}
+            className={payChipClass(pay.choice?.kind === "later")}
+            onClick={() => pay.onChoose(pay.choice?.kind === "later" ? undefined : { kind: "later" })}
+          >
+            先記著
+          </button>
         </div>
       )}
       {picker?.open && isChecked && (
@@ -163,7 +220,7 @@ const StudentOption = ({
                 role="radio"
                 aria-checked={isOn}
                 onClick={() => picker.onPick(option.studentCardId)}
-                className="flex min-h-11 cursor-pointer items-center gap-2.5 border-t border-neutral-200 py-2 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-primary-300"
+                className="flex min-h-12 cursor-pointer items-center gap-2.5 border-t border-neutral-200 py-2 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-primary-300"
               >
                 <span
                   aria-hidden="true"
@@ -172,8 +229,10 @@ const StudentOption = ({
                     isOn ? "border-[6px] border-primary-900" : "border-[1.5px] border-neutral-300"
                   )}
                 />
-                <span className="min-w-0 flex-1 truncate text-sm text-neutral-900">{option.cardName}</span>
-                <span className="shrink-0 text-xs text-neutral-500">{cardOptionMeta(option)}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-neutral-900">{cardOptionTitle(option)}</span>
+                  <span className="block truncate text-xs text-neutral-600">{cardOptionMeta(option)}</span>
+                </span>
               </button>
             );
           })}

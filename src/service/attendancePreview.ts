@@ -8,12 +8,35 @@ const MAX_EXTRA_STUDENTS = 200;
 
 export type CardPreview =
   /** 這個時段已經有紀錄、而且付掉了（多半是自助簽到當下扣的）。完成點名不會再扣。 */
-  | { kind: "covered"; cardName: string | null; remaining: number | null }
+  | {
+      kind: "covered";
+      cardName: string | null;
+      /** 課卡現在的剩餘堂數（已經扣過這堂）。 */
+      remaining: number | null;
+      /** 扣這堂之前的剩餘堂數；付單堂／整期是 null。 */
+      remainingBefore: number | null;
+      totalSessions: number | null;
+      serialNumber: number | null;
+      /** 這堂用的卡／單堂還沒付的金額；付清是 0。 */
+      unpaidAmount: number;
+    }
   /**
    * 完成點名時引擎會自己扣這張。`options` 有兩張以上 = 還有別張能用（例如複習卡優先時
    * 手上也有一般卡），點名頁讓老師換；只有一張時是空陣列。
    */
-  | { kind: "auto"; studentCardId: number; cardName: string; remainingAfter: number; options: CardOption[] }
+  | {
+      kind: "auto";
+      studentCardId: number;
+      cardName: string;
+      /** 扣這堂之前／之後的剩餘堂數。 */
+      remaining: number;
+      remainingAfter: number;
+      totalSessions: number;
+      serialNumber: number;
+      /** 這張卡還沒付的金額；付清是 0。 */
+      unpaidAmount: number;
+      options: CardOption[];
+    }
   /** 有好幾張能用，引擎不替老師決定——點名頁當場選（`cardChoices`），沒選就到完成頁選。 */
   | { kind: "choose"; count: number; options: CardOption[] }
   /** 報了整期、這堂在他報的堂數內：不扣卡。`index` = 第幾堂（1 起算）。 */
@@ -27,7 +50,14 @@ export type CardOption = {
   cardName: string;
   /** 扣這堂之前的剩餘堂數。 */
   remaining: number;
+  /** 扣完這堂剩幾堂。 */
+  remainingAfter: number;
+  totalSessions: number;
   expiredAt: string | null;
+  /** 同名卡靠這三樣分：卡號、哪天買的、付了沒。 */
+  serialNumber: number;
+  purchasedAt: string;
+  unpaidAmount: number;
 };
 
 /**
@@ -63,8 +93,18 @@ export async function previewPeriodCards({
           select: {
             studentId: true,
             enrollmentId: true,
-            dropInCharge: { select: { id: true } },
-            studentCard: { select: { remainingSessions: true, card: { select: { name: true } } } },
+            sessionsUsed: true,
+            dropInCharge: { select: { id: true, amount: true, isPaid: true } },
+            studentCard: {
+              select: {
+                remainingSessions: true,
+                totalSessions: true,
+                serialNumber: true,
+                isPaid: true,
+                finalPrice: true,
+                card: { select: { name: true } },
+              },
+            },
           },
         },
       },
@@ -95,18 +135,31 @@ export async function previewPeriodCards({
     lesson.sessionsPerAttendance
   );
 
+  const noCardCovered = (unpaidAmount: number): CardPreview => ({
+    kind: "covered",
+    cardName: null,
+    remaining: null,
+    remainingBefore: null,
+    totalSessions: null,
+    serialNumber: null,
+    unpaidAmount,
+  });
   const previews: Record<number, CardPreview> = {};
   for (const [studentId, record] of recordByStudent) {
     previews[studentId] = record.enrollmentId !== null
-      ? enrolledPreview(studentId) ?? { kind: "covered", cardName: null, remaining: null }
+      ? enrolledPreview(studentId) ?? noCardCovered(0)
       : record.studentCard
       ? {
           kind: "covered",
           cardName: record.studentCard.card.name,
           remaining: record.studentCard.remainingSessions,
+          remainingBefore: record.studentCard.remainingSessions + record.sessionsUsed,
+          totalSessions: record.studentCard.totalSessions,
+          serialNumber: record.studentCard.serialNumber,
+          unpaidAmount: record.studentCard.isPaid ? 0 : record.studentCard.finalPrice,
         }
       : record.dropInCharge
-        ? { kind: "covered", cardName: null, remaining: null }
+        ? noCardCovered(record.dropInCharge.isPaid ? 0 : record.dropInCharge.amount)
         : { kind: "none" };
   }
   for (const student of students) {
@@ -116,13 +169,19 @@ export async function previewPeriodCards({
       continue;
     }
     const { usable, autoPick } = cardOptionsFor(student, lesson);
+    const unpaidOf = (c: { isPaid: boolean; finalPrice: number }) => (c.isPaid ? 0 : c.finalPrice);
     const options: CardOption[] =
       usable.length > 1
         ? usable.map((c) => ({
             studentCardId: c.id,
             cardName: c.card.name,
             remaining: c.remainingSessions,
+            remainingAfter: c.remainingSessions - lesson.sessionsPerAttendance,
+            totalSessions: c.totalSessions,
             expiredAt: c.expiredAt ? new Date(c.expiredAt).toISOString() : null,
+            serialNumber: c.serialNumber,
+            purchasedAt: new Date(c.createdAt).toISOString(),
+            unpaidAmount: unpaidOf(c),
           }))
         : [];
     previews[student.id] = autoPick
@@ -130,7 +189,11 @@ export async function previewPeriodCards({
           kind: "auto",
           studentCardId: autoPick.id,
           cardName: autoPick.card.name,
+          remaining: autoPick.remainingSessions,
           remainingAfter: autoPick.remainingSessions - lesson.sessionsPerAttendance,
+          totalSessions: autoPick.totalSessions,
+          serialNumber: autoPick.serialNumber,
+          unpaidAmount: unpaidOf(autoPick),
           options,
         }
       : usable.length > 1

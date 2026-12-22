@@ -176,12 +176,18 @@ describe("GET card-preview — 跟點名引擎同一個答案", () => {
     });
 
     const { body } = await preview(lesson.id, period!.id);
-    expect(body).toEqual({
-      [selfChecked.id]: { kind: "covered", cardName: "一般卡", remaining: 3 },
-      // 已有一筆沒綁卡的紀錄：引擎留著不動，所以就算他有卡也不會自動扣。
-      [pending.id]: { kind: "none" },
-      [dropIn.id]: { kind: "covered", cardName: null, remaining: null },
+    expect(Object.keys(body).map(Number).sort()).toEqual([selfChecked.id, pending.id, dropIn.id].sort());
+    // 已經扣過這堂：剩 3 是扣完的，扣之前是 4（點名頁寫「剩 4 → 3」）。
+    expect(body[selfChecked.id]).toMatchObject({
+      kind: "covered",
+      cardName: "一般卡",
+      remaining: 3,
+      remainingBefore: 4,
+      serialNumber: card.serialNumber,
     });
+    // 已有一筆沒綁卡的紀錄：引擎留著不動，所以就算他有卡也不會自動扣。
+    expect(body[pending.id]).toEqual({ kind: "none" });
+    expect(body[dropIn.id]).toMatchObject({ kind: "covered", cardName: null, remaining: null, remainingBefore: null });
 
     await takeAttendance({
       lessonId: lesson.id,

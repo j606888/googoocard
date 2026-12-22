@@ -201,19 +201,53 @@ describe("attendanceRowTag", () => {
 });
 
 describe("rowCardLine", () => {
-  it("says which card finishing attendance will use, in one line", () => {
-    const auto = (remainingAfter: number) =>
-      rowCardLine({ kind: "auto", studentCardId: 1, cardName: "進階6堂", remainingAfter, options: [] });
-    // 剩很多不講，快用完才講。
-    expect(auto(3)).toBe("進階6堂");
-    expect(auto(1)).toBe("進階6堂 · 扣完剩 1 堂");
-    expect(auto(0)).toBe("進階6堂 · 這次用完就沒了");
-    expect(rowCardLine({ kind: "covered", cardName: "進階6堂", remaining: 2 })).toBe("進階6堂 · 已扣");
-    expect(rowCardLine({ kind: "covered", cardName: "進階6堂", remaining: 0 })).toBe(
-      "進階6堂 · 已扣 · 這次用完就沒了"
-    );
-    expect(rowCardLine({ kind: "covered", cardName: null, remaining: null })).toBe("已付單堂");
+  const auto = (remaining: number, totalSessions = 6) =>
+    rowCardLine({
+      kind: "auto",
+      studentCardId: 1,
+      cardName: "進階6堂",
+      remaining,
+      remainingAfter: remaining - 1,
+      totalSessions,
+      serialNumber: 1,
+      unpaidAmount: 0,
+      options: [],
+    });
+  const covered = (over: Partial<Extract<Parameters<typeof rowCardLine>[0], { kind: "covered" }>>) =>
+    rowCardLine({
+      kind: "covered",
+      cardName: "進階6堂",
+      remaining: 2,
+      remainingBefore: 3,
+      totalSessions: 6,
+      serialNumber: 1,
+      unpaidAmount: 0,
+      ...over,
+    });
+
+  it("寫扣這堂之前 → 之後剩幾堂", () => {
+    expect(auto(3)).toBe("進階6堂 · 剩 3 → 2");
+    expect(auto(1)).toBe("進階6堂 · 剩 1 → 0");
+  });
+
+  it("只有一堂的卡（單堂卡、體驗卡）寫「這堂用完」", () => {
+    expect(auto(1, 1)).toBe("進階6堂 · 這堂用完");
+  });
+
+  it("已經扣過的（自助簽到）一樣寫扣之前 → 現在", () => {
+    expect(covered({})).toBe("進階6堂 · 剩 3 → 2");
+    expect(covered({ remaining: 0, remainingBefore: 1, totalSessions: 1 })).toBe("進階6堂 · 這堂用完");
+  });
+
+  it("付單堂的：付了沒", () => {
+    const dropIn = { cardName: null, remaining: null, remainingBefore: null, totalSessions: null, serialNumber: null };
+    expect(covered({ ...dropIn, unpaidAmount: 0 })).toBe("已付單堂");
+    expect(covered({ ...dropIn, unpaidAmount: 350 })).toBe("單堂 · 下課付");
+  });
+
+  it("choose／整期", () => {
     expect(rowCardLine({ kind: "choose", count: 2, options: [] })).toBe("2 張卡 · 選一張");
+    expect(rowCardLine({ kind: "enrolled", index: 3, sessions: 8 })).toBe("整期 · 第 3 / 8 堂，不扣卡");
   });
 
   it("stays quiet when there is no card (the row tag already says so) or no preview yet", () => {

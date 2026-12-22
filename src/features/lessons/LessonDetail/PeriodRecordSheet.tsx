@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toTaipeiDateKey } from "@/lib/taipei-date";
 import DayCollections from "./CheckPeriodSuccess/DayCollections";
+import CheckoutDues from "./CheckPeriodSuccess/CheckoutDues";
+import { duesOf } from "./CheckPeriodSuccess/periodSummary";
 import PeriodShareSummary from "./CheckPeriodSuccess/PeriodShareSummary";
 import { PeriodRecordFigures, PeriodRecordList, usePeriodRecord } from "./CheckPeriodSuccess/PeriodRecord";
 import {
@@ -83,6 +85,7 @@ const PeriodRecordSheet = ({
           </div>
         ) : (
           <div className="flex flex-col gap-5">
+            <CheckoutDues dues={duesOf(record.records ?? [])} />
             <PeriodRecordList data={record} lesson={lesson} onOpenStudent={onOpenStudent} />
             {period && <DayCollections date={toTaipeiDateKey(new Date(period.startTime))} />}
           </div>
