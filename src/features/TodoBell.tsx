@@ -21,9 +21,10 @@ import {
   useUnbindStudentLineMutation,
 } from "@/store/slices/students";
 import { formatMoney } from "@/lib/money";
-import { studentDetailHref } from "@/lib/studentNav";
+import { RENEWAL_EVENT, RENEWAL_STUDENTS_HREF, studentDetailHref } from "@/lib/studentNav";
 import ConfirmPaymentDrawer, { type ConfirmPaymentTarget } from "@/features/students/ConfirmPaymentDrawer";
 import BindAttendanceCardDialog, { type BindCardTarget } from "@/features/BindAttendanceCardDialog";
+import { AvatarImg } from "@/components/StudentAvatar";
 
 /** 未付款超過這麼多天就標紅。 */
 const UNPAID_OVERDUE_DAYS = 7;
@@ -535,14 +536,26 @@ const RemindersTab = ({ todos, onNavigate }: { todos: Todos; onNavigate: () => v
     </TodoSection>
 
     {todos.inactiveRenewalCount > 0 && (
-      <div className="mx-3 mt-2 rounded-xl border border-dashed border-neutral-300 px-3.5 py-3">
-        <p className="text-sm font-semibold text-neutral-900">
-          久未上課 {todos.inactiveRenewalCount} 位
-        </p>
-        <p className="text-xs text-neutral-600">
-          課卡用完、超過 7 天沒來，不列在這裡；在學生列表用「已經沒卡」篩選查看
-        </p>
-      </div>
+      <Link
+        href={RENEWAL_STUDENTS_HREF}
+        onClick={(event) => {
+          // 人已經在學生名單：不換頁（名單不會重新載入），直接請它套條件。
+          if (window.location.pathname === "/students") {
+            event.preventDefault();
+            window.dispatchEvent(new Event(RENEWAL_EVENT));
+          }
+          onNavigate();
+        }}
+        className="mx-3 mt-2 flex items-center gap-3 rounded-xl bg-neutral-100 px-3.5 py-3 hover:bg-neutral-200/70"
+      >
+        <span className="flex flex-1 flex-col">
+          <span className="text-sm font-semibold text-neutral-900">
+            久未上課 {todos.inactiveRenewalCount} 位
+          </span>
+          <span className="text-xs text-neutral-600">課卡用完、超過 7 天沒來；到學生名單看是誰</span>
+        </span>
+        <ChevronRight className="size-4 text-neutral-500" />
+      </Link>
     )}
   </>
 );
@@ -697,7 +710,7 @@ const TodoRow = ({
 }) => (
   <div className="flex gap-3 items-center px-4 py-2 hover:bg-neutral-50">
     <Link href={href} onClick={onNavigate} className="flex flex-1 min-w-0 gap-3 items-center">
-      <img
+      <AvatarImg
         src={student.avatarUrl}
         alt=""
         className="w-9 h-9 rounded-full object-cover shrink-0"

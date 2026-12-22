@@ -10,6 +10,8 @@ import {
   useSwitchClassroomMutation,
 } from "@/store/slices/classrooms";
 import { isInApp } from "@/lib/inApp";
+import ClassroomOptions from "./ClassroomOptions";
+import { markClassroomsUsed } from "./classroomRecents";
 
 const ClassroomSwitcher = ({
   tone = "default",
@@ -36,6 +38,7 @@ const ClassroomSwitcher = ({
   );
 
   const handleSwitch = async (id: number) => {
+    markClassroomsUsed(data?.currentClassroomId, id);
     await switchClassroom({ id: id.toString() });
     router.push("/today");
     setOpen(false);
@@ -76,31 +79,7 @@ const ClassroomSwitcher = ({
               exit={{ opacity: 0, y: -6, scale: 0.97 }}
               transition={{ duration: 0.16 }}
             >
-              {otherClassrooms && otherClassrooms.length > 0 ? (
-                <>
-                  <p className="px-2 pb-1 pt-1.5 text-xs font-medium text-neutral-500">
-                    切換教室
-                  </p>
-                  {otherClassrooms.map((classroom) => (
-                    <button
-                      key={classroom.id}
-                      onClick={() => handleSwitch(classroom.id)}
-                      className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-neutral-50"
-                    >
-                      <div className="flex size-8 items-center justify-center rounded-lg bg-primary-900 text-sm font-bold text-white">
-                        {classroom.name.slice(0, 1)}
-                      </div>
-                      <span className="font-medium text-neutral-900">
-                        {classroom.name}
-                      </span>
-                    </button>
-                  ))}
-                </>
-              ) : (
-                <p className="px-2 py-2 text-sm text-neutral-500">
-                  沒有其他教室
-                </p>
-              )}
+              <ClassroomOptions classrooms={otherClassrooms ?? []} onPick={handleSwitch} />
               <Link
                 href="/onboarding"
                 onClick={() => setOpen(false)}

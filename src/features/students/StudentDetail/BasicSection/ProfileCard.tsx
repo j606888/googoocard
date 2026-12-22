@@ -3,6 +3,7 @@ import { format } from "date-fns";
 import EditStudent from "./EditStudent";
 import StarBadge from "./StarBadge";
 import { DEFAULT_DANCE_LEVEL } from "@/lib/danceLevels";
+import { AvatarImg } from "@/components/StudentAvatar";
 
 const ProfileCard = ({
   student,
@@ -15,7 +16,7 @@ const ProfileCard = ({
     <div className="flex flex-col gap-3 p-4 rounded-2xl border border-neutral-200 bg-gradient-to-br from-primary-50 to-white">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <img
+          <AvatarImg
             src={student.avatarUrl}
             className="w-14 h-14 rounded-full object-cover ring-2 ring-primary-100 shrink-0"
           />

@@ -34,6 +34,7 @@ import {
   sortHolders,
 } from "../cardInsights";
 import { CardKindBadge } from "../CardKindBadge";
+import { AvatarImg } from "@/components/StudentAvatar";
 
 type HolderFilter = "all" | "runningOut" | "unpaid";
 
@@ -361,7 +362,7 @@ const Holders = ({
                   href={studentDetailHref(holder.studentId, `/cards/${cardId}`)}
                   className="-mx-3 flex min-h-14 items-center gap-3 rounded-xl px-3 py-2 transition-colors hover:bg-primary-50"
                 >
-                  <img
+                  <AvatarImg
                     src={holder.student.avatarUrl}
                     alt=""
                     className="size-9 shrink-0 rounded-full object-cover"

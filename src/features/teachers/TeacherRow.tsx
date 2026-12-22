@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { format } from "date-fns";
 import { ChevronRight } from "lucide-react";
 import DanceStyleDot from "@/components/DanceStyleDot";
 import { Button } from "@/components/ui/button";
@@ -67,7 +68,12 @@ const TeacherRow = ({
 
         <div className="col-span-2 col-start-2 mt-2 flex min-w-0 flex-col gap-0.5 lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:mt-0 lg:py-1.5">
           {activeLessons.length === 0 && assistedLessons.length === 0 ? (
-            <p className="text-[13px] leading-6 text-ink-3">目前沒有排課</p>
+            // 期別剛結束的人這個月還有薪資：只寫「目前沒有排課」會跟右邊的堂數對不起來。
+            <p className="text-[13px] leading-6 text-ink-3">
+              {teacher.monthPay
+                ? `最後一堂 ${format(new Date(teacher.monthPay.lastStart), "M/d")}，之後沒有排課`
+                : "目前沒有排課"}
+            </p>
           ) : (
             <>
               {activeLessons.length > 0 && (

@@ -45,3 +45,7 @@ export function attentionFor(student: StudentWithDetail, now = new Date()): Atte
   }
   return null;
 }
+
+/** 「複製提醒」複製的那段話：老師貼到自己的 LINE 傳給學生，所以用第二人稱、口語。 */
+export const renewalReminderText = (studentName: string) =>
+  `${studentName} 你好，你的課卡已經用完了，下次上課前記得續卡喔！`;

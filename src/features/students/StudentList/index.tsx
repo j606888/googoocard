@@ -1,5 +1,6 @@
 "use client";
 
+import { RENEWAL_EVENT, RENEWAL_PARAM } from "@/lib/studentNav";
 import NewStudent from "./NewStudent";
 import { Student, useGetStudentsQuery, useGetTagsQuery } from "@/store/slices/students";
 import { useGetLessonsQuery } from "@/store/slices/lessons";
@@ -127,13 +128,36 @@ const StudentList = ({ variant = "page", selectedId = null, onSelect, onVisibleC
     [allStudents, danceStylesById, filters.qualifications]
   );
 
+  const showRenewalOnly = () => {
+    setQuery("");
+    setFilters({ ...EMPTY_FILTERS, tags: [NEEDS_RENEWAL_TAG] });
+    setActivityView("all");
+    setShowGone(true);
+  };
+
+  // 已經在這一頁時，鈴鐺不換頁，改發事件過來（只用到 setState，掛一次就好）。
+  useEffect(() => {
+    window.addEventListener(RENEWAL_EVENT, showRenewalOnly);
+    return () => window.removeEventListener(RENEWAL_EVENT, showRenewalOnly);
+  }, []);
+
   // 載入：教室就緒（或切換）後從 localStorage 還原（mount 先 EMPTY，避免 hydration mismatch）
   useEffect(() => {
     if (classroomId == null) return;
-    setFilters(loadStudentFilters(classroomId));
     setSort(loadStudentSort(classroomId));
     setSortDirection(loadStudentSortDirection(classroomId));
-    setActivityView(loadActivityView(classroomId));
+    // 從鈴鐺「久未上課」進來（?renewal=1）：只留「已經沒卡」一個條件、三區都看，
+    // 已離開的也攤開——久未上課的人多半在那一區。參數用完就拿掉，重新整理不會再套一次。
+    const params = new URLSearchParams(window.location.search);
+    if (params.has(RENEWAL_PARAM)) {
+      showRenewalOnly();
+      params.delete(RENEWAL_PARAM);
+      const query = params.toString();
+      window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+    } else {
+      setFilters(loadStudentFilters(classroomId));
+      setActivityView(loadActivityView(classroomId));
+    }
     setHydratedClassroomId(classroomId);
   }, [classroomId]);
 

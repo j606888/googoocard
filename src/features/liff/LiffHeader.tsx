@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { isMockLiff } from "@/lib/liffClient";
 import { lineOaChatUrl } from "@/lib/lineOa";
+import { AvatarImg } from "@/components/StudentAvatar";
 
 type Option = { id: number; title: string; subtitle?: string; avatarUrl?: string };
 
@@ -95,8 +96,7 @@ export default function LiffHeader({
                 )}
               >
                 {opt.avatarUrl && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={opt.avatarUrl} alt="" className="size-10 shrink-0 rounded-full object-cover" />
+                  <AvatarImg src={opt.avatarUrl} alt="" className="size-10 shrink-0 rounded-full object-cover" />
                 )}
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate font-semibold text-neutral-900">{opt.title}</span>

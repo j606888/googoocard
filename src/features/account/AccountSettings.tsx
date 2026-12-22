@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import Drawer from "@/components/Drawer";
 import {
   useDeleteAccountMutation,
@@ -20,32 +20,51 @@ const AccountSettings = () => {
   const { data: me, isLoading: isMeLoading } = useGetMeQuery();
 
   return (
-    <div className="flex w-full max-w-[720px] flex-col gap-6 px-5 py-4 lg:px-8 lg:py-6">
-      <h2 className="text-2xl font-bold text-neutral-900">帳號</h2>
+    // 外框和標題跟其他設定頁（舞種、分部）同一套；不用有框的卡片，分組之間用細線。
+    <div className="flex w-full flex-col px-5 pb-10 pt-3 lg:max-w-[720px] lg:px-12 lg:pt-9">
+      <h1 className="text-[26px] font-semibold leading-9 text-ink">帳號</h1>
 
-      <section className="rounded-2xl border border-neutral-200 bg-white p-4">
-        <h3 className="text-lg font-bold text-neutral-900">基本資料</h3>
-        <dl className="mt-3 grid grid-cols-[4rem_1fr] gap-y-2 text-sm">
-          <dt className="text-neutral-500">名稱</dt>
-          <dd>{isMeLoading ? <Skeleton className="my-1 h-3.5 w-24" /> : me?.name}</dd>
-          <dt className="text-neutral-500">Email</dt>
-          <dd className="break-all">
-            {isMeLoading ? <Skeleton className="my-1 h-3.5 w-48" /> : me?.email}
-          </dd>
+      <section aria-labelledby="account-profile" className="mt-5">
+        <h2 id="account-profile" className={GROUP_HEADING}>
+          基本資料
+        </h2>
+        <dl className="divide-y divide-line border-y border-line text-[15px]">
+          <div className={ROW}>
+            <dt className="w-16 shrink-0 text-ink-2">名稱</dt>
+            <dd className="min-w-0 flex-1 text-ink">
+              {isMeLoading ? <Skeleton className="h-4 w-24" /> : me?.name}
+            </dd>
+          </div>
+          <div className={ROW}>
+            <dt className="w-16 shrink-0 text-ink-2">Email</dt>
+            <dd className="min-w-0 flex-1 break-all text-ink">
+              {isMeLoading ? <Skeleton className="h-4 w-48" /> : me?.email}
+            </dd>
+          </div>
         </dl>
       </section>
 
-      <NotificationsEntry />
+      <section aria-labelledby="account-settings" className="mt-7">
+        <h2 id="account-settings" className={GROUP_HEADING}>
+          設定
+        </h2>
+        <div className="border-y border-line">
+          <NotificationsEntry />
+        </div>
+      </section>
 
       <DeleteAccount />
 
-      <nav className="flex justify-center gap-4 text-sm text-neutral-500">
+      <nav className="mt-8 flex gap-4 text-sm text-ink-3">
         <Link href="/privacy">隱私權政策</Link>
         <Link href="/terms">服務條款</Link>
       </nav>
     </div>
   );
 };
+
+const GROUP_HEADING = "mb-1 text-[13px] font-semibold text-ink-3";
+const ROW = "flex min-h-13 items-center gap-3 py-2";
 
 /** 通知自己一頁（/account/notifications），這裡只留入口。 */
 const NotificationsEntry = () => {
@@ -54,10 +73,10 @@ const NotificationsEntry = () => {
   return (
     <Link
       href={NOTIFICATIONS_LINK.href}
-      className="flex min-h-14 items-center gap-3 rounded-2xl border border-neutral-200 bg-white px-4 hover:bg-neutral-50"
+      className="-mx-3 flex min-h-13 items-center gap-3 rounded-xl px-3 text-[15px] hover:bg-primary-50"
     >
       <NOTIFICATIONS_LINK.icon className="size-5 text-ink-2" />
-      <span className="flex-1 font-semibold text-ink">{NOTIFICATIONS_LINK.name}</span>
+      <span className="flex-1 text-ink">{NOTIFICATIONS_LINK.name}</span>
       {onCount !== undefined && <span className="text-sm text-ink-3">開 {onCount} 種</span>}
       <ChevronRight className="size-4 text-ink-3" />
     </Link>
@@ -100,17 +119,18 @@ const DeleteAccount = () => {
 
   return (
     <>
-      <section className="rounded-2xl border border-danger-200 bg-white p-4">
-        <div className="flex items-center gap-2 text-danger-700">
-          <AlertTriangle className="h-4 w-4" />
-          <h3 className="text-lg font-bold">刪除帳號</h3>
-        </div>
-        <p className="mt-1.5 text-sm text-neutral-600">
-          刪除後無法復原，你會被移出所有教室。如果你是教室擁有者，要先把教室轉給其他成員或刪除教室。
-        </p>
-        <Button variant="dangerSecondary" onClick={() => setOpen(true)} className="mt-3 w-full">
+      <section aria-labelledby="account-delete" className="mt-7">
+        <h2 id="account-delete" className={GROUP_HEADING}>
           刪除帳號
-        </Button>
+        </h2>
+        <div className="flex flex-col gap-3 border-y border-line py-3 lg:flex-row lg:items-center lg:gap-6">
+          <p className="flex-1 text-sm text-ink-2">
+            刪除後無法復原，你會被移出所有教室。如果你是教室擁有者，要先把教室轉給其他成員或刪除教室。
+          </p>
+          <Button variant="dangerSecondary" onClick={() => setOpen(true)} className="shrink-0 self-start lg:self-center">
+            刪除帳號
+          </Button>
+        </div>
       </section>
 
       <Drawer

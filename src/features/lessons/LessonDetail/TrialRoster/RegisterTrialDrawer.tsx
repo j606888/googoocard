@@ -12,6 +12,7 @@ import { formatMoney } from "@/lib/money";
 import { Button } from "@/components/ui/button";
 import { FieldError, fieldControlClass } from "@/components/Field";
 import { cn } from "@/lib/utils";
+import { AvatarImg } from "@/components/StudentAvatar";
 
 type Who = { kind: "existing"; id: number; name: string; returning: boolean } | { kind: "new"; name: string };
 type Payment = "CASH" | "TRANSFER" | "UNPAID";
@@ -148,7 +149,7 @@ const RegisterTrialDrawer = ({
                         onClick={() => setWho({ kind: "existing", id: s.id, name: s.name, returning: s.isNewStudent === false })}
                         className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left hover:bg-neutral-50 border-b border-neutral-100 cursor-pointer"
                       >
-                        <img src={s.avatarUrl} alt="" className="w-7 h-7 rounded-full object-cover" />
+                        <AvatarImg src={s.avatarUrl} alt="" className="w-7 h-7 rounded-full object-cover" />
                         <span className="font-medium">{s.name}</span>
                         <span className="ml-auto text-xs text-neutral-500">#{s.number}</span>
                       </button>

@@ -16,6 +16,7 @@ import { DanceBadges } from "../StudentList/DanceBadge";
 import { NEEDS_RENEWAL_TAG } from "../StudentList/studentFilters";
 import { Button, buttonVariants } from "@/components/ui/button";
 import StatusTag from "@/components/StatusTag";
+import { AvatarImg } from "@/components/StudentAvatar";
 
 const ArchivedBanner = ({ student }: { student: StudentWithDetail }) => {
   const [setArchived, { isLoading }] = useSetStudentArchivedMutation();
@@ -120,8 +121,7 @@ const CompactHeader = ({
     <div className="px-5 pt-1">
       {student.archivedAt && <ArchivedBanner student={student} />}
       <div className="flex items-center gap-3.5">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={student.avatarUrl} alt="" className="w-14 h-14 rounded-full object-cover shrink-0" />
+        <AvatarImg src={student.avatarUrl} alt="" className="w-14 h-14 rounded-full object-cover shrink-0" />
         <div className="min-w-0">
           <h1 className="text-[26px] font-semibold text-ink flex items-baseline gap-2 flex-wrap">
             {student.name}
@@ -180,8 +180,7 @@ const StudentDetailHeader = ({
       {student.archivedAt && <ArchivedBanner student={student} />}
 
       <div className={`flex items-center flex-wrap ${isPane ? "gap-3.5" : "gap-4"}`}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+        <AvatarImg
           src={student.avatarUrl}
           alt=""
           className={`${isPane ? "w-14 h-14" : "w-16 h-16"} rounded-full object-cover shrink-0`}

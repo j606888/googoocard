@@ -17,4 +17,17 @@ const StudentAvatar = ({ src, alt = "", ...props }: Omit<ImageProps, "alt"> & { 
   return <Image {...props} src={broken ? FALLBACK : src} alt={alt} onError={() => setFailedSrc(src)} />;
 };
 
+/**
+ * 同一件事的 `<img>` 版：尺寸用 className 給的地方（名單、對話框、LIFF）用這個，
+ * 不用為了退回預設頭像改成 `next/image`。
+ */
+export const AvatarImg = ({ src, alt = "", ...props }: React.ComponentProps<"img">) => {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const broken = !src || failedSrc === src;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img {...props} src={broken ? FALLBACK : src} alt={alt} onError={() => typeof src === "string" && setFailedSrc(src)} />
+  );
+};
+
 export default StudentAvatar;

@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import KiwiMascot from "@/components/KiwiMascot";
 import ClaimSelf, { ClaimCandidate, ClaimConfirm } from "./ClaimSelf";
 import { timeFmt } from "@/features/checkin/types";
+import { AvatarImg } from "@/components/StudentAvatar";
 
 interface SuggestionGroup {
   lessonId: number;
@@ -382,8 +383,7 @@ function SuggestionRow({
         highlighted && "bg-primary-50"
       )}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={student.avatarUrl} alt="" className="h-11 w-11 shrink-0 rounded-full object-cover" />
+      <AvatarImg src={student.avatarUrl} alt="" className="h-11 w-11 shrink-0 rounded-full object-cover" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className={cn("truncate text-base", highlighted && "text-[17px] font-bold")}>{student.name}</span>
         {detail && <span className="truncate text-[13px] text-neutral-600">{detail}</span>}

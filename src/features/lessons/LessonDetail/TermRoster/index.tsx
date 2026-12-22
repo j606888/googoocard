@@ -17,6 +17,7 @@ import ConfirmPaymentDrawer, { type ConfirmPaymentTarget } from "@/features/stud
 import EnrollmentDrawer from "./EnrollmentDrawer";
 import TermProgress from "./TermProgress";
 import { TERM_STATUS_META } from "./termStatus";
+import { AvatarImg } from "@/components/StudentAvatar";
 
 type Enrollment = EnrollmentRoster["enrollments"][number];
 
@@ -97,7 +98,7 @@ const TermRoster = ({ lesson, variant = "list" }: { lesson: Lesson; variant?: "l
                         onClick={() => setEditing(e)}
                         className="flex cursor-pointer items-center gap-2.5 text-left font-medium text-ink hover:text-primary-800"
                       >
-                        <img src={e.student.avatarUrl} alt="" className="size-7 shrink-0 rounded-full object-cover" />
+                        <AvatarImg src={e.student.avatarUrl} alt="" className="size-7 shrink-0 rounded-full object-cover" />
                         {e.student.name}
                       </button>
                     </td>
@@ -156,7 +157,7 @@ const TermRoster = ({ lesson, variant = "list" }: { lesson: Lesson; variant?: "l
                   onClick={() => setEditing(e)}
                   className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
                 >
-                  <img src={e.student.avatarUrl} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover" />
+                  <AvatarImg src={e.student.avatarUrl} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover" />
                   <span className="flex min-w-0 flex-1 flex-col gap-1">
                     <span className="flex items-baseline gap-2">
                       <span className="truncate font-semibold">{e.student.name}</span>
