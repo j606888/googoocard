@@ -15,12 +15,15 @@ const AttendanceHeader = ({
   period,
   arrived,
   expected,
+  queueLabel,
 }: {
   backUrl: string;
   lessonName: string;
   period: Period;
   arrived: number;
   expected: number;
+  /** 「補點名 2 / 4」——從今天頁一堂接一堂補的時候才有。 */
+  queueLabel?: string;
 }) => {
   const start = new Date(period.startTime);
   const percent = expected > 0 ? Math.min(100, Math.round((arrived / expected) * 100)) : 0;
@@ -42,6 +45,11 @@ const AttendanceHeader = ({
             {format(new Date(period.endTime), "HH:mm")}
           </p>
         </div>
+        {queueLabel && (
+          <span className="shrink-0 rounded-[10px] bg-white/20 px-2.5 py-1 text-[13px] font-medium tabular-nums">
+            {queueLabel}
+          </span>
+        )}
       </div>
       <div className="mt-3 flex items-center gap-3">
         <p className="shrink-0 text-[32px] font-bold leading-9 tabular-nums">

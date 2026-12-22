@@ -415,7 +415,7 @@ const studentsApi = api.injectEndpoints({
         method: "POST",
         body,
       }),
-      invalidatesTags: ["StudentCard", "Student"],
+      invalidatesTags: ["StudentCard", "Student", "Attendance"],
     }),
     getDayCollections: builder.query<DayCollections, { date: string }>({
       query: ({ date }) => `student-cards/collections?date=${date}`,

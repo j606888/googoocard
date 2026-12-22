@@ -169,6 +169,35 @@ Classroom（頂層容器，所有實體都屬於一間教室）
   因為剩餘堂數是卡現在的數字），當場可買卡。頁尾多「下一堂 HH:mm 點名」（今天還有課時）與「回今天」。
   待處理格與 `PendingStudents` 照舊——兩個推播的落點就是這一頁。
 
+### 點名＋下課結帳（2026-12，每日營運改版 S2）
+
+上面那一節的畫面有一部分被這次改掉，以這一節為準。
+
+- **點名頁**（`PeriodAttendanceForm`）：最上面多一區「學生自己簽到的 N · 已幫你勾好」；每列第二行改成
+  「進階6堂 · 剩 4 → 3」（`sessionsLine()`，`src/hooks/attendanceFlow.ts`；數字照舊來自 `card-preview`，前端不自己算）。
+  - **多張卡不再留到完成頁**：預設就是引擎推薦的第一張（剩最少→最早到期），列上寫「用 #A0414 · 剩 4 → 3」＋「換一張」，
+    送出時一律帶 `cardChoices`（`cardChoicesPayload()`，`src/hooks/attendanceRows.ts`）。
+  - **勾了沒卡的人當場決定**：列下展開「賣他一張卡／單堂 $X（每個方案一顆）／先記著」（`PayPicker`）。
+    選單堂的在點名寫入**之後**逐人記一筆未付的 `DropInCharge`（`useChargeDropIns`；失敗只 toast，人已經點到了，
+    在結帳頁「還沒決定怎麼付」補選）。「先記著」＝照舊留一筆沒綁卡的出席。
+  - 底部兩行「已勾 N 人」＋「下課要收 $X · N 人沒卡」（`dueAtCheckout()`），按鈕「完成，去結帳」。
+- **下課結帳頁**＝原本的點名完成頁（`CheckPeriodSuccess`，網址不變，推播 `CHECKOUT` 的落點不變），由上到下：
+  1. **要收的錢**（`CheckoutDues`，`duesOf()`）：這堂來的人裡未付的課卡／單堂／整期，一人一列，
+     「收現金／收轉帳」直接呼叫各自的 confirm-payment（收款人 = 按的人）；「下次再收」只是把那列收起來，錢仍是未付。
+     只列**這一堂**的出席連到的欠款，他別堂課欠的不在這裡。電腦版 `PeriodRecordSheet` 也有這一區。
+  2. **還沒決定怎麼付**（`PendingStudents`，選了「先記著」的人）。
+  3. **該續卡了**（`RenewalNudge`，`renewalCandidates()`）：這堂扣完剩 0 或 1 堂，當場「賣卡」。只在最近點名的那一堂出現。
+  4. 常來這次沒來 → 來上課的人（`PeriodRecordList` 的 `parts`）→ 這天現場收的錢（`DayCollections`）。
+  沒有東西要結、也不是剛送出時，標題是日期（回頭看單堂紀錄）。
+- **小幫手簡版**（`AssistantDone`，role `assistant`）：「點名完成 · N 人到了」＋每人「自己簽到／你勾的」＋
+  「剩下的交給 X 老師：N 個人要付錢、N 個人沒卡」。**只是畫面比較簡單，權限沒有變**——`?full=1`（「看結帳」）就是完整頁。
+- **補一個人**（`AddLatecomerDrawer`，`latecomerPayOptions()`）：點完名才發現漏了人。選人（先列常來這次沒來的）→
+  「這堂怎麼付」→ 走 `updateAttendance`（既有名單＋這一位，名單為準所以其他人原封不動；`leaveStudentIds` 省略＝請假不動）。
+  引擎會自動扣卡的人（恰好一張能用）**不給單堂**——補進去那一刻卡就扣了，單堂 API 會回 `ALREADY_RESOLVED`。
+- **補點名一堂接一堂**（`attendanceQueue.ts`）：今天頁「N 堂還沒點名」兩堂以上時帶 `?queue=<lessonId>:<periodId>,…`，
+  點名頁 → 結帳頁 → 下一堂一路帶著；頁首寫「補點名 2 / 4」，結帳頁底部「結帳完成 · 補下一堂（3 / 4）」。
+  狀態只在網址裡，沒有存任何東西。
+
 ### 未解決案例分類（GET，`findUncheckedType`）
 
 點名後 `studentCardId` 為 null 的紀錄會被分類成 `uncheckedType`，由

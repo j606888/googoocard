@@ -96,7 +96,7 @@ export async function GET(
           dropInCharge: {
             select: { id: true, amount: true, optionName: true, isPaid: true, paymentMethod: true },
           },
-          enrollment: { select: { id: true, price: true, sessions: true } },
+          enrollment: { select: { id: true, price: true, sessions: true, isPaid: true } },
         },
       },
     },
@@ -132,7 +132,7 @@ export async function GET(
     if (record.enrollment) {
       // 整期：不扣卡，收入照整期每堂攤（這堂有沒有來都算，見 termEnrollment）。
       studentCardData = {
-        enrollment: { id: record.enrollment.id },
+        enrollment: { id: record.enrollment.id, price: record.enrollment.price, isPaid: record.enrollment.isPaid },
         income: record.enrollment.price / record.enrollment.sessions,
       };
     } else if (record.dropInCharge) {
@@ -144,6 +144,11 @@ export async function GET(
       studentCardData = {
         cardId: studentCard.cardId,
         cardName: studentCard.card.name,
+        // 下課結帳要當場收這張卡的錢、分得出是哪一張。
+        studentCardId: studentCard.id,
+        cardSerialNumber: studentCard.serialNumber,
+        cardTotalSessions: studentCard.totalSessions,
+        cardUnpaidAmount: studentCard.isPaid ? 0 : studentCard.finalPrice,
         remainingSessions: studentCard.remainingSessions,
         income: (studentCard.finalPrice / studentCard.totalSessions) * record.sessionsUsed,
       };

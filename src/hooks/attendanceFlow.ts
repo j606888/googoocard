@@ -127,21 +127,34 @@ export const cardRunningOutNote = (remainingAfter: number | null | undefined): s
 };
 
 /**
- * 點名列第二行：完成點名時會扣哪張卡——只寫卡名，快用完才多一句（`cardRunningOutNote`）。
+ * 「進階6堂 · 剩 3 → 2」：扣這堂之前 → 之後。只有一堂的卡（單堂卡、體驗卡）沒有「剩幾堂」可講，
+ * 寫「這堂用完」。2026-12-20 設計稿定案（取代「快用完才講」）：老師點名當下就看得到扣完剩多少。
+ */
+export const sessionsLine = (
+  cardName: string,
+  before: number,
+  after: number,
+  totalSessions: number | null
+): string =>
+  totalSessions === 1 && after <= 0
+    ? `${cardName} · 這堂用完`
+    : `${cardName} · 剩 ${before} → ${Math.max(after, 0)}`;
+
+/**
+ * 點名列第二行：完成點名時會扣哪張卡、扣完剩幾堂（`sessionsLine`）。
  * 答案來自伺服器的預覽（`GET …/card-preview`，跟引擎同一支選卡），這裡只負責講成一句話。
  * 沒卡的不講——列尾的「沒卡／資格不符」標籤已經說了。
  */
 export const rowCardLine = (preview: CardPreview | undefined): string | null => {
   if (!preview) return null;
-  const withNote = (name: string, remainingAfter: number | null) => {
-    const note = cardRunningOutNote(remainingAfter);
-    return note ? `${name} · ${note}` : name;
-  };
   switch (preview.kind) {
     case "auto":
-      return withNote(preview.cardName, preview.remainingAfter);
+      return sessionsLine(preview.cardName, preview.remaining, preview.remainingAfter, preview.totalSessions);
     case "covered":
-      return preview.cardName === null ? "已付單堂" : withNote(`${preview.cardName} · 已扣`, preview.remaining);
+      if (preview.cardName === null) return preview.unpaidAmount > 0 ? "單堂 · 下課付" : "已付單堂";
+      return preview.remaining === null || preview.remainingBefore === null
+        ? `${preview.cardName} · 已扣`
+        : sessionsLine(preview.cardName, preview.remainingBefore, preview.remaining, preview.totalSessions);
     case "choose":
       return `${preview.count} 張卡 · 選一張`;
     case "enrolled":

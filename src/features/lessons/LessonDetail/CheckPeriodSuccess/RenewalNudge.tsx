@@ -1,10 +1,9 @@
-import { Button } from "@/components/ui/button";
 import type { DanceLevels } from "@/domains/qualification";
 import BuyCardDrawer from "../BuyCardDrawer";
-import type { RenewalCandidate } from "./periodSummary";
+import { renewalNote, type RenewalCandidate } from "./periodSummary";
 import { AvatarImg } from "@/components/StudentAvatar";
 
-/** 這堂把卡用完的人：趁人還在教室，下課前提醒續卡，當場就能幫他買。 */
+/** 「該續卡了」：這堂把卡用完、或只剩 1 堂的人——趁人還在教室，當場就能賣他一張。 */
 const RenewalNudge = ({
   candidates,
   danceLevelsOf,
@@ -15,17 +14,17 @@ const RenewalNudge = ({
 }) => {
   if (candidates.length === 0) return null;
   return (
-    <section aria-labelledby="renewal-nudge-heading" className="w-full rounded-2xl bg-accent-50 px-4 py-3.5">
-      <h3 id="renewal-nudge-heading" className="text-[15px] font-bold text-accent-950">
-        下課前可以提醒續卡
-      </h3>
-      <ul className="mt-1 divide-y divide-accent-200">
+    <section aria-labelledby="renewal-nudge-heading">
+      <h2 id="renewal-nudge-heading" className="text-[17px] font-semibold text-ink">
+        該續卡了
+      </h2>
+      <ul className="mt-1 flex flex-col">
         {candidates.map((candidate) => (
-          <li key={candidate.studentId} className="flex items-center gap-3 py-2">
+          <li key={candidate.studentId} className="flex min-h-13 items-center gap-3 border-b border-line py-2">
             <AvatarImg src={candidate.studentAvatarUrl} alt="" className="size-9 shrink-0 rounded-full object-cover" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[15px] font-semibold text-neutral-900">{candidate.studentName}</p>
-              <p className="truncate text-xs text-accent-950">{candidate.cardName} 這堂扣完剩 0 堂</p>
+              <p className="truncate text-[15px] font-semibold text-ink">{candidate.studentName}</p>
+              <p className="truncate text-[13px] text-ink-2">{renewalNote(candidate)}</p>
             </div>
             <BuyCardDrawer
               student={{
@@ -34,9 +33,13 @@ const RenewalNudge = ({
                 danceLevels: danceLevelsOf(candidate.studentId),
               }}
               trigger={(open) => (
-                <Button variant="secondary" size="sm" onClick={open}>
-                  買卡
-                </Button>
+                <button
+                  type="button"
+                  onClick={open}
+                  className="min-h-11 shrink-0 cursor-pointer rounded-xl bg-primary-100 px-3.5 text-sm font-semibold text-primary-900 outline-none hover:bg-primary-200 focus-visible:ring-[3px] focus-visible:ring-primary-300"
+                >
+                  賣卡
+                </button>
               )}
             />
           </li>

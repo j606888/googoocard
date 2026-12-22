@@ -4,7 +4,7 @@ import PeriodBookingDrawer from "../BookingRoster/PeriodBookingDrawer";
 import TermAttendanceSection, { PreviousLeavesBanner } from "./TermAttendanceSection";
 import { Button } from "@/components/ui/button";
 import SubNavbar from "@/features/SubNavbar";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import StudentSelectList from "./StudentSelectList";
 import Searchbar from "./Searchbar";
 import CreateStudent from "./CreateStudent";
@@ -12,7 +12,13 @@ import { NotTodayWarning } from "./PeriodInfo";
 import AttendanceHeader from "./AttendanceHeader";
 import PeriodAttendanceSkeleton from "./PeriodAttendanceSkeleton";
 import { useAttendanceFlow } from "@/hooks/useAttendanceFlow";
-import { checkedSummary, groupAttendanceRows } from "@/hooks/attendanceRows";
+import { dueAtCheckout, groupAttendanceRows, type PayChoice } from "@/hooks/attendanceRows";
+import { lessonDropInOptions } from "@/lib/dropInOptions";
+import { formatMoney } from "@/lib/money";
+import { parseQueue, queuePosition } from "../attendanceQueue";
+
+/** 送出點名後要記成「單堂、下課收」的人（勾了沒卡、老師選了單堂）。 */
+export type DropInToCharge = { studentId: number; amount: number; optionName: string | null };
 
 type PeriodAttendanceFormProps = {
   defaultSelectedIds?: number[];
@@ -24,11 +30,13 @@ type PeriodAttendanceFormProps = {
   /**
    * `leaveStudentIds` 只在這門課開了整期時才有：沒來的整期學生裡標「請假」的人。
    * `cardChoices`：老師在「這堂用哪張卡？」選的（學生 id 字串 → studentCardId），沒有就是 undefined。
+   * `dropIns`：勾了沒卡、選「單堂」的人——點名寫入後再各記一筆未付單堂。
    */
   onSubmit: (
     studentIds: number[],
     leaveStudentIds?: number[],
-    cardChoices?: Record<string, number>
+    cardChoices?: Record<string, number>,
+    dropIns?: DropInToCharge[]
   ) => Promise<void>;
   submitLabel?: string;
   error?: string | null;
@@ -43,13 +51,23 @@ const PeriodAttendanceForm = ({
   studentNotes,
   trialStudentIds = [],
   onSubmit,
-  submitLabel = "完成點名",
+  submitLabel = "完成，去結帳",
   error,
   isLoading,
   isRecordsLoading = false,
 }: PeriodAttendanceFormProps) => {
   const { id, periodId } = useParams();
+  const queue = queuePosition(parseQueue(useSearchParams().get("queue")), Number(periodId));
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  // 勾了卻沒卡的人「怎麼付？」（學生 id → 單堂／先記著）。
+  const [payChoices, setPayChoices] = useState<Map<number, PayChoice>>(new Map());
+  const choosePay = (studentId: number, choice: PayChoice | undefined) =>
+    setPayChoices((prev) => {
+      const next = new Map(prev);
+      if (choice) next.set(studentId, choice);
+      else next.delete(studentId);
+      return next;
+    });
   const {
     period,
     lesson,
@@ -115,24 +133,38 @@ const PeriodAttendanceForm = ({
   const count = selectedStudents.length;
   const selected = new Set(selectedIds);
 
+  // 勾了卻沒卡（不是整期）的人：列下面展開「怎麼付？」。跟列上的「沒卡」標籤同一條規則。
+  const needsPay = (studentId: number) =>
+    !enrolledIds.has(studentId) && rowTags.get(studentId)?.tone === "warning" && !cardLines.has(studentId);
+  const dropIns: DropInToCharge[] = selectedIds.flatMap((studentId) => {
+    const pay = payChoices.get(studentId);
+    return needsPay(studentId) && pay?.kind === "dropIn"
+      ? [{ studentId, amount: pay.amount, optionName: pay.optionName }]
+      : [];
+  });
   const submit = () =>
     onSubmit(
       selectedIds,
       term?.offered ? [...leaveIds].filter((studentId) => !selected.has(studentId)) : undefined,
-      cardChoicesToSubmit
+      cardChoicesToSubmit,
+      dropIns.length > 0 ? dropIns : undefined
     );
   // 整期的人全請假、沒人來也能送出（那堂一樣要點名定案，收入照算）。
   const canSubmit = count > 0 || enrolled.length > 0;
 
-  // 勾了卻沒卡（不是整期）的人：底部「，Winnie 要收錢」。跟列上「沒卡 · 可以先點名再補」同一條規則。
-  const needPayNames = selectedStudents
-    .filter(
-      (student) =>
-        !enrolledIds.has(student.id) &&
-        rowTags.get(student.id)?.tone === "warning" &&
-        !cardLines.has(student.id)
-    )
-    .map((student) => student.name);
+  // 底部第二行：這堂下課要收多少（未付的卡＋單堂）；還有人沒卡、沒決定怎麼付就先講人數。
+  const due = dueAtCheckout(
+    selectedIds,
+    cardPreviews,
+    cardChoices,
+    new Map([...payChoices].filter(([studentId]) => needsPay(studentId)))
+  );
+  const undecided = selectedStudents.filter(
+    (student) => needsPay(student.id) && payChoices.get(student.id)?.kind !== "dropIn"
+  ).length;
+  const dueLine = [due > 0 && `下課要收 $${formatMoney(due)}`, undecided > 0 && `${undecided} 人沒卡`]
+    .filter(Boolean)
+    .join(" · ");
 
   // 預計會來 = 預約的人 ＋ 體驗名單上登記的人（整期的人在整期區）。都不預設勾選。
   const expectedIds = [...bookingNotes.keys(), ...trialStudentIds];
@@ -143,6 +175,7 @@ const PeriodAttendanceForm = ({
     expectedIds,
     enrolledIds,
     regularity,
+    selfCheckedIds: selfCheckInStudentIds,
   });
   const canBook = !period.attendanceTakenAt;
 
@@ -155,6 +188,7 @@ const PeriodAttendanceForm = ({
           period={period}
           arrived={progress.arrived}
           expected={progress.expected}
+          queueLabel={queue ? `補點名 ${queue.index} / ${queue.total}` : undefined}
         />
         <div className="flex flex-col gap-3 px-5 pt-4 pb-32">
           <NotTodayWarning period={period} />
@@ -188,6 +222,9 @@ const PeriodAttendanceForm = ({
             cardPreviews={cardPreviews}
             cardChoices={cardChoices}
             onChooseCard={chooseCard}
+            dropInOptions={lesson ? lessonDropInOptions(lesson) : []}
+            payChoices={payChoices}
+            onChoosePay={choosePay}
             rosterPresence={rosterPresence}
             bookingNotes={bookingNotes}
             onBookClick={canBook ? () => setIsBookOpen(true) : undefined}
@@ -204,9 +241,10 @@ const PeriodAttendanceForm = ({
           桌面讓開側邊欄（app/(main)/layout.tsx 的 lg:w-64），內容跟名單同寬置中。 */}
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-neutral-200 bg-white lg:left-64">
         <div className="mx-auto flex max-w-[560px] items-center gap-3 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <p className="min-w-0 flex-1 text-[13px] leading-snug text-neutral-600" aria-live="polite">
-            {checkedSummary(count, needPayNames)}
-          </p>
+          <div className="min-w-0 flex-1 leading-snug" aria-live="polite">
+            <p className="text-[15px] font-semibold text-neutral-900">已勾 {count} 人</p>
+            {dueLine && <p className="truncate text-[13px] font-medium text-warning-900">{dueLine}</p>}
+          </div>
           <Button onClick={submit} disabled={!canSubmit} isLoading={isLoading} size="lg" className="shrink-0 px-6">
             {submitLabel}
           </Button>

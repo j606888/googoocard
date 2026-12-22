@@ -6,3 +6,9 @@ export function useIsAdmin(): boolean {
   const { data } = useGetClassroomsQuery();
   return isAdminRole(data?.classrooms.find((c) => c.id === data.currentClassroomId)?.role);
 }
+
+/** 我在目前這間教室的角色（owner／admin／teacher／assistant）；還沒載入時是 undefined。 */
+export function useMyRole(): string | undefined {
+  const { data } = useGetClassroomsQuery();
+  return data?.classrooms.find((c) => c.id === data.currentClassroomId)?.role;
+}

@@ -239,6 +239,11 @@ export interface AttendanceRecord {
   cardId: number;
   cardName: string;
   remainingSessions: number;
+  /** 扣卡的那一張（有 cardName 才有）：下課結帳當場收款用。`cardUnpaidAmount` 付清是 0。 */
+  studentCardId?: number;
+  cardSerialNumber?: number;
+  cardTotalSessions?: number;
+  cardUnpaidAmount?: number;
   income: number;
   uncheckedType:
     | "no_card"
@@ -254,7 +259,7 @@ export interface AttendanceRecord {
   /** 這筆出席扣了（或綁卡時要扣）幾格。 */
   sessionsUsed: number;
   /** 報了整期（不扣卡）。有它就沒有 cardName / uncheckedType。 */
-  enrollment?: { id: number };
+  enrollment?: { id: number; price: number; isPaid: boolean };
   /** 改付單堂（不扣卡）。有它就沒有 cardName / uncheckedType。 */
   dropIn?: {
     id: number;

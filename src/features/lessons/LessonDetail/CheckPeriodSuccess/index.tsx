@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Check, ChevronLeft, ChevronRight, ReceiptText } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, ReceiptText } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
 import {
@@ -12,13 +12,19 @@ import {
   useGetLessonAgendaQuery,
 } from "@/store/slices/lessons";
 import DayCollections from "./DayCollections";
+import CheckoutDues from "./CheckoutDues";
+import AssistantDone from "./AssistantDone";
+import AddLatecomerDrawer from "./AddLatecomerDrawer";
+import { parseQueue, queueParam, queuePosition } from "../attendanceQueue";
+import { useMyRole } from "@/hooks/useIsAdmin";
+import { formatMoney } from "@/lib/money";
 import { toTaipeiDateKey } from "@/lib/taipei-date";
 import { Button } from "@/components/ui/button";
 import { buildToday } from "@/features/today/today";
 import RenewalNudge from "./RenewalNudge";
 import PeriodShareSummary from "./PeriodShareSummary";
-import { renewalCandidates } from "./periodSummary";
-import { PeriodRecordFigures, PeriodRecordList, usePeriodRecord } from "./PeriodRecord";
+import { duesOf, renewalCandidates } from "./periodSummary";
+import { PeriodRecordList, usePeriodRecord } from "./PeriodRecord";
 
 const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
 
@@ -112,18 +118,27 @@ export const PeriodRecordActions = ({
 );
 
 /**
- * 單堂紀錄（手機頁；電腦開在課程頁右側的 `PeriodRecordSheet`，內容一樣）。
- * 剛點完名（`?justSubmitted=1`）多一行「點名完成」和接著點名／回今天。
+ * 下課結帳（手機頁，2026-12 起取代「點名完成」；電腦開在課程頁右側的 `PeriodRecordSheet`）。
+ * 由上到下：要收的錢（當場收現金／轉帳）→ 還沒決定怎麼付的（沒卡、多張卡）→ 該續卡了 →
+ * 常來這次沒來 → 來上課的人 → 這天現場收的錢。沒有東西要結的舊時段，標題就是日期（單堂紀錄）。
+ *
+ * - 小幫手（role `assistant`）先看簡版 `AssistantDone`；`?full=1` 看完整的結帳。
+ * - `?queue=`：從今天頁一堂接一堂補點名時，底部按鈕去下一堂（`attendanceQueue.ts`）。
+ * - `?justSubmitted=1`：剛點完名，底部才有「接著點名／回今天」。
  */
 const CheckPeriodSuccess = () => {
   const { id, periodId } = useParams();
   const searchParams = useSearchParams();
   const router = useRouter();
   // Present only right after CheckPeriod/EditPeriod submit — distinguishes
-  // that celebratory moment from browsing back to this same record later
+  // that moment from browsing back to this same record later
   // (period list, unpaid bell, income calendar all link here plainly).
   const justSubmitted = searchParams.get("justSubmitted") === "1";
+  const queue = parseQueue(searchParams.get("queue"));
+  const queuePos = queuePosition(queue, Number(periodId));
+  const assistantView = useMyRole() === "assistant" && searchParams.get("full") !== "1";
   const [shareOpen, setShareOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
 
   const { data: lesson } = useGetLessonQuery(id as string);
   const { data: rosterStudents, isLoading: isRosterLoading } = useGetLessonStudentsQuery({ id: Number(id) });
@@ -144,8 +159,30 @@ const CheckPeriodSuccess = () => {
 
   const when = period ? periodWhen(period) : null;
   const editHref = `/lessons/${id}/periods/${periodId}/check-edit`;
-  // 名冊也要等：不然「最近常來、這次沒來」晚一拍才跳出來。
+  // 名冊也要等：不然「常來、這次沒來」晚一拍才跳出來。
   const loading = !record.loaded || !lesson || isRosterLoading;
+
+  const records = record.records ?? [];
+  const dues = duesOf(records);
+  const renewals = renewalCandidates(records, record.isLatest);
+  const hasWork = dues.length > 0 || record.pending.length > 0;
+  const title = assistantView ? "點名完成" : justSubmitted || hasWork ? "下課結帳" : (when?.date ?? "");
+  const taken = Boolean(period?.attendanceTakenAt);
+
+  // 底部那一顆：補點名隊伍的下一堂 → 今天的下一堂 → 回今天。平常回頭看紀錄時沒有。
+  const next = queuePos?.next
+    ? {
+        href: `/lessons/${queuePos.next.lessonId}/periods/${queuePos.next.periodId}/check${queueParam(queue, "?")}`,
+        label: `${assistantView ? "點名完成" : "結帳完成"} · 補下一堂（${queuePos.index + 1} / ${queuePos.total}）`,
+      }
+    : justSubmitted && nextToday
+      ? {
+          href: `/lessons/${nextToday.lesson.id}/periods/${nextToday.id}/check`,
+          label: `接著點名 · ${format(new Date(nextToday.startTime), "HH:mm")} ${nextToday.lesson.name}`,
+        }
+      : justSubmitted || queuePos
+        ? { href: "/today", label: queuePos ? "都補完了 · 回今天" : "回今天" }
+        : null;
 
   return (
     <>
@@ -162,32 +199,39 @@ const CheckPeriodSuccess = () => {
           pager={pager}
           onSelect={(target) => router.replace(`/lessons/${id}/periods/${target}/check-success`)}
         />
-        <span className="min-w-20" />
+        <span className="min-w-20 pr-2 text-right text-[13px] tabular-nums text-ink-2">
+          {queuePos && `補點名 ${queuePos.index} / ${queuePos.total}`}
+        </span>
       </div>
 
       {/* 這頁不掛 BottomNav（見 BottomNav 的 HIDDEN_ON）。桌面置中——點名結果是逐列的清單，全寬拉開反而難讀。 */}
-      <div className="mx-auto flex w-full max-w-md flex-col gap-5 px-5 pt-5 pb-10 lg:max-w-2xl lg:px-8">
-        {justSubmitted && (
-          <p className="flex items-center gap-2 text-[15px] font-semibold text-primary-900">
-            <span className="grid size-6 place-items-center rounded-full bg-primary-100">
-              <Check className="size-4" strokeWidth={3} />
-            </span>
-            點名完成
-          </p>
-        )}
-
+      <div
+        className={`mx-auto flex w-full max-w-md flex-col gap-6 px-5 pt-5 lg:max-w-2xl lg:px-8 ${next ? "pb-32" : "pb-10"}`}
+      >
         <div>
-          {lesson && <p className="truncate text-[13px] text-ink-3">{lesson.name}</p>}
+          {lesson && when && (
+            <p className="truncate text-[13px] tabular-nums text-ink-3">
+              {lesson.name} · {title === when.date ? when.time : `${when.date} ${when.time}`}
+            </p>
+          )}
           {when ? (
-            <h1 className="flex items-baseline gap-2.5 tabular-nums">
-              <span className="text-[28px] font-bold leading-tight text-ink">{when.date}</span>
-              <span className="text-[15px] text-ink-2">{when.time}</span>
-            </h1>
+            <h1 className="text-[28px] font-bold leading-tight tabular-nums text-ink">{title}</h1>
           ) : (
             <Skeleton className="h-8 w-44" />
           )}
-          <div className="mt-3">
-            {loading ? <Skeleton className="h-12 w-52" /> : <PeriodRecordFigures data={record} />}
+          <div className="mt-1">
+            {loading ? (
+              <Skeleton className="h-5 w-52" />
+            ) : assistantView ? (
+              <p className="text-sm tabular-nums text-ink-2">{records.length} 人到了</p>
+            ) : (
+              <p className="text-sm tabular-nums text-ink-2">
+                {records.length} 人來上課 · 這堂收入 ${formatMoney(record.income)}
+                {record.pending.length > 0 && (
+                  <span className="font-medium text-warning-900"> · {record.pending.length} 人還沒決定怎麼付</span>
+                )}
+              </p>
+            )}
           </div>
         </div>
 
@@ -204,34 +248,51 @@ const CheckPeriodSuccess = () => {
               </div>
             ))}
           </div>
+        ) : assistantView ? (
+          <AssistantDone
+            records={records}
+            teacherName={lesson.teachers[0] ? `${lesson.teachers[0].name} 老師` : null}
+            owing={dues.length}
+            noCard={record.pending.length}
+            editHref={editHref}
+            fullHref={`/lessons/${id}/periods/${periodId}/check-success?full=1${queueParam(queue, "&")}`}
+            justSubmitted={justSubmitted}
+          />
         ) : (
           <>
-            <PeriodRecordList data={record} lesson={lesson} />
+            <CheckoutDues dues={dues} />
+
+            <PeriodRecordList data={record} lesson={lesson} parts={["pending"]} />
 
             <RenewalNudge
-              candidates={renewalCandidates(record.records ?? [], record.isLatest)}
+              candidates={renewals}
               danceLevelsOf={(studentId) => rosterStudents?.find((student) => student.id === studentId)?.danceLevels}
             />
 
+            <PeriodRecordList data={record} lesson={lesson} parts={["missed"]} />
+
+            <section aria-labelledby="period-people-heading" className="flex flex-col gap-1">
+              <h2 id="period-people-heading" className="text-[17px] font-semibold text-ink">
+                來上課的人
+              </h2>
+              <PeriodRecordList data={record} lesson={lesson} parts={["people"]} />
+              {taken && (
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setAddOpen(true)}
+                    className="mt-2 flex min-h-11 cursor-pointer items-center gap-1 rounded-xl bg-primary-100 px-3.5 text-sm font-semibold text-primary-900 outline-none hover:bg-primary-200 focus-visible:ring-[3px] focus-visible:ring-primary-300"
+                  >
+                    <Plus aria-hidden="true" className="size-4" />
+                    補一個人
+                  </button>
+                </div>
+              )}
+            </section>
+
             {period && <DayCollections date={toTaipeiDateKey(new Date(period.startTime))} />}
 
-            <div className="flex flex-col gap-2.5">
-              {period?.attendanceTakenAt && (
-                <PeriodRecordActions editHref={editHref} onShare={() => setShareOpen(true)} />
-              )}
-              {justSubmitted && nextToday && (
-                <Button asChild variant="secondary" size="lg" className="w-full">
-                  <Link href={`/lessons/${nextToday.lesson.id}/periods/${nextToday.id}/check`}>
-                    接著點名 · {format(new Date(nextToday.startTime), "HH:mm")} {nextToday.lesson.name}
-                  </Link>
-                </Button>
-              )}
-              {justSubmitted && (
-                <Button asChild variant="ghost" size="lg" className="w-full">
-                  <Link href="/today">回今天</Link>
-                </Button>
-              )}
-            </div>
+            {taken && <PeriodRecordActions editHref={editHref} onShare={() => setShareOpen(true)} />}
 
             {shareOpen && when && (
               <PeriodShareSummary
@@ -242,12 +303,32 @@ const CheckPeriodSuccess = () => {
                 onClose={() => setShareOpen(false)}
               />
             )}
+            {taken && period && when && (
+              <AddLatecomerDrawer
+                open={addOpen}
+                onClose={() => setAddOpen(false)}
+                lesson={lesson}
+                periodId={period.id}
+                periodLabel={when.date.replace(/（.）$/, "")}
+                attendedIds={records.map((r) => r.studentId)}
+                suggestedIds={record.regularsMissed.map((s) => s.id)}
+              />
+            )}
           </>
         )}
       </div>
+
+      {next && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white lg:left-64">
+          <div className="mx-auto max-w-md px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] lg:max-w-2xl lg:px-8">
+            <Button asChild size="lg" className="w-full">
+              <Link href={next.href}>{next.label}</Link>
+            </Button>
+          </div>
+        </div>
+      )}
     </>
   );
 };
 
 export default CheckPeriodSuccess;
-

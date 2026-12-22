@@ -102,16 +102,16 @@ const PendingStudents = ({
   periodId: number;
 }) => {
   return (
-    <div className="flex flex-col gap-2 w-full rounded-2xl border border-danger-200 bg-danger-50/60 p-3">
-      <div className="flex items-center gap-1.5 text-danger-700">
+    <div className="flex w-full flex-col gap-2 rounded-2xl bg-warning-50 p-3">
+      <div className="flex items-center gap-1.5 text-warning-950">
         <MdOutlineWarning className="w-4 h-4" />
-        <p className="text-sm font-semibold">未綁定課卡學生</p>
+        <p className="text-sm font-semibold">還沒決定怎麼付</p>
       </div>
       <div className="flex flex-col gap-1">
         {records.map((record) => (
           <div
             key={record.studentId}
-            className="flex flex-wrap items-center gap-2 bg-white rounded-xl px-2.5 py-2 border border-danger-100"
+            className="flex flex-wrap items-center gap-2 rounded-xl bg-white px-2.5 py-2"
           >
             {/* 手機：名字＋原因一行、按鈕換到下一行，原因才不會被擠成直排 */}
             <div className="flex min-w-0 basis-full items-center gap-2 lg:basis-auto lg:flex-1">
@@ -122,7 +122,7 @@ const PendingStudents = ({
                 size="small"
                 className="shrink-0"
               />
-              <p className="min-w-0 truncate text-xs font-medium text-danger-700">
+              <p className="min-w-0 truncate text-xs font-medium text-warning-900">
                 {uncheckedDescription(record, lesson)}
               </p>
             </div>

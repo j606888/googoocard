@@ -6,7 +6,8 @@ import {
   useGetAttendanceQuery,
   useUpdateAttendanceMutation,
 } from "@/store/slices/lessons";
-import PeriodAttendanceForm from "../PeriodAttendanceForm";
+import PeriodAttendanceForm, { type DropInToCharge } from "../PeriodAttendanceForm";
+import { useChargeDropIns } from "../useChargeDropIns";
 
 const EditPeriod = () => {
   const { id, periodId } = useParams();
@@ -21,11 +22,13 @@ const EditPeriod = () => {
   );
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
+  const { chargeDropIns, isCharging } = useChargeDropIns({ id: Number(id), periodId: Number(periodId) });
 
   const handleSubmit = async (
     studentIds: number[],
     leaveStudentIds?: number[],
-    cardChoices?: Record<string, number>
+    cardChoices?: Record<string, number>,
+    dropIns?: DropInToCharge[]
   ) => {
     // 整期課可以全員請假（leaveStudentIds 有值 = 這門課有整期學生）。
     if (studentIds.length === 0 && leaveStudentIds === undefined) {
@@ -45,6 +48,7 @@ const EditPeriod = () => {
       toast.error(`儲存失敗：${describeAttendanceSubmitError(err).message}`);
       return;
     }
+    await chargeDropIns(dropIns);
     router.push(`/lessons/${id}/periods/${periodId}/check-success?justSubmitted=1`);
   };
 
@@ -55,7 +59,7 @@ const EditPeriod = () => {
         onSubmit={handleSubmit}
         submitLabel="更新點名"
         error={error}
-        isLoading={isLoading}
+        isLoading={isLoading || isCharging}
         isRecordsLoading={isRecordsLoading}
       />
     </>
