@@ -663,8 +663,8 @@ https://claude.ai/artifact/CXhjEmTYUz9MDHurt4zNdH
 
 | 環節 | 位置 |
 |---|---|
-| 排程宣告 | ⚠️ **尚未接上**——見下方「排程檔待補」 |
-| 進入點 | `GET /api/cron/renewal-reminders`（**GET**，Vercel cron 只發 GET） |
+| 排程宣告 | `vercel.json` 的 `schedules.renewal-reminders`：每天台北 10:00（2026-12-23 接上） |
+| 進入點 | `GET /api/cron/renewal-reminders`（**GET**，path 型排程只發 GET） |
 | 名單與推播 | `src/service/renewalReminder.ts` |
 | 訊息 | `src/lib/line.ts` 的 `buildRenewalReminderFlex()` + `pushMessage()` |
 
@@ -674,6 +674,10 @@ https://claude.ai/artifact/CXhjEmTYUz9MDHurt4zNdH
 
 **教室開關**：環境變數 `RENEWAL_REMINDER_CLASSROOM_IDS`（逗號分隔的教室 id），
 **未設定 = 一間都不推**（fail-closed）。欄位化＋老師端 UI 見 roadmap backlog。
+
+**30 天內有來上課才推**（`RENEWAL_REMINDER_ACTIVE_DAYS`，2026-12-23）：最後一次上課（已開始的時段）
+超過 30 天、或從沒上過課的人不推——卡用完就沒再來的人（幾個月前離開的）突然收到「你的課卡用完囉」很怪。
+這只管「推不推」，**不改** `findExhaustedRenewableCard()` 與 "Needs Renewal" tag；那些人仍在老師端的「已經沒卡」裡。
 
 **冷卻 14 天**（`RENEWAL_REMINDER_COOLDOWN_DAYS`），紀錄在 `RenewalReminder` 表。
 **刻意不放進 `Event`**——`GET /api/students/[id]/events` 會把所有 event 畫在學生頁
@@ -686,32 +690,25 @@ https://claude.ai/artifact/CXhjEmTYUz9MDHurt4zNdH
 **推失敗不寫紀錄**：`pushMessage()` 回傳 `boolean`（不 throw，外呼失敗照慣例吞掉），
 失敗就不落 `RenewalReminder`，否則 token 壞掉會靜靜地把冷卻期燒掉。
 
-**`?dryRun=1`** 只回名單、不推播也不寫紀錄。上 production 或改判定邏輯後先用它確認名單。
+**`?dryRun=1`** 只回名單、不推播也不寫紀錄：`candidates`（會推的，含 `lastAttendedAt`）＋
+`inactive`（卡用完、綁了 LINE，但太久沒來所以不推的）。開一間教室或改判定邏輯前先用它確認名單。
+**`?dryRun=1&classroomIds=3,8`** 可以看還沒加進白名單的教室「開了會推給誰」；`classroomIds` 只在 dryRun 有效，
+實跑永遠只看環境變數。
+
+```bash
+curl -s -H "Authorization: Bearer $CRON_SECRET" \
+  "https://googoocard.vercel.app/api/cron/renewal-reminders?dryRun=1&classroomIds=3"
+```
+
 測試一律 `vi.mock("@/lib/line")` 攔 `pushMessage`，**絕不可打到真實 LINE API**。
 
-### ⚠️ 排程檔待補——這個功能目前不會自己跑
+### 開一間教室
 
-程式全都就位並測過了，但**沒有任何東西會定時呼叫它**：`vercel.ts` 曾經寫好又拿掉，
-因為它會是這個專案第一份 Vercel 設定檔，而「omit 掉的欄位會不會重置 dashboard 的
-build 設定」沒有實證，不值得為一個還沒要開的功能冒險。
-
-要真正啟用時，三件事**一起做、一次驗證**：
-
-1. 加回 `vercel.ts`（需 `npm i -D @vercel/config`）：
-
-   ```ts
-   import type { VercelConfig } from "@vercel/config/v1";
-   export const config: VercelConfig = {
-     crons: [{ path: "/api/cron/renewal-reminders", schedule: "0 2 * * *" }],
-   };
-   ```
-
-   `0 2 * * *` UTC＝台北 10:00，每天一次（Hobby / Pro 都合法）。
-   部署後確認 dashboard 的 build 設定沒被覆蓋；有疑慮就改成只含 `crons` 的 `vercel.json`。
-2. Vercel 設 `CRON_SECRET` 與 `RENEWAL_REMINDER_CLASSROOM_IDS`。
-3. `npm run db:deploy` 套用 `RenewalReminder` 的 migration。
-
-在那之前部署是安全的：route 存在但沒有排程會呼叫它，而且 `CRON_SECRET` 未設 → 一律 401。
+排程每天都會跑，但 `RENEWAL_REMINDER_CLASSROOM_IDS` 沒設就什麼都不做（2026-12-23 上線時 production 沒設）。
+要開：先用上面的 dryRun 看名單 → 在 Vercel production 把教室 id 加進 `RENEWAL_REMINDER_CLASSROOM_IDS` → 重新部署
+（環境變數要新的部署才生效）。隔天 10:00 第一次推，名單上的人各一則，之後同一人 14 天內不重複。
+要停：把 id 拿掉、重新部署。staging 不會推（`NEXT_PUBLIC_APP_ENV=staging` 關掉所有外推）。
+LINE 官方帳號的免費推播則數有上限，名單大的教室開之前先算一下。
 
 ## 待處理與老師端 App 推播（2026-10）
 
