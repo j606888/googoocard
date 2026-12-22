@@ -165,8 +165,8 @@ const CheckPeriodSuccess = () => {
         <span className="min-w-20" />
       </div>
 
-      {/* 手機底下留給浮動的 BottomNav；桌面置中——點名結果是逐列的清單，全寬拉開反而難讀。 */}
-      <div className="mx-auto flex w-full max-w-md flex-col gap-5 px-5 pt-5 pb-28 lg:max-w-2xl lg:px-8 lg:pb-10">
+      {/* 這頁不掛 BottomNav（見 BottomNav 的 HIDDEN_ON）。桌面置中——點名結果是逐列的清單，全寬拉開反而難讀。 */}
+      <div className="mx-auto flex w-full max-w-md flex-col gap-5 px-5 pt-5 pb-10 lg:max-w-2xl lg:px-8">
         {justSubmitted && (
           <p className="flex items-center gap-2 text-[15px] font-semibold text-primary-900">
             <span className="grid size-6 place-items-center rounded-full bg-primary-100">

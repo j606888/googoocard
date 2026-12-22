@@ -29,9 +29,7 @@ const MonthGrid = ({
   const now = new Date();
 
   return (
-    <div
-      className={`border-b border-line lg:min-w-0 ${loading ? "opacity-60 transition-opacity" : ""}`}
-    >
+    <div className="border-b border-line lg:min-w-0" aria-busy={loading || undefined}>
       <div className="grid grid-cols-7 border-b border-line">
         {WEEKDAYS.map((d) => (
           <div
@@ -54,6 +52,7 @@ const MonthGrid = ({
             events={eventsByDay.get(format(day, "yyyy-MM-dd")) ?? []}
             onSelect={onSelectDay}
             now={now}
+            loading={loading}
           />
         ))}
       </div>

@@ -48,6 +48,7 @@ enum NotificationType {
   LESSON_ASSIGNED // 我被排進一堂課當老師／小幫手
   ATTENDANCE_OVERDUE // 每天早上：昨天還沒點名的課（管理員）
   CHECKOUT // 下課結帳：這堂誰還沒付、誰沒有課卡，一堂一則
+  USUAL_LESSON_UNOPENED // 平常這時候有課、今天還沒開：開課前 1 小時（src/service/usualLessons.ts）
 }
 
 // 一類推播收哪些（src/lib/notificationTypes.ts）：關、只收我的課（我教的＋當小幫手的）、整間教室。

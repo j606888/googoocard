@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatMoney } from "@/lib/money";
+import InfoTip from "@/components/InfoTip";
 import {
   ENTRY_LABEL,
   bookTotals,
@@ -21,6 +22,8 @@ import { RowNo, RowNoHead, Sheet, Sub, TOTAL_ROW, Td, Th, Unset, WIDE } from "./
 
 /** 0 寫成「–」，一眼跳過。 */
 const money = (n: number) => (Math.round(n) === 0 ? "–" : formatMoney(n));
+/** 「$1,200」「−$7,862」：負號放在 $ 前面。 */
+const moneySigned = (n: number) => `${n < 0 ? "−" : ""}$${formatMoney(Math.abs(n))}`;
 const day = (date: string) => date.slice(5).replace("-", "/");
 const sum = <T,>(rows: T[], pick: (row: T) => number) => rows.reduce((total, row) => total + pick(row), 0);
 
@@ -42,11 +45,15 @@ export const OverviewTab = ({ book, filter }: { book: LocationBook; filter: Book
   const months = monthRows(entries, book.months).filter((r) => !filter.month || r.month === filter.month);
   const classes = classRows(book.sessions.filter((s) => matches(filter, s)));
   const unsplit = book.sessions.filter((s) => !s.lines).length;
-  const kpis = [
+  const kpis: { label: string; value: number; tip?: string }[] = [
     { label: "累積收入", value: totals.income },
     { label: "累積支出", value: totals.expense },
     { label: "還沒上完的課", value: totals.owed },
-    { label: "可以動用", value: totals.available },
+    {
+      label: "可以動用",
+      value: totals.available,
+      tip: "目前結餘 − 還沒上完的課。負的表示：把學生已經付錢、還沒上的課都上完，現在手上的錢會不夠付。",
+    },
   ];
   return (
     <>
@@ -57,8 +64,17 @@ export const OverviewTab = ({ book, filter }: { book: LocationBook; filter: Book
         </div>
         {kpis.map((k, i) => (
           <div key={k.label} className={cn("px-4 py-2.5 lg:border-l lg:border-t-0 lg:border-line lg:py-3", i % 2 === 1 && "border-l border-line", i > 1 && "border-t border-line")}>
-            <dt className="text-sm text-ink-2">{k.label}</dt>
-            <dd className="text-xl font-semibold tabular-nums text-ink lg:text-[22px] lg:leading-9">${formatMoney(k.value)}</dd>
+            <dt className="flex items-center gap-0.5 text-sm text-ink-2">
+              {k.label}
+              {k.tip && (
+                <InfoTip label={`${k.label}說明`} className="-my-1.5">
+                  {k.tip}
+                </InfoTip>
+              )}
+            </dt>
+            <dd className={cn("text-xl font-semibold tabular-nums lg:text-[22px] lg:leading-9", k.value < 0 ? "text-warning-800" : "text-ink")}>
+              {moneySigned(k.value)}
+            </dd>
           </div>
         ))}
       </dl>

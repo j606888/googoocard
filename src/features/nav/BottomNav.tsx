@@ -11,7 +11,9 @@ import MoreSheet from "./MoreSheet";
 
 // 分部帳底部是自己的分頁列，也不掛。
 // 點名（check／check-edit）與翻新精靈有自己的貼底動作列，導覽列會蓋住它、也會誤觸，所以不掛。
-const HIDDEN_ON = /^\/(lessons\/([^/]+\/periods\/[^/]+\/check(-edit)?|organize|new)|income\/book\/[^/]+)\/?$/;
+// 點名完成（check-success）是同一段流程的最後一頁：浮動的導覽列會蓋住「買卡」，
+// 這頁自己有「‹ 時段」和「回今天」，也不掛。
+const HIDDEN_ON = /^\/(lessons\/([^/]+\/periods\/[^/]+\/check(-edit|-success)?|organize|new)|income\/book\/[^/]+)\/?$/;
 
 const BottomNav = () => {
   const pathname = usePathname();

@@ -14,13 +14,14 @@ import {
 } from "@/store/slices/students";
 import { Button } from "@/components/ui/button";
 import EmptyState from "@/components/EmptyState";
+import { AvatarImg } from "@/components/StudentAvatar";
 
 const ArchivedRow = ({ student }: { student: Student }) => {
   const [setArchived, { isLoading }] = useSetStudentArchivedMutation();
 
   return (
     <li className="flex min-h-13 items-center gap-3 py-2">
-      <img
+      <AvatarImg
         src={student.avatarUrl}
         alt=""
         className="w-9 h-9 rounded-full object-cover shrink-0"

@@ -135,6 +135,23 @@ export interface AgendaPeriod {
 }
 
 /** GET /lessons/:id/period-stats — taken periods only. */
+/** 平常有課、今天還沒開（`GET /api/lessons/usual-today`，src/service/usualLessons.ts）。 */
+export interface UsualLesson {
+  lessonId: number;
+  lessonName: string;
+  danceStyle: DanceStyleSummary;
+  location: LocationSummary | null;
+  teachers: TeacherSummary[];
+  assistants: TeacherSummary[];
+  cards: { id: number; name: string }[];
+  /** 上次那堂：quick-open 照它的時間開。 */
+  lastPeriodId: number;
+  lastStartTime: string;
+  /** 今天要開的時段。 */
+  startTime: string;
+  endTime: string;
+}
+
 export interface LessonPeriodStats {
   periods: {
     periodId: number;
@@ -685,6 +702,20 @@ const lessonsApi = api.injectEndpoints({
       }),
       invalidatesTags: ["Lesson"],
     }),
+    /** 今天頁：平常有課、今天還沒開。停課也會讓它消失，所以也看 ScheduleEvent。 */
+    getUsualToday: builder.query<UsualLesson[], void>({
+      query: () => "lessons/usual-today",
+      transformResponse: (body: { lessons: UsualLesson[] }) => body.lessons,
+      providesTags: ["Lesson", "ScheduleEvent"],
+    }),
+    /** 照上次那堂一鍵開課；weeks 4 = 之後每週都開。回傳今天那堂的 id。 */
+    quickOpenLesson: builder.mutation<
+      { periodId: number; created: number },
+      { id: number; fromPeriodId: number; weeks: 1 | 4 }
+    >({
+      query: ({ id, ...body }) => ({ url: `lessons/${id}/quick-open`, method: "POST", body }),
+      invalidatesTags: ["Lesson"],
+    }),
     /** End by hand (how an ongoing lesson reaches 已結束). */
     endLesson: builder.mutation<void, number>({
       query: (id) => ({ url: `lessons/${id}/end`, method: "POST" }),
@@ -735,6 +766,8 @@ const lessonsApi = api.injectEndpoints({
 });
 
 export const {
+  useGetUsualTodayQuery,
+  useQuickOpenLessonMutation,
   useChargeDropInMutation,
   useConfirmDropInPaymentMutation,
   useCreateLessonMutation,

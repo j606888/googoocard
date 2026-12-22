@@ -3,6 +3,7 @@ import {
   AlarmClock,
   Bell,
   CalendarPlus,
+  CalendarClock,
   ChevronRight,
   DollarSign,
   History,
@@ -20,6 +21,7 @@ export const SCOPE_LABELS: Record<NotificationScope, string> = { OFF: "關", MIN
 
 const ICONS: Partial<Record<NotificationType, LucideIcon>> = {
   LESSON_START: AlarmClock,
+  USUAL_LESSON_UNOPENED: CalendarClock,
   ATTENDANCE_DUE: ListChecks,
   LESSON_ASSIGNED: CalendarPlus,
   ATTENDANCE_OVERDUE: History,

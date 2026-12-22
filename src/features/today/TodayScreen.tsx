@@ -10,12 +10,16 @@ import ClassroomSwitcher from "../nav/ClassroomSwitcher";
 import TodoBell, { openTodoBell } from "../TodoBell";
 import { timeLeftLabel } from "../lessons/lessonSchedule";
 import type { AgendaRow } from "../lessons/useLessonAgenda";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { formatMoney } from "@/lib/money";
 import { isLegacyTodosApp } from "@/lib/inApp";
 import ConfirmPaymentDrawer, { type ConfirmPaymentTarget } from "../students/ConfirmPaymentDrawer";
-import type { TodoScope } from "@/store/slices/todos";
+import type { Todos, TodoScope } from "@/store/slices/todos";
+import { studentDetailHref } from "@/lib/studentNav";
+import { cn } from "@/lib/utils";
+import { AvatarImg } from "@/components/StudentAvatar";
 import NextLessonHero from "./NextLessonHero";
+import UsualLessonCard from "./UsualLessonCard";
 import { dayLabel, type CollectItem, type TodayLesson, type TodoRow } from "./today";
 import { useToday } from "./useToday";
 
@@ -76,10 +80,13 @@ const TodoLine = ({
   count,
   children,
   sub,
+  chevron = "right",
 }: {
   count: number;
   children: React.ReactNode;
   sub?: string;
+  /** 換頁／開面板的列是 ›；原地展開的列是 ⌄／⌃。 */
+  chevron?: "right" | "down" | "up";
 }) => (
   <>
     <span className="min-w-7 text-xl font-semibold tabular-nums text-warning-800">{count}</span>
@@ -87,7 +94,14 @@ const TodoLine = ({
       <span className="block text-[15px] text-ink">{children}</span>
       {sub && <span className="block truncate text-[13px] text-ink-3">{sub}</span>}
     </span>
-    <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-ink-3" />
+    <ChevronRight
+      aria-hidden="true"
+      className={cn(
+        "size-4 shrink-0 text-ink-3 transition-transform",
+        chevron === "down" && "rotate-90",
+        chevron === "up" && "-rotate-90"
+      )}
+    />
   </>
 );
 
@@ -117,8 +131,71 @@ const OverdueRow = ({ rows }: { rows: AgendaRow[] }) => {
   );
 };
 
-/** 待處理的幾列；點下去開鈴鐺，停在同一個範圍（我的課／全教室）與分頁。 */
-const TodoRows = ({ rows, scope }: { rows: TodoRow[]; scope: TodoScope }) => {
+/**
+ * 「N 位學生已經沒卡」：原地展開是哪幾位，點名字進學生頁（那裡的橫幅有「賣卡」「複製提醒」）。
+ * 不開鈴鐺——箭頭看起來要換頁，結果是遠處的面板彈出來蓋住主角卡。
+ */
+const RenewalRow = ({ row, renewals }: { row: TodoRow; renewals: Todos["needsRenewal"] }) => {
+  const [open, setOpen] = useState(false);
+  const listId = useId();
+  return (
+    <li>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={listId}
+        onClick={() => setOpen((value) => !value)}
+        className={TODO_ROW}
+      >
+        <TodoLine count={row.count} chevron={open ? "up" : "down"}>
+          {row.text}
+        </TodoLine>
+      </button>
+      {open && (
+        <ul id={listId} className="pb-2 pl-10">
+          {renewals.map((item) => (
+            <li key={item.student.id}>
+              <Link
+                href={studentDetailHref(item.student.id, "/today")}
+                className="-mx-2 flex min-h-12 items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-primary-50"
+              >
+                <AvatarImg src={item.student.avatarUrl} className="size-8 shrink-0 rounded-full object-cover" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] text-ink">{item.student.name}</span>
+                  <span className="block truncate text-[13px] tabular-nums text-ink-3">
+                    {[
+                      `上次上課 ${format(new Date(item.lastAttendedAt), "M/d")}`,
+                      item.lastRemindedAt
+                        ? `LINE 已提醒 ${format(new Date(item.lastRemindedAt), "M/d")}`
+                        : !item.lineBound && "未綁 LINE",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </span>
+                <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-ink-3" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+};
+
+/**
+ * 待處理的幾列；點下去開鈴鐺，停在同一個範圍（我的課／全教室）與分頁。
+ * 「已經沒卡」例外：原地展開名單（`RenewalRow`）。
+ */
+const TodoRows = ({
+  rows,
+  scope,
+  renewals,
+}: {
+  rows: TodoRow[];
+  scope: TodoScope;
+  renewals: Todos["needsRenewal"];
+}) => {
   const handleOpen = (row: TodoRow) => {
     // App 裡鈴鐺是隱藏的（待處理是原生畫面）：交給 App 開。
     if (!openTodoBell({ scope, tab: row.tab })) {
@@ -128,13 +205,17 @@ const TodoRows = ({ rows, scope }: { rows: TodoRow[]; scope: TodoScope }) => {
       );
     }
   };
-  return rows.map((row) => (
-    <li key={row.key}>
-      <button type="button" onClick={() => handleOpen(row)} className={TODO_ROW}>
-        <TodoLine count={row.count}>{row.text}</TodoLine>
-      </button>
-    </li>
-  ));
+  return rows.map((row) =>
+    row.key === "renewal" ? (
+      <RenewalRow key={row.key} row={row} renewals={renewals} />
+    ) : (
+      <li key={row.key}>
+        <button type="button" onClick={() => handleOpen(row)} className={TODO_ROW}>
+          <TodoLine count={row.count}>{row.text}</TodoLine>
+        </button>
+      </li>
+    )
+  );
 };
 
 const TODAY_STATUS: Record<TodayLesson["status"], { text: string; className: string }> = {
@@ -238,7 +319,7 @@ const TodayScreen = () => {
     <Section key="todo" id="todo-heading" title="待處理">
       <ul className="divide-y divide-line">
         <OverdueRow rows={view.overdue} />
-        <TodoRows rows={today.todoRows} scope="mine" />
+        <TodoRows rows={today.todoRows} scope="mine" renewals={today.renewals} />
       </ul>
     </Section>
   );
@@ -268,14 +349,14 @@ const TodayScreen = () => {
         )}
         <ul className="divide-y divide-line">
           <OverdueRow rows={view.allOverdue} />
-          <TodoRows rows={allUrgent} scope="all" />
+          <TodoRows rows={allUrgent} scope="all" renewals={today.allRenewals} />
         </ul>
       </Section>
     );
   const followSection = today.isAdmin && allReminders.length > 0 && (
     <Section key="follow" id="follow-heading" title="追蹤">
       <ul className="divide-y divide-line">
-        <TodoRows rows={allReminders} scope="all" />
+        <TodoRows rows={allReminders} scope="all" renewals={today.allRenewals} />
       </ul>
     </Section>
   );
@@ -307,7 +388,11 @@ const TodayScreen = () => {
           <Skeleton aria-busy="true" className="h-56 w-full rounded-2xl" />
         ) : (
           <>
-            <NextLessonHero row={view.hero} now={now} isToday={view.heroIsToday} />
+            <UsualLessonCard lessons={today.usual} />
+            {/* 有「今天還沒開」的卡時，「接下來沒有排課」那張空的主角卡就不用了。 */}
+            {(view.hero || today.usual.length === 0) && (
+              <NextLessonHero row={view.hero} now={now} isToday={view.heroIsToday} />
+            )}
             {view.later.length > 0 && (
               <ul aria-label="今天稍後的課" className="divide-y divide-line border-b border-line">
                 {view.later.map((row) => (

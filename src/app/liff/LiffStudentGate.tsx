@@ -5,6 +5,7 @@ import { StudentWithDetail } from "@/store/slices/students";
 import LiffSkeleton from "@/features/liff/LiffSkeleton";
 import FirstTimeGate, { FirstTimePrefill } from "@/features/liff/FirstTimeGate";
 import { getLiffId, loadLiff } from "@/lib/liffClient";
+import { AvatarImg } from "@/components/StudentAvatar";
 
 // Shared identity gate for student LIFF pages. Authenticates with LIFF (ID
 // token, no cookie), resolves the bound student via /api/liff/me, and only
@@ -202,8 +203,7 @@ export default function LiffStudentGate({
               onClick={() => pickStudent(opt.id)}
               className="flex items-center gap-3 rounded-2xl border border-neutral-200 p-3 text-left active:bg-neutral-50"
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+              <AvatarImg
                 src={opt.avatarUrl}
                 alt={opt.name}
                 className="h-11 w-11 rounded-full object-cover"

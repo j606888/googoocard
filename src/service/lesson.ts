@@ -2,6 +2,8 @@ import prisma from "@/lib/prisma";
 import { endOfDay, isSameDay } from "date-fns";
 import { deriveLessonStatus } from "@/lib/lessonKind";
 import { refreshNeedsRenewalForLesson } from "@/service/studentTag";
+import { ApiError } from "@/lib/apiError";
+import { exceedsTermSessions } from "@/lib/termEnrollment";
 
 type SummarizablePeriod = {
   id: number;
@@ -130,3 +132,27 @@ export const refreshLesson = async (lessonId: number) => {
   // 整期報名期間不算「沒卡」：課結束／重開時，整期學生的需續約要跟著重算。
   if (status !== lesson.status) await refreshNeedsRenewalForLesson(lessonId);
 };
+
+/**
+ * 幫一門課加時段（課程頁的「＋下一堂」「一次排 4 週」、今天頁的一鍵照上次開課都走這裡）：
+ * 報名整期的課時段數不能超過整期堂數；手動結束的課加了時段就重新開始；最後 refreshLesson。
+ */
+export async function addLessonPeriods(lessonId: number, periods: { startTime: Date; endTime: Date }[]) {
+  const lesson = await prisma.lesson.findUnique({
+    where: { id: lessonId },
+    select: { termSessions: true, _count: { select: { periods: true } } },
+  });
+  if (lesson && exceedsTermSessions(lesson._count.periods + periods.length, lesson.termSessions)) {
+    throw new ApiError(400, "TERM_SESSIONS_EXCEEDED", `整期 ${lesson.termSessions} 堂，已經排了 ${lesson._count.periods} 堂`);
+  }
+
+  await prisma.$transaction([
+    prisma.lessonPeriod.createMany({
+      data: periods.map(({ startTime, endTime }) => ({ lessonId, startTime, endTime })),
+    }),
+    // Scheduling a lesson that was ended by hand reopens it.
+    prisma.lesson.update({ where: { id: lessonId }, data: { endedAt: null } }),
+  ]);
+
+  await refreshLesson(lessonId);
+}

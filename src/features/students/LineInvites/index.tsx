@@ -12,6 +12,7 @@ import {
   useGetLineInvitesQuery,
   useMarkLineInviteSentMutation,
 } from "@/store/slices/students";
+import { AvatarImg } from "@/components/StudentAvatar";
 
 const InviteRow = ({ student }: { student: LineInviteStudent }) => {
   const [markSent] = useMarkLineInviteSentMutation();
@@ -32,8 +33,7 @@ const InviteRow = ({ student }: { student: LineInviteStudent }) => {
 
   return (
     <li className="flex items-center gap-3 py-3 border-b border-neutral-100 last:border-b-0">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={student.avatarUrl} alt="" className="w-10 h-10 rounded-full object-cover shrink-0" />
+      <AvatarImg src={student.avatarUrl} alt="" className="w-10 h-10 rounded-full object-cover shrink-0" />
       <Link href={`/students/${student.id}`} className="flex-1 min-w-0 hover:underline">
         <p className="font-medium truncate">{student.name}</p>
         <p className="text-xs text-neutral-500">

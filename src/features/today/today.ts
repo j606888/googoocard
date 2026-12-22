@@ -1,5 +1,6 @@
 import { differenceInCalendarDays, format } from "date-fns";
-import type { AgendaPeriod } from "@/store/slices/lessons";
+import type { AgendaPeriod, UsualLesson } from "@/store/slices/lessons";
+import type { ScheduleEventDraft } from "@/store/slices/scheduleEvents";
 import type { Todos } from "@/store/slices/todos";
 import { agendaRows, type AgendaRow } from "../lessons/useLessonAgenda";
 import { isMyLesson } from "../lessons/lessonSeries";
@@ -241,3 +242,40 @@ export const collectToday = (
       })
     ),
 ];
+
+/* ── 平常有課、今天還沒開（設計稿 Quick1–2，src/service/usualLessons.ts） ── */
+
+/** 「日」：這堂平常是星期幾。 */
+export const usualWeekday = (item: Pick<UsualLesson, "startTime">): string =>
+  WEEKDAYS[new Date(item.startTime).getDay()];
+
+/** 「平常週日有課，今天還沒開」 */
+export const usualCardTitle = (lessons: Pick<UsualLesson, "startTime">[]): string =>
+  lessons.length > 0 ? `平常週${usualWeekday(lessons[0])}有課，今天還沒開` : "";
+
+/** 「台南 · 上次 11/29」 */
+export const usualMeta = (item: Pick<UsualLesson, "location" | "lastStartTime">): string =>
+  [item.location?.name, `上次 ${format(new Date(item.lastStartTime), "M/d")}`].filter(Boolean).join(" · ");
+
+/**
+ * 「今天不上課」要建的停課：同舞種＋同分部的併成一筆（停課本來就蓋住那個舞種、分部的整天），
+ * 標題寫課名，學生在 LINE 課表看得懂是哪堂。
+ */
+export const usualCloseEvents = (
+  lessons: Pick<UsualLesson, "lessonName" | "startTime" | "danceStyle" | "location">[]
+): ScheduleEventDraft[] => {
+  const groups = new Map<string, ScheduleEventDraft & { names: string[] }>();
+  for (const item of lessons) {
+    const key = `${item.danceStyle.id}|${item.location?.id ?? ""}`;
+    const group = groups.get(key) ?? {
+      kind: "closed",
+      startDate: format(new Date(item.startTime), "yyyy-MM-dd"),
+      danceStyleId: item.danceStyle.id,
+      locationId: item.location?.id ?? null,
+      names: [],
+    };
+    group.names.push(item.lessonName);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map(({ names, ...draft }) => ({ ...draft, title: `${names.join("、")} 停課` }));
+};
