@@ -77,7 +77,10 @@ const QuickOpenDrawer = ({ item, onClose }: { item: UsualLesson | null; onClose:
           { value: "4", label: `之後每週${usualWeekday(item)}都開` },
         ]}
       />
-      {weeks === "4" && <p className="mt-2 text-[13px] text-ink-3">先開 4 週（含今天），之後再從課程頁加。</p>}
+      {/* 佔位：選「每週都開」才有字，沒字時也留同樣的高度，分段控制才不會貼著按鈕 */}
+      <p className="mt-2 min-h-5 pb-3 text-[13px] text-ink-3">
+        {weeks === "4" ? "先開 4 週（含今天），之後再從課程頁加。" : ""}
+      </p>
     </Drawer>
   );
 };
