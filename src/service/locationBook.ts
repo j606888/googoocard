@@ -8,12 +8,12 @@ import {
   ENTRY_LABEL,
   lessonStart,
   monthsBetween,
-  parseLocationBook,
   type BookCard,
   type BookEntry,
   type BookSession,
   type LocationBookConfig,
 } from "@/lib/locationBook";
+import { parseLocationBook } from "@/lib/locationBookSchema";
 import { computeSplit, parseRevenueSplit } from "@/lib/revenueSplit";
 import { addDaysToDateKey, parseTaipeiDateRange, toTaipeiDateKey } from "@/lib/taipei-date";
 import { periodIncomes } from "@/service/lessonStats";

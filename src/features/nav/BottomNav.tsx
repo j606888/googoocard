@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion } from "framer-motion";
+import { m, Motion } from "@/components/motion";
 import { MoreHorizontal } from "lucide-react";
 import { ACCOUNT_LINK, PRIMARY_LINKS, SECONDARY_LINKS, isSettingsPath } from "./navConfig";
 import { useGetUnpaidStudentCardsQuery } from "@/store/slices/students";
@@ -28,7 +28,7 @@ const BottomNav = () => {
     isSettingsPath(pathname);
 
   return (
-    <>
+    <Motion>
       <nav
         data-in-app="hide"
         className="lg:hidden fixed inset-x-0 bottom-0 z-40 pointer-events-none"
@@ -61,7 +61,7 @@ const BottomNav = () => {
       </nav>
 
       <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} />
-    </>
+    </Motion>
   );
 };
 
@@ -91,7 +91,7 @@ const NavTab = ({
       }`}
     >
       {active && (
-        <motion.span
+        <m.span
           layoutId="bottomNavPill"
           className="absolute inset-0 rounded-full bg-primary-900 shadow-[0_4px_12px_-2px_rgba(27,94,74,0.6)]"
           transition={{ type: "spring", stiffness: 480, damping: 38 }}
@@ -107,13 +107,13 @@ const NavTab = ({
           )}
         </span>
         {active && (
-          <motion.span
+          <m.span
             initial={{ opacity: 0, width: 0 }}
             animate={{ opacity: 1, width: "auto" }}
             className="overflow-hidden whitespace-nowrap text-sm font-semibold"
           >
             {label}
-          </motion.span>
+          </m.span>
         )}
       </span>
     </span>

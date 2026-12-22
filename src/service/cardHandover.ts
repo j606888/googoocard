@@ -1,6 +1,6 @@
 import prisma from "@/lib/prisma";
 import { ApiError, badRequest, notFound } from "@/lib/apiError";
-import { parseLocationBook } from "@/lib/locationBook";
+import { parseLocationBook } from "@/lib/locationBookSchema";
 import { isAdminRole } from "@/lib/roles";
 
 /**

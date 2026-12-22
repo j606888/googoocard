@@ -4,7 +4,7 @@ import { cardRootsOf } from "@/lib/cardOrigin";
 import { formatCardSerial } from "@/lib/cardSerial";
 import { danceStyleSummarySelect } from "@/lib/danceStyles";
 import { periodRevenue } from "@/lib/income";
-import { parseLocationBook } from "@/lib/locationBook";
+import { parseLocationBook } from "@/lib/locationBookSchema";
 import { locationSummarySelect, type LocationSummary } from "@/lib/locations";
 import { computeSplit, parseRevenueSplit } from "@/lib/revenueSplit";
 import { canReceiveFor } from "@/service/cardHandover";

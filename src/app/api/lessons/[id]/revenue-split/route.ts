@@ -3,7 +3,7 @@ import prisma from "@/lib/prisma";
 import { ApiError } from "@/lib/apiError";
 import { apiRoute, parseBody, parseId } from "@/lib/apiRoute";
 import { allTeachersInClassroom, findLessonInClassroom } from "@/lib/authz";
-import { revenueSplitSchema } from "@/lib/revenueSplit";
+import { revenueSplitSchema } from "@/lib/revenueSplitSchema";
 
 type Params = { id: string };
 

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Plus } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { AnimatePresence, m, Motion } from "@/components/motion";
 import {
   useGetClassroomsQuery,
   useSwitchClassroomMutation,
@@ -61,6 +61,7 @@ const ClassroomSwitcher = ({
         />
       </button>
 
+      <Motion>
       <AnimatePresence>
         {open && (
           <>
@@ -68,7 +69,7 @@ const ClassroomSwitcher = ({
               className="fixed inset-0 z-40"
               onClick={() => setOpen(false)}
             />
-            <motion.div
+            <m.div
               className="absolute left-0 top-full z-50 mt-2 w-60 origin-top-left rounded-2xl border border-neutral-200 bg-white p-2 shadow-[0_12px_40px_-12px_rgba(27,94,74,0.45)]"
               initial={{ opacity: 0, y: -6, scale: 0.97 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -108,10 +109,11 @@ const ClassroomSwitcher = ({
                 <Plus className="h-4 w-4" />
                 建立新教室
               </Link>
-            </motion.div>
+            </m.div>
           </>
         )}
       </AnimatePresence>
+      </Motion>
     </div>
   );
 };

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { revenueSplitSchema } from "./revenueSplitSchema";
 import { computeSplit, parseRatio, parseRevenueSplit, defaultRemainderLabel } from "./revenueSplit";
 
 const tainan = {
@@ -55,5 +56,41 @@ describe("parseRevenueSplit", () => {
   it("預設水庫名", () => {
     expect(defaultRemainderLabel("台南")).toBe("台南水庫");
     expect(defaultRemainderLabel(null)).toBe("水庫");
+  });
+});
+
+describe("parseRevenueSplit 跟 revenueSplitSchema 規則一致", () => {
+  const viaSchema = (value: unknown) => {
+    if (value == null) return null;
+    const parsed = revenueSplitSchema.safeParse(value);
+    return parsed.success ? parsed.data : null;
+  };
+  const labels = ["老師", "  場地費  ", "", "   ", "a".repeat(20), "a".repeat(21), " " + "a".repeat(20) + " ", 5, null, undefined];
+  const ints = [undefined, null, 0, 1, 3, 100, 1000, 1001, -1, 1.5, NaN, Infinity, "3", 10_000_000, 10_000_001, 2 ** 53];
+  const bases = ["total", "remaining", "fixed", "other", undefined, null, 1];
+  const steps: unknown[] = [null, undefined, "x", 3, [], {}];
+  for (const basis of bases) {
+    for (const n of ints) {
+      steps.push({ label: "老師", basis, num: n, den: 3, amount: 100 });
+      steps.push({ label: "老師", basis, num: 1, den: n, amount: n });
+      steps.push({ label: "老師", basis, num: n, den: n, teacherId: n });
+      steps.push({ label: "老師", basis, amount: n, extra: "多的欄位" });
+    }
+  }
+  for (const l of labels) steps.push({ label: l, basis: "total", num: 1, den: 3 });
+
+  const cases: unknown[] = [undefined, null, 0, "", "x", [], {}, { steps: [] }, { remainderLabel: "水庫" }, { steps: {}, remainderLabel: "水庫" }, { steps: "x", remainderLabel: "水庫" }, tainan];
+  for (const l of labels) cases.push({ steps: [], remainderLabel: l });
+  for (const step of steps) cases.push({ steps: [step], remainderLabel: "水庫", extra: 1 });
+  const good = { label: "老師", basis: "total", num: 1, den: 3 };
+  for (const count of [11, 12, 13]) cases.push({ steps: Array.from({ length: count }, () => good), remainderLabel: "水庫" });
+  cases.push({ steps: [good, { label: "壞", basis: "fixed" }], remainderLabel: "水庫" });
+
+  it(`${cases.length} 筆輸入結果都相同`, () => {
+    for (const value of cases) {
+      expect(parseRevenueSplit(value), JSON.stringify(value)).toEqual(viaSchema(value));
+    }
+    // 不能全部都是 null——有效的也要有。
+    expect(cases.filter((c) => parseRevenueSplit(c) !== null).length).toBeGreaterThan(30);
   });
 });

@@ -1,25 +1,15 @@
-import { z } from "zod";
-
 /**
  * 分部帳（/income/book/[locationId]）：某個分部的錢歸一個人管時，那個人手上的帳。
  * 這裡是純函式與型別，伺服器（src/service/locationBook.ts）撈資料、畫面做篩選與加總。
  */
-const dateKey = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
-
-export const locationBookSchema = z.object({
+export interface LocationBookConfig {
   /** 錢在誰手上：這個人收的才算收入。 */
-  ownerUserId: z.number().int().positive(),
+  ownerUserId: number;
   /** 從哪天起算（台北日期，含當天）。 */
-  startDate: dateKey,
+  startDate: string;
   /** 晚一點才算進來的課：lessonId → 起算日。沒列的課跟著 startDate。 */
-  lessonStarts: z.record(z.string().regex(/^\d+$/), dateKey).default({}),
-});
-export type LocationBookConfig = z.infer<typeof locationBookSchema>;
-
-export const parseLocationBook = (value: unknown): LocationBookConfig | null => {
-  const parsed = locationBookSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
-};
+  lessonStarts: Record<string, string>;
+}
 
 /** 這門課從哪天開始算進帳裡：不會早於整本帳的起算日。 */
 export const lessonStart = (config: LocationBookConfig, lessonId: number) => {

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
+import { AnimatePresence, m, Motion } from "@/components/motion";
 import { useState } from "react";
 import { ChevronRight, LogOut, Smartphone } from "lucide-react";
 import {
@@ -42,17 +42,18 @@ const MoreSheet = ({ open, onClose }: MoreSheetProps) => {
 
   return (
     <>
+      <Motion>
       <AnimatePresence>
         {open && (
           <div className="lg:hidden">
-            <motion.div
+            <m.div
               className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px]"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={onClose}
             />
-            <motion.div
+            <m.div
               className="fixed inset-x-0 bottom-0 z-50 rounded-t-[28px] bg-white px-5 pb-8 pt-3 shadow-[0_-10px_40px_-12px_rgba(27,94,74,0.45)]"
               style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 1.5rem)" }}
               initial={{ y: "100%" }}
@@ -116,10 +117,11 @@ const MoreSheet = ({ open, onClose }: MoreSheetProps) => {
               <p className="mt-5 text-center text-xs font-medium tracking-wide text-neutral-400">
                 @GOOGOOCARD
               </p>
-            </motion.div>
+            </m.div>
           </div>
         )}
       </AnimatePresence>
+      </Motion>
       {/* 放在 AnimatePresence 外面：sheet 關掉時對話框才不會跟著卸載 */}
       <InstallGuideDialog
         open={installGuideOpen}

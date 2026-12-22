@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 /**
  * 每堂分潤（Lesson.revenueSplit）：一堂點完名的收入，照 `steps` 的順序一步一步分，
  * 剩下的全部歸 `remainderLabel`（例：台南水庫）。每一步從哪裡算要講清楚：
@@ -17,36 +15,71 @@ export const SPLIT_BASIS_LABEL: Record<SplitBasis, string> = {
   fixed: "固定 $",
 };
 
-const step = z
-  .object({
-    /** 顯示的名字：老師名、「場地費」…（選老師時抄老師名字，之後改名不會跟著動）。 */
-    label: z.string().trim().min(1).max(20),
-    /** 選的是名冊上的人時記下來（之後要做老師收入用）；場地費等是 null。 */
-    teacherId: z.number().int().positive().nullable().default(null),
-    basis: z.enum(SPLIT_BASES),
-    /** 比例 = num/den（1/3、25/100）。fixed 不用。 */
-    num: z.number().int().min(0).max(1000).nullable().default(null),
-    den: z.number().int().min(1).max(1000).nullable().default(null),
-    /** fixed 的金額。 */
-    amount: z.number().int().min(0).max(10_000_000).nullable().default(null),
-  })
-  .refine((s) => (s.basis === "fixed" ? s.amount !== null : s.num !== null && s.den !== null && s.num <= s.den), {
-    message: "INVALID_SPLIT_STEP",
-  });
+export interface RevenueSplitStep {
+  /** 顯示的名字：老師名、「場地費」…（選老師時抄老師名字，之後改名不會跟著動）。 */
+  label: string;
+  /** 選的是名冊上的人時記下來（之後要做老師收入用）；場地費等是 null。 */
+  teacherId: number | null;
+  basis: SplitBasis;
+  /** 比例 = num/den（1/3、25/100）。fixed 不用。 */
+  num: number | null;
+  den: number | null;
+  /** fixed 的金額。 */
+  amount: number | null;
+}
 
-export const revenueSplitSchema = z.object({
-  steps: z.array(step).max(12),
-  remainderLabel: z.string().trim().min(1).max(20),
-});
+export interface RevenueSplit {
+  steps: RevenueSplitStep[];
+  remainderLabel: string;
+}
 
-export type RevenueSplit = z.infer<typeof revenueSplitSchema>;
-export type RevenueSplitStep = RevenueSplit["steps"][number];
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** DB 裡的 Json → RevenueSplit；壞掉或沒設定 = null。 */
+const FAIL = Symbol("fail");
+
+/** 1–20 個字（去頭尾空白後）。 */
+const label = (v: unknown): string | typeof FAIL => {
+  if (typeof v !== "string") return FAIL;
+  const t = v.trim();
+  return t.length >= 1 && t.length <= 20 ? t : FAIL;
+};
+
+/** 沒給或 null → null；否則要是範圍內的整數。 */
+const intOrNull = (v: unknown, min: number, max: number): number | null | typeof FAIL => {
+  if (v === undefined || v === null) return null;
+  return typeof v === "number" && Number.isSafeInteger(v) && v >= min && v <= max ? v : FAIL;
+};
+
+const parseStep = (v: unknown): RevenueSplitStep | typeof FAIL => {
+  if (!isRecord(v)) return FAIL;
+  const name = label(v.label);
+  const teacherId = intOrNull(v.teacherId, 1, Number.MAX_SAFE_INTEGER);
+  const basis = SPLIT_BASES.find((b) => b === v.basis);
+  const num = intOrNull(v.num, 0, 1000);
+  const den = intOrNull(v.den, 1, 1000);
+  const amount = intOrNull(v.amount, 0, 10_000_000);
+  if (name === FAIL || teacherId === FAIL || !basis || num === FAIL || den === FAIL || amount === FAIL) return FAIL;
+  const ok = basis === "fixed" ? amount !== null : num !== null && den !== null && num <= den;
+  return ok ? { label: name, teacherId, basis, num, den, amount } : FAIL;
+};
+
+/**
+ * DB 裡的 Json → RevenueSplit；壞掉或沒設定 = null。
+ * 規則跟 API 收資料用的 `revenueSplitSchema`（src/lib/revenueSplitSchema.ts）一模一樣，
+ * 手寫是為了不讓 zod 進瀏覽器的包；兩邊有測試對照（revenueSplit.test.ts）。
+ */
 export const parseRevenueSplit = (value: unknown): RevenueSplit | null => {
-  if (value == null) return null;
-  const parsed = revenueSplitSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
+  if (!isRecord(value) || !Array.isArray(value.steps) || value.steps.length > 12) return null;
+  const remainderLabel = label(value.remainderLabel);
+  if (remainderLabel === FAIL) return null;
+  const steps: RevenueSplitStep[] = [];
+  for (const raw of value.steps) {
+    const step = parseStep(raw);
+    if (step === FAIL) return null;
+    steps.push(step);
+  }
+  return { steps, remainderLabel };
 };
 
 /** 「台南」→「台南水庫」；沒分部就叫「水庫」。 */

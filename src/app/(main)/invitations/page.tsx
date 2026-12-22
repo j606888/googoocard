@@ -6,7 +6,7 @@ import { useGetInviteTokenQuery } from "@/store/slices/memberships";
 import { useGetMeQuery } from "@/store/slices/me";
 import KiwiLogo from "@/components/KiwiLogo";
 import { Button } from "@/components/ui/button";
-import { motion } from "motion/react";
+import { m, Motion } from "@/components/motion";
 import Link from "next/link";
 import { useGetClassroomsQuery } from "@/store/slices/classrooms";
 import { useJoinInviteTokenMutation } from "@/store/slices/memberships";
@@ -64,9 +64,10 @@ function InvitationsContent() {
         <div className="flex items-center flex-col gap-1 mt-4">
           <h4 className="text-lg font-bold text-neutral-900 flex items-center gap-1">
             確認邀請中
+            <Motion>
             <span className="inline-flex">
               {Array.from({ length: 3 }).map((_, index) => (
-                <motion.span
+                <m.span
                   key={index}
                   animate={{ opacity: [0, 1, 0] }}
                   transition={{
@@ -76,9 +77,10 @@ function InvitationsContent() {
                   }}
                 >
                   .
-                </motion.span>
+                </m.span>
               ))}
             </span>
+            </Motion>
           </h4>
           <p className="text-sm text-neutral-600">稍等一下，很快就好</p>
         </div>

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ChevronDown, Copy, Link2 } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { AnimatePresence, m, Motion } from "@/components/motion";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 
@@ -60,9 +60,10 @@ const CopyLinkRow = ({
           </Button>
         </div>
       </div>
+      <Motion>
       <AnimatePresence initial={false}>
         {expanded && (
-          <motion.div
+          <m.div
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
@@ -72,9 +73,10 @@ const CopyLinkRow = ({
             <p className="text-xs text-neutral-500 break-all p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl">
               {value}
             </p>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
+      </Motion>
     </div>
   );
 };
