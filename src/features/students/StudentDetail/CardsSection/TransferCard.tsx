@@ -14,6 +14,7 @@ import { formatCardSerial } from "@/lib/cardSerial";
 import { cn } from "@/lib/utils";
 import SessionDots from "./SessionDots";
 import { shortDate } from "./cardStatus";
+import { AvatarImg } from "@/components/StudentAvatar";
 
 /** 沒打字時列出最近有來上課的這麼多人；有打字時最多列這麼多筆結果。 */
 const SUGGESTIONS = 5;
@@ -163,8 +164,7 @@ const TransferCard = ({
                             : "border border-dashed border-neutral-300 bg-surface cursor-not-allowed"
                       )}
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={student.avatarUrl} alt="" className="size-10 rounded-full object-cover shrink-0" />
+                      <AvatarImg src={student.avatarUrl} alt="" className="size-10 rounded-full object-cover shrink-0" />
                       <span className="flex-1 min-w-0 flex flex-col gap-0.5">
                         <span className={cn("text-[15px] font-semibold truncate", allowed ? "text-ink" : "text-ink-2")}>
                           {student.name}

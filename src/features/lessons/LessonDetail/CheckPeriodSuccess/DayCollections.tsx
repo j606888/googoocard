@@ -11,6 +11,7 @@ import ConfirmPaymentDrawer, {
   ConfirmPaymentTarget,
 } from "@/features/students/ConfirmPaymentDrawer";
 import { Button } from "@/components/ui/button";
+import { AvatarImg } from "@/components/StudentAvatar";
 
 const METHOD_LABEL = { CASH: "現金", TRANSFER: "轉帳" } as const;
 
@@ -104,8 +105,7 @@ const DayCollections = ({ date }: { date: string }) => {
             <ul className="divide-y divide-line">
               {data.unpaid.map((u) => (
                 <li key={u.studentCardId} className="flex items-center gap-3 py-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={u.student.avatarUrl} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
+                  <AvatarImg src={u.student.avatarUrl} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium text-ink">{u.student.name}</p>
                     <p className="truncate text-xs text-ink-3">

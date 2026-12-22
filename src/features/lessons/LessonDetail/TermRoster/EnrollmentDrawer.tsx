@@ -17,6 +17,7 @@ import { termPerSession } from "@/lib/termEnrollment";
 import { Button } from "@/components/ui/button";
 import { FieldError, fieldControlClass } from "@/components/Field";
 import { cn } from "@/lib/utils";
+import { AvatarImg } from "@/components/StudentAvatar";
 
 type Who = { kind: "existing"; id: number; name: string } | { kind: "new"; name: string };
 type Payment = "CASH" | "TRANSFER" | "UNPAID";
@@ -194,7 +195,7 @@ const EnrollmentDrawer = ({
                           onClick={() => setWho({ kind: "existing", id: s.id, name: s.name })}
                           className="flex w-full cursor-pointer items-center gap-2.5 border-b border-neutral-100 px-3 py-2.5 text-left hover:bg-neutral-50"
                         >
-                          <img src={s.avatarUrl} alt="" className="h-7 w-7 rounded-full object-cover" />
+                          <AvatarImg src={s.avatarUrl} alt="" className="h-7 w-7 rounded-full object-cover" />
                           <span className="font-medium">{s.name}</span>
                           <span className="ml-auto text-xs text-neutral-500">#{s.number}</span>
                         </button>

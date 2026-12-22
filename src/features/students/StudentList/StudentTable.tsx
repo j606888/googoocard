@@ -19,6 +19,7 @@ import {
   recentWeeks,
   remainingSessions,
 } from "./studentFilters";
+import { AvatarImg } from "@/components/StudentAvatar";
 
 /**
  * 近 8 週每週一格，跟詳情頁的 13 週方格同一組深淺。8 週都沒來就改寫字
@@ -93,7 +94,7 @@ const StudentTable = ({
         const otherTag = student.tags?.find((tag) => tag.name !== NEEDS_RENEWAL_TAG);
         const body = (
           <>
-            <img src={student.avatarUrl} alt="" className="w-10 h-10 rounded-full object-cover shrink-0" />
+            <AvatarImg src={student.avatarUrl} alt="" className="w-10 h-10 rounded-full object-cover shrink-0" />
             <span className="flex items-center gap-1.5 min-w-0">
               <span className="text-[15px] font-medium text-ink truncate">{student.name}</span>
               <span className="text-[13px] tabular-nums text-ink-3 shrink-0">#{student.number}</span>

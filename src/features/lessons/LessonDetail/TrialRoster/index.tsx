@@ -10,6 +10,7 @@ import RegisterTrialDrawer from "./RegisterTrialDrawer";
 import { Button } from "@/components/ui/button";
 import InfoTip from "@/components/InfoTip";
 import StatusTag, { type StatusTone } from "@/components/StatusTag";
+import { AvatarImg } from "@/components/StudentAvatar";
 
 const PAYMENT_LABEL = { CASH: "現金", TRANSFER: "轉帳" } as const;
 
@@ -112,7 +113,7 @@ const EntryRow = ({ entry }: { entry: TrialEntry }) => {
         href={`/students/${entry.student.id}`}
         className="flex items-center gap-3 py-2.5 border-b border-line last:border-b-0 hover:bg-neutral-50 -mx-2 px-2 rounded-lg"
       >
-        <img src={entry.student.avatarUrl} alt="" className="w-9 h-9 rounded-full object-cover shrink-0" />
+        <AvatarImg src={entry.student.avatarUrl} alt="" className="w-9 h-9 rounded-full object-cover shrink-0" />
         <span className="flex-1 min-w-0 flex flex-col">
           <span className="font-semibold truncate">{entry.student.name}</span>
           <span className="text-xs text-neutral-500">

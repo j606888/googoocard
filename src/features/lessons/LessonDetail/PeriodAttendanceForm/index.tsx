@@ -157,10 +157,7 @@ const PeriodAttendanceForm = ({
           expected={progress.expected}
         />
         <div className="flex flex-col gap-3 px-5 pt-4 pb-32">
-          <NotTodayWarning
-            period={period}
-            className="rounded-2xl border border-warning-300 bg-warning-50 px-4 py-3"
-          />
+          <NotTodayWarning period={period} />
           <PreviousLeavesBanner previous={term?.previousLeaves ?? null} />
           <Searchbar
             value={keyword}

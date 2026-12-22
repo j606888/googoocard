@@ -16,6 +16,7 @@ import {
   useGetStudentsQuery,
   useMergeStudentMutation,
 } from "@/store/slices/students";
+import { AvatarImg } from "@/components/StudentAvatar";
 
 const SideCard = ({ side, label, keep }: { side: MergeSide; label: string; keep: boolean }) => (
   <div
@@ -25,8 +26,7 @@ const SideCard = ({ side, label, keep }: { side: MergeSide; label: string; keep:
   >
     <p className={`text-xs ${keep ? "font-medium text-primary-900" : "text-ink-3"}`}>{label}</p>
     <div className="flex items-center gap-2">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={side.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
+      <AvatarImg src={side.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
       <span className="truncate font-semibold">{side.name}</span>
     </div>
     <p className="text-xs leading-relaxed text-ink-2">
@@ -181,8 +181,7 @@ const MergeStudentDialog = ({
                     onClick={() => setTargetId(s.id)}
                     className="flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left hover:bg-surface cursor-pointer"
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={s.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
+                    <AvatarImg src={s.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
                     <span className="flex-1 truncate">{s.name}</span>
                     <span className="font-mono text-xs text-ink-3">#{s.number}</span>
                   </button>
@@ -208,8 +207,7 @@ const MergeStudentDialog = ({
                 onChange={setKeepAvatarFrom}
                 render={(side) => (
                   <>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={preview[side].avatarUrl} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
+                    <AvatarImg src={preview[side].avatarUrl} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
                     <span className="truncate text-ink-2">
                       {preview[side].avatarIsLine ? "LINE 大頭照" : side === "source" ? "併掉這筆的" : "保留這筆的"}
                     </span>

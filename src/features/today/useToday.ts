@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useGetLessonAgendaQuery } from "@/store/slices/lessons";
 import { useGetMeQuery, useGetMyLessonsQuery } from "@/store/slices/me";
 import { useGetTodosQuery } from "@/store/slices/todos";
+import type { Todos } from "@/store/slices/todos";
 import { useClassroomGuard } from "@/hooks/useClassroomGuard";
 import { isAdminRole } from "@/lib/roles";
 import { useNow } from "../lessons/useLessonAgenda";
@@ -20,6 +21,8 @@ const LIVE = { refetchOnMountOrArgChange: true, refetchOnFocus: true } as const;
  *  - 管理員：再加全教室（今天每一堂的點名狀態、全教室的待處理）與追蹤（提醒類）
  *  - 小幫手：同老師，只是「下課要收的錢」排在待處理前面
  */
+const NO_RENEWALS: Todos["needsRenewal"] = [];
+
 export const useToday = () => {
   const now = useNow();
   // 伺服器在 UTC、老師在台北：日期和問候語等掛上之後才用瀏覽器的時間算，
@@ -64,6 +67,9 @@ export const useToday = () => {
     todoRows: myTodos.data ? todoRows(myTodos.data) : [],
     /** 全教室的待處理——只有管理員有。 */
     allTodoRows: allTodos.data ? todoRows(allTodos.data) : [],
+    /** 「已經沒卡」是哪幾位——那一列在今天頁原地展開，不開鈴鐺。 */
+    renewals: myTodos.data?.needsRenewal ?? NO_RENEWALS,
+    allRenewals: allTodos.data?.needsRenewal ?? NO_RENEWALS,
     collect,
   };
 };

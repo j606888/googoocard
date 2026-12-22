@@ -81,12 +81,18 @@ export const LessonStatusText = ({ finished }: { finished: boolean }) => (
  * （唯一實心的按鈕，今天有課才出現）。分頁列緊接在下面。舞種／老師／時間／單堂價收進課名旁的 ⓘ
  * 和「設定」分頁；第幾期、已上幾堂、收入在「時段」分頁的標題下。編輯＝「設定」分頁，頁首不再放一顆。
  */
+/** 比名字用：不分大小寫、不管空白（「Bachata Lv1」＝「Bachata LV1」）。 */
+const normalizeName = (name: string) => name.replace(/\s+/g, "").toLowerCase();
+
 const LessonDetailHeader = ({ lesson }: { lesson: Lesson }) => {
   const isFinished = lesson.status === "finished";
   const periods = lesson.periods ?? [];
   const todayPeriod = isFinished
     ? undefined
     : periods.find((p) => !p.attendanceTakenAt && isToday(new Date(p.startTime)));
+
+  const sameName =
+    lesson.group != null && normalizeName(lesson.group.name) === normalizeName(lesson.name);
 
   return (
     <header className="flex flex-col gap-2">
@@ -95,7 +101,8 @@ const LessonDetailHeader = ({ lesson }: { lesson: Lesson }) => {
           <ArrowLeft className="size-4" />
           課程
         </Link>
-        {lesson.group && lesson.group.name !== lesson.name && (
+        {/* 課種和這一期同名（只差大小寫、空白也算）就只留一層，那一層連到課種頁。 */}
+        {lesson.group && !sameName && (
           <>
             <span aria-hidden="true">/</span>
             <Link href={`/lessons/groups/${lesson.group.id}`} className="hover:text-ink">
@@ -104,7 +111,13 @@ const LessonDetailHeader = ({ lesson }: { lesson: Lesson }) => {
           </>
         )}
         <span aria-hidden="true">/</span>
-        <span className="max-w-xs truncate text-ink-2">{lesson.name}</span>
+        {lesson.group && sameName ? (
+          <Link href={`/lessons/groups/${lesson.group.id}`} className="max-w-xs truncate text-ink-2 hover:text-ink">
+            {lesson.name}
+          </Link>
+        ) : (
+          <span className="max-w-xs truncate text-ink-2">{lesson.name}</span>
+        )}
       </nav>
 
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-4">

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { fieldControlClass } from "@/components/Field";
 import { cn } from "@/lib/utils";
+import { AvatarImg } from "@/components/StudentAvatar";
 
 interface Candidate {
   id: number;
@@ -66,8 +67,7 @@ export function ClaimConfirm({
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={candidate.avatarUrl} alt="" className="h-20 w-20 rounded-full object-cover" />
+        <AvatarImg src={candidate.avatarUrl} alt="" className="h-20 w-20 rounded-full object-cover" />
         <h2 className="text-2xl font-bold">你是 {candidate.name} 嗎？</h2>
         <p className="leading-relaxed text-neutral-600">
           確認後，這個 LINE 就會綁定到 {candidate.name}，
@@ -179,8 +179,7 @@ export default function ClaimSelf({
                 onClick={() => setPicked(s)}
                 className="flex min-h-16 w-full items-center gap-3 px-5 py-2.5 text-left active:bg-primary-50"
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={s.avatarUrl} alt="" className="h-11 w-11 rounded-full object-cover" />
+                <AvatarImg src={s.avatarUrl} alt="" className="h-11 w-11 rounded-full object-cover" />
                 <span className="flex-1 font-medium">{s.name}</span>
                 <span className="text-sm text-neutral-500">
                   {s.remainingSessions > 0 ? `剩 ${s.remainingSessions} 堂` : "沒有剩餘堂數"}

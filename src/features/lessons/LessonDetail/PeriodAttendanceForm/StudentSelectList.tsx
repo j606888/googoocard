@@ -1,3 +1,4 @@
+import InfoTip from "@/components/InfoTip";
 import { useState, type ReactNode } from "react";
 import { ChevronRight, Plus } from "lucide-react";
 import { Student } from "@/store/slices/students";
@@ -174,12 +175,15 @@ const StudentSelectList = ({
     );
   };
 
-  const header = (title: string, count: number | null, right?: ReactNode) => (
+  const header = (title: string, count: number | null, right?: ReactNode, tip?: ReactNode) => (
     <div className="flex min-h-10 items-end justify-between px-5 pt-3 pb-1.5">
-      <h2 className="text-[13px] font-semibold text-neutral-600">
-        {title}
-        {count !== null && <span className="font-medium text-neutral-500"> {count}</span>}
-      </h2>
+      <div className="flex items-center gap-0.5">
+        <h2 className="text-[13px] font-semibold text-neutral-600">
+          {title}
+          {count !== null && <span className="font-medium text-neutral-500"> {count}</span>}
+        </h2>
+        {tip}
+      </div>
       {right}
     </div>
   );
@@ -225,7 +229,10 @@ const StudentSelectList = ({
               }
             >
               {allRecentChecked ? "全不選" : "全選"}
-            </Button>
+            </Button>,
+            <InfoTip label="出席點點說明" className="-my-1.5">
+              名字右邊的點點是這門課最近幾堂有沒有來，由舊到新：實心是有來，空心是沒來。
+            </InfoTip>
           )}
           {recent.map((student) => renderRow(student, true))}
         </section>
