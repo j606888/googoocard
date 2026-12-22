@@ -186,10 +186,8 @@ const PeriodSection = ({
 };
 
 /**
- * Desktop: one dense line per period, grouped by month.
- * Fixed-term lessons read like a timetable — oldest first, so the periods
- * already taught sit above the ones still to come (a term is at most a handful
- * of periods). Ongoing lessons grow without end, so they stay newest first.
+ * Desktop: one dense line per period, grouped by month, newest first for every
+ * lesson kind (2026-12-23: 固定期數也改成新到舊，最新的在最上面).
  * 下一堂（大顆點名＋預計會來）放在最上面，跟手機同一張卡。
  */
 export const PeriodColumn = ({
@@ -221,7 +219,7 @@ export const PeriodColumn = ({
   const firstPendingPeriodId = periods.find((period) => !period.attendanceTakenAt)?.id;
   const focusId = buildTimeline(periods, { now: new Date() }).focusId;
   const focusIndex = periods.findIndex((p) => p.id === focusId);
-  const months = groupByMonth(lesson.kind === "fixed" ? periods : [...periods].reverse());
+  const months = groupByMonth([...periods].reverse());
 
   return (
     <section
