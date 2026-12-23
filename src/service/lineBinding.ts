@@ -38,6 +38,14 @@ function releasedLine(avatarUrl: string) {
 
 const nameNote = (name: string | null) => (name ? `LINE 名稱「${name}」` : null);
 
+/** Take the LINE name back out of a timeline description written with `nameNote`. */
+const withoutNameNote = (description: string) =>
+  description
+    .replace(/LINE 名稱「.*?」(?= · |$)/g, "")
+    .split(" · ")
+    .filter(Boolean)
+    .join(" · ");
+
 /**
  * The student deleted their account in the App (App Store 5.1.1(v)): the sign-in goes
  * from every student it was bound to, archived ones included, and so does everything
@@ -56,6 +64,18 @@ export async function deleteStudentAccount(identity: string) {
         where: { id: student.id },
         data: { ...releasedLine(student.avatarUrl), lineBindKey: null, accountDeletedAt: new Date() },
       });
+      // The timeline quotes the LINE name on every bind／unbind.
+      const named = await tx.event.findMany({
+        where: {
+          studentId: student.id,
+          title: { in: [LINE_BOUND_EVENT, LINE_UNBOUND_EVENT] },
+          description: { contains: "LINE 名稱「" },
+        },
+        select: { id: true, description: true },
+      });
+      for (const event of named) {
+        await tx.event.update({ where: { id: event.id }, data: { description: withoutNameNote(event.description) } });
+      }
       await lineEvent(tx, student.id, ACCOUNT_DELETED_EVENT, "學生在 App 刪除了自己的帳號，課卡和出席紀錄照留");
     }
     await tx.user.updateMany({ where: { lineUserId: identity }, data: { lineUserId: null } });

@@ -101,6 +101,15 @@ describe("學生刪除帳號", () => {
     const student = await bound("Uan");
     const member = await createMember(classroomId);
     await prisma.user.update({ where: { id: member.id }, data: { lineUserId: "Uan" } });
+    await prisma.event.createMany({
+      data: ["掃現場 QR 從名單認領 · LINE 名稱「An」", "LINE 名稱「An」 · 原本綁在「小明」", "LINE 名稱「An」"].map((description) => ({
+        title: "綁定 LINE",
+        description,
+        studentId: student.id,
+        resourceType: "student",
+        resourceId: student.id,
+      })),
+    });
     const token = generateStudentToken({ lineUserId: "Uan" });
     expect((await (await meGet(req(token), routeParams({}))).json()).students).toEqual([
       expect.objectContaining({ id: student.id, remainingSessions: 3 }),
@@ -116,6 +125,9 @@ describe("學生刪除帳號", () => {
     expect(await prisma.studentPushToken.count({ where: { lineUserId: "Uan" } })).toBe(0);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: member.id } })).lineUserId).toBeNull();
     expect((await (await meGet(req(token), routeParams({}))).json()).students).toEqual([]);
+
+    const bindings = await prisma.event.findMany({ where: { studentId: student.id, title: "綁定 LINE" }, orderBy: { id: "asc" } });
+    expect(bindings.map((e) => e.description)).toEqual(["掃現場 QR 從名單認領", "原本綁在「小明」", ""]);
 
     const again = generateStudentToken({ lineUserId: "Unew" });
     expect((await claimPost(req(again, "POST", { key: "door", studentId: student.id }))).status).toBe(200);
