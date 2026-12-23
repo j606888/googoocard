@@ -2,7 +2,7 @@
   "expo": {
     "name": "Googoocard",
     "slug": "googoocard",
-    "version": "1.1",
+    "version": "1.2",
     "platforms": [
       "ios"
     ],
@@ -19,7 +19,7 @@
       },
       "usesAppleSignIn": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "用來拍攝學生的大頭照。",
+        "NSCameraUsageDescription": "用來掃描教室門口的簽到 QR Code，或拍攝學生的大頭照。",
         "NSPhotoLibraryUsageDescription": "用來從相簿選擇學生的大頭照。",
         "NSPhotoLibraryAddUsageDescription": "用來把簽到 QR 圖片存到相簿。"
       },
@@ -58,7 +58,15 @@
           "iosUrlScheme": "com.googleusercontent.apps.29973208530-efa918o4ilaqbtbvgkj7a54hiahpv4se"
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      "expo-web-browser",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "用來掃描教室門口的簽到 QR Code，或拍攝學生的大頭照。",
+          "microphonePermission": false
+        }
+      ]
     ],
     "scheme": "googoocard",
     "extra": {

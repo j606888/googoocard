@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { isMockLiff } from "@/lib/liffClient";
 import { lineOaChatUrl } from "@/lib/lineOa";
+import AppAccountButton from "@/features/liff/AppAccountButton";
 import { AvatarImg } from "@/components/StudentAvatar";
 
 type Option = { id: number; title: string; subtitle?: string; avatarUrl?: string };
@@ -42,7 +43,7 @@ export default function LiffHeader({
   return (
     <div className="flex flex-col gap-2.5 bg-primary-900 px-4 pb-4 pt-3.5">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-white">{title}</h2>
+        <h2 className="min-w-0 flex-1 text-lg font-semibold text-white">{title}</h2>
         {chatUrl && (
           <a
             href={chatUrl}
@@ -55,6 +56,7 @@ export default function LiffHeader({
             LINE 聊天室
           </a>
         )}
+        <AppAccountButton />
       </div>
       {label &&
         (switchable ? (

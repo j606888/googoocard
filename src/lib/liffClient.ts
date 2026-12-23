@@ -54,6 +54,23 @@ function appStudentToken(): string | null {
   return (window as unknown as { __gcStudentToken?: string }).__gcStudentToken || null;
 }
 
+/** True inside the App's student pages. */
+export const isStudentApp = () => appStudentToken() !== null;
+
+/** 簽到、買卡、換教室之後叫一聲：App 的其他學生分頁各是一個 WebView，要重新載入才會是最新的。 */
+export const notifyStudentAppChanged = () => {
+  if (isStudentApp()) postToApp("app:student-changed");
+};
+
+// 掃描器是原生的：請 App 打開，掃到（或關掉）時 App 會呼叫 __gcScanResult。
+function scanInApp(): Promise<{ value: string | null }> {
+  return new Promise((resolve, reject) => {
+    (window as unknown as { __gcScanResult?: (value: string | null) => void }).__gcScanResult = (value) =>
+      resolve({ value });
+    if (!postToApp("app:scan")) reject(new Error("Not in the App"));
+  });
+}
+
 function appLiff(token: string): LiffClient {
   return {
     init: async () => {},
@@ -66,6 +83,8 @@ function appLiff(token: string): LiffClient {
     getFriendship: async () => {
       throw new Error("Not available in the App");
     },
+    isApiAvailable: (api) => api === "scanCodeV2",
+    scanCodeV2: scanInApp,
   };
 }
 

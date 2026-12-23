@@ -5,6 +5,7 @@ import Link from "next/link";
 import { QrCode, ScanLine } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import AppAccountButton from "@/features/liff/AppAccountButton";
 import { loadLiff } from "@/lib/liffClient";
 import { toTaipeiMonthKey } from "@/lib/taipei-date";
 import { dateKeyOf, taipeiTime } from "./scheduleDates";
@@ -66,8 +67,9 @@ export default function UnboundCheckin({ idToken }: { idToken: string }) {
 
   return (
     <>
-      <div className="flex h-16 w-full items-center justify-center bg-primary-900">
+      <div className="flex h-16 w-full items-center justify-between bg-primary-900 px-4">
         <h2 className="text-lg font-semibold text-white">上課簽到</h2>
+        <AppAccountButton />
       </div>
       <div className="flex flex-col gap-6 px-5 pb-8 pt-8">
         <div className="flex flex-col items-center gap-3.5 text-center">

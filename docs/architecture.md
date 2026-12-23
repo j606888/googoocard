@@ -906,10 +906,12 @@ Expo（SDK 57、Expo Router、EAS），架構照 `../dance-note/mobile`，開發
 - `POST /api/app/token`：只收 bearer，換一張新 token（App 每次啟動換，一個月內打開過就不會被登出）。
   只收 bearer 是故意的：網頁上的程式拿著 cookie 不能換到 App token。
 
-**學生登入（第 3 階段，伺服器端已寫、App 畫面還沒）**：學生沒有 `User`，身分就是 LINE userId，所以走另一套 token（`src/lib/studentToken.ts`，`gcs.` 開頭、30 天），跟老師的互不通用。
+**學生登入（App 1.2，2026-12-23）**：學生沒有 `User`，身分就是 LINE userId，所以走另一套 token（`src/lib/studentToken.ts`，`gcs.` 開頭、30 天），跟老師的互不通用。
 - App 產生 verifier → 開 `GET /api/student-app/line/start?challenge=`（SHA-256，base64url）→ LINE 登入 → `/line/callback` 轉回 `googoocard://line-login?grant=…`（或 `error=canceled|expired|failed`）→ `POST /api/student-app/session { grant, verifier }` 換 token；`POST /api/student-app/token` 換新的。
 - `verifyIdToken()`（`src/lib/line.ts`）認得這種 token，所以 `/api/liff/*` 全部直接能用；能看哪個學生照樣每次比對 `Student.lineUserId`。token 裡的 LINE 名字是登入當時的，`fromApp` 時不同步回學生資料。
 - WebView 開 `/liff/*` 前注入 `window.__gcStudentToken`，`src/lib/liffClient.ts` 就不載 LIFF SDK。
+- **同一個人是老師也是學生**：`User.lineUserId` = 老師帳號連結的 LINE（`src/service/studentApp.ts`，一個 LINE 只能連一個帳號）。`/api/student-app/link`（只收老師的 bearer）：GET 連過就給學生 token、POST `{ studentToken }` 連結、DELETE 解除；`session` 對連過的 LINE 會多回 `teacherToken`，所以**連結後 LINE 等於這個老師帳號的登入方式之一**。App 端兩個 token 都留著，`mode` 決定顯示哪組分頁（`mobile/src/lib/session.ts`）；一邊失效就留在另一邊。切換清單在「教室」分頁標題與學生的帳號頁（`mobile/src/lib/identities.ts`）。點老師的推播時若在學生身分會先切回老師。
+- 學生分頁＝`mobile/src/app/student/`（簽到／課卡／課表／方案），各是一個 `StudentWebScreen`。網頁 → App：`app:student-account`（右上頭像 `AppAccountButton`）、`app:student-changed`（簽到、買卡、換教室 → 其他分頁重載）、`app:scan`（原生掃 QR，結果由 `window.__gcScanResult` 回來）、`app:back`（「關閉」→ 回簽到）。
 - 環境變數 `LINE_LOGIN_CHANNEL_SECRET`（跟 `LINE_LOGIN_CHANNEL_ID` 同一個 channel；沒設 → start 回 503），LINE Developers 要登記 callback `<網站>/api/student-app/line/callback`。
 
 **WebView 的登入**：WebView 的第一個請求是 `POST /api/app/web-session?next=/path`（帶 bearer），

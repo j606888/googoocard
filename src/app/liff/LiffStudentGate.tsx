@@ -4,7 +4,7 @@ import { ReactNode, useCallback, useEffect, useState } from "react";
 import { StudentWithDetail } from "@/store/slices/students";
 import LiffSkeleton from "@/features/liff/LiffSkeleton";
 import FirstTimeGate, { FirstTimePrefill } from "@/features/liff/FirstTimeGate";
-import { getLiffId, loadLiff } from "@/lib/liffClient";
+import { getLiffId, loadLiff, notifyStudentAppChanged } from "@/lib/liffClient";
 import { AvatarImg } from "@/components/StudentAvatar";
 
 // Shared identity gate for student LIFF pages. Authenticates with LIFF (ID
@@ -175,6 +175,7 @@ export default function LiffStudentGate({
     if (!idToken) return;
     localStorage.setItem(LAST_STUDENT_KEY, String(id));
     loadMe(idToken, id, checkinKey);
+    notifyStudentAppChanged();
   };
 
   // On-site QR, no student in this classroom yet →「第一次來嗎？」
@@ -184,7 +185,10 @@ export default function LiffStudentGate({
         prefill={firstTime}
         idToken={idToken}
         checkinKey={checkinKey}
-        onRegistered={() => loadMe(idToken, undefined, checkinKey)}
+        onRegistered={() => {
+          loadMe(idToken, undefined, checkinKey);
+          notifyStudentAppChanged();
+        }}
       />
     );
   }

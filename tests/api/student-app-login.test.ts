@@ -2,7 +2,7 @@ import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import prisma from "@/lib/prisma";
-import { resetDb, createClassroom, createStudent, jsonRequest, routeParams } from "../factories";
+import { resetDb, createClassroom, createMember, createStudent, jsonRequest, routeParams } from "../factories";
 
 const jar = vi.hoisted(() => ({ bearer: undefined as string | undefined }));
 vi.mock("next/headers", () => ({
@@ -14,6 +14,8 @@ import { GET as startGet } from "@/app/api/student-app/line/start/route";
 import { GET as callbackGet } from "@/app/api/student-app/line/callback/route";
 import { POST as sessionPost } from "@/app/api/student-app/session/route";
 import { POST as tokenPost } from "@/app/api/student-app/token/route";
+import { DELETE as linkDelete, GET as linkGet, POST as linkPost } from "@/app/api/student-app/link/route";
+import { GET as studentMeGet } from "@/app/api/student-app/me/route";
 import { GET as liffMeGet } from "@/app/api/liff/me/route";
 import { GET as todosGet } from "@/app/api/todos/route";
 import { generateAppToken } from "@/lib/auth";
@@ -119,5 +121,49 @@ describe("學生 token 與老師 token 不通用", () => {
       jar.bearer = bearer;
       expect((await todosGet(new Request("http://test.local/api/todos"), routeParams({}))).status).toBe(401);
     }
+  });
+});
+
+describe("同一個人是老師也是學生", () => {
+  const link = (studentToken: string) => linkPost(jsonRequest("POST", { studentToken }), routeParams({}));
+  const lineLogin = async (lineUserId: string) =>
+    (await session({ grant: signLoginGrant({ lineUserId }, challenge), verifier })).json();
+
+  it("連結後：用 LINE 登入拿到老師 token，用老師帳號登入拿到學生 token；解除後都沒有", async () => {
+    const classroom = await createClassroom();
+    const student = await createStudent(classroom.id, { name: "Amy" });
+    await prisma.student.update({ where: { id: student.id }, data: { lineUserId: "U1" } });
+    expect((await lineLogin("U1")).teacherToken).toBeNull();
+
+    jar.bearer = generateAppToken(1);
+    expect((await link(generateStudentToken({ lineUserId: "U1" }))).status).toBe(200);
+
+    const { token } = await (await linkGet(jsonRequest("GET"), routeParams({}))).json();
+    const me = await (
+      await studentMeGet(new Request("http://test.local/x", { headers: { Authorization: `Bearer ${token}` } }), routeParams({}))
+    ).json();
+    expect(me.students).toEqual([
+      { id: student.id, name: "Amy", classroom: { id: classroom.id, name: classroom.name } },
+    ]);
+
+    // LINE 那邊拿到的老師 token 真的能用
+    jar.bearer = (await lineLogin("U1")).teacherToken;
+    expect((await todosGet(new Request("http://test.local/api/todos"), routeParams({}))).status).toBe(200);
+
+    expect((await linkDelete(jsonRequest("DELETE"), routeParams({}))).status).toBe(200);
+    expect((await lineLogin("U1")).teacherToken).toBeNull();
+    expect((await (await linkGet(jsonRequest("GET"), routeParams({}))).json()).token).toBeNull();
+  });
+
+  it("同一個 LINE 不能連兩個帳號；假的學生 token、沒登入都不行", async () => {
+    const classroom = await createClassroom();
+    const other = await createMember(classroom.id, { email: "other@test.local" });
+    const token = generateStudentToken({ lineUserId: "U1" });
+    expect((await link(token)).status).toBe(401);
+    jar.bearer = generateAppToken(1);
+    expect((await link("fake")).status).toBe(401);
+    expect((await link(token)).status).toBe(200);
+    jar.bearer = generateAppToken(other.id);
+    expect((await link(token)).status).toBe(409);
   });
 });

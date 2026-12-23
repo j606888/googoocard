@@ -9,7 +9,7 @@ import { FONT_FAMILY } from '../components/Text';
 import { attendancePath, flushPending, parseCheckPath, usePendingAttendance } from '../lib/attendance';
 import { setPendingLink, usePendingLink } from '../lib/pendingLink';
 import { type PushData, registerForPush } from '../lib/push';
-import { restoreSession, switchClassroom, useSession } from '../lib/session';
+import { restoreSession, switchClassroom, switchMode, useSession } from '../lib/session';
 import { refreshBadge } from '../lib/todos';
 import { TAB_ROOTS, reloadTab, tabRouteOf } from '../lib/web';
 import { colors } from '../theme';
@@ -22,8 +22,10 @@ const theme = {
 void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
-  const { status } = useSession();
+  const { status, mode, token } = useSession();
   const signedIn = status === 'signedIn';
+  const isTeacher = signedIn && mode === 'teacher';
+  const isStudent = signedIn && mode === 'student';
 
   useEffect(() => {
     void restoreSession();
@@ -31,19 +33,24 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (status !== 'loading') void SplashScreen.hideAsync();
-    if (status === 'signedIn') void registerForPush();
   }, [status]);
 
-  useOpenNotification(signedIn);
-  useOpenPendingLink(signedIn);
-  useFlushAttendance(signedIn);
+  // 推播、邀請、待送的點名都是老師的事。切到學生身分時手機照樣收得到老師的通知
+  const hasTeacher = signedIn && !!token;
+  useEffect(() => {
+    if (hasTeacher) void registerForPush();
+  }, [hasTeacher]);
+
+  useOpenNotification(hasTeacher, isTeacher);
+  useOpenPendingLink(isTeacher);
+  useFlushAttendance(isTeacher);
 
   if (status === 'loading') return null;
 
   return (
     <ThemeProvider value={theme}>
-      {/* 登入頁的頁首是深綠色 */}
-      <StatusBar style={signedIn ? 'dark' : 'light'} />
+      {/* 登入頁和學生分頁的頁首是深綠色 */}
+      <StatusBar style={isTeacher ? 'dark' : 'light'} />
       <Stack
         screenOptions={{
           headerBackButtonDisplayMode: 'minimal',
@@ -51,7 +58,7 @@ export default function RootLayout() {
           headerTitleStyle: { fontFamily: FONT_FAMILY, fontWeight: '600', color: colors.text },
         }}
       >
-        <Stack.Protected guard={signedIn}>
+        <Stack.Protected guard={isTeacher}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="web" options={{ headerShown: false }} />
           <Stack.Screen name="todos" options={{ title: '待處理' }} />
@@ -59,6 +66,12 @@ export default function RootLayout() {
           <Stack.Screen name="account" options={{ title: '帳號' }} />
           <Stack.Screen name="notifications" options={{ title: '通知' }} />
           <Stack.Screen name="notification-detail" options={{ title: '通知' }} />
+        </Stack.Protected>
+        <Stack.Protected guard={isStudent}>
+          <Stack.Screen name="student" options={{ headerShown: false }} />
+          <Stack.Screen name="student-account" options={{ title: '帳號' }} />
+          <Stack.Screen name="add-teacher" options={{ title: '登入老師帳號' }} />
+          <Stack.Screen name="scan" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="login" options={{ headerShown: false }} />
@@ -81,15 +94,17 @@ function useOpenPendingLink(signedIn: boolean) {
 // 點通知：切到通知所屬的教室，再打開對應的頁面（學生頁、點名頁、下課結帳＝點名結果頁）。
 // 落點是分頁首頁的（常態課沒排、昨天好幾堂沒點名 → 今天頁）直接切到那個分頁並重新載入，不要再疊一層網頁。
 // 用 useLastNotificationResponse 才接得到「App 被通知叫起來」那一次
-function useOpenNotification(signedIn: boolean) {
+function useOpenNotification(hasTeacher: boolean, isTeacher: boolean) {
   const response = Notifications.useLastNotificationResponse();
   const handled = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!signedIn || !response) return;
+    if (!hasTeacher || !response) return;
     if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
     const id = response.notification.request.identifier;
     if (handled.current === id) return;
+    // 正在用學生身分：先切回老師，切好了這個 effect 會再跑一次
+    if (!isTeacher) return void switchMode('teacher');
     handled.current = id;
 
     const data = response.notification.request.content.data as PushData;
@@ -108,7 +123,7 @@ function useOpenNotification(signedIn: boolean) {
       if (check) return router.push({ pathname: '/check', params: check });
       router.push({ pathname: '/web', params: { path: data.path } });
     })();
-  }, [signedIn, response]);
+  }, [hasTeacher, isTeacher, response]);
 }
 
 // 沒網路時先記下的點名（lib/attendance.ts）：App 打開、回到前景、每 20 秒試著送一次。

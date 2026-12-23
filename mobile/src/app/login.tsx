@@ -1,5 +1,6 @@
 // 登入：版面跟網頁手機版一樣（src/app/(auth)/AuthScaffold.tsx ＋ (auth)/login/page.tsx）——
-// 深綠頁首放標題與揮手的奇異鳥，白色面板往上蓋住一點；先社群登入，再 Email／密碼
+// 深綠頁首放標題與揮手的奇異鳥，白色面板往上蓋住一點。
+// 學生和老師同一頁（設計稿 1A）：上面學生用 LINE，下面老師用 Apple／Google，按「用 Email 登入」才展開欄位
 import { useState } from 'react';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import * as AppleAuthentication from 'expo-apple-authentication';
@@ -7,7 +8,7 @@ import { Eye, EyeOff } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { API_URL, CONTACT_EMAIL } from '../lib/config';
-import { type LoginError, signIn, signInWithApple, signInWithGoogle } from '../lib/session';
+import { type LoginError, signIn, signInWithApple, signInWithGoogle, signInWithLine } from '../lib/session';
 import { colors } from '../theme';
 import { Text, TextInput } from '../components/Text';
 
@@ -29,12 +30,24 @@ const forgotPasswordUrl = (email: string) =>
 const open = (url: string) => void Linking.openURL(url).catch(() => {});
 
 export default function Login() {
+  return <LoginScreen />;
+}
+
+export function AddTeacher() {
+  return <LoginScreen adding />;
+}
+
+// adding：已經是學生了，只要加老師帳號——不放 LINE，也沒有深綠頁首（有原生標題列）
+function LoginScreen({ adding = false }: { adding?: boolean }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [focused, setFocused] = useState<'email' | 'password' | null>(null);
   const [error, setError] = useState<{ field: 'email' | 'password'; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [showEmail, setShowEmail] = useState(false);
+  // LINE／Apple／Google 失敗時顯示在按鈕那一區，Email 欄位可能還沒展開
+  const [socialError, setSocialError] = useState<string | null>(null);
 
   const submit = async () => {
     if (loading) return;
@@ -49,8 +62,9 @@ export default function Login() {
   const social = async (fn: typeof signInWithApple) => {
     if (loading) return;
     setLoading(true);
+    setSocialError(null);
     const result = await fn();
-    setError(result === 'CANCELED' || !result ? null : MESSAGES[result]);
+    setSocialError(result === 'CANCELED' || !result ? null : MESSAGES[result].text);
     setLoading(false);
   };
 
@@ -61,19 +75,41 @@ export default function Login() {
   ];
 
   return (
-    <View style={styles.root}>
-      <SafeAreaView edges={['top']}>
+    <View style={[styles.root, adding && styles.rootAdding]}>
+      {!adding && <SafeAreaView edges={['top']}>
         <View style={styles.hero}>
           <View style={styles.heroCircle} />
           <Image source={require('../../assets/kiwi/kiwi-wave.png')} style={styles.kiwi} resizeMode="contain" />
           <View style={styles.heroText}>
-            <Text style={styles.heroTitle}>歡迎回來</Text>
-            <Text style={styles.heroSub}>登入你的教室，繼續今天的課</Text>
+            <Text style={styles.heroTitle}>歡迎</Text>
+            <Text style={styles.heroSub}>簽到、看課卡、管教室</Text>
           </View>
         </View>
-      </SafeAreaView>
-      <KeyboardAvoidingView behavior="padding" style={styles.panel}>
+      </SafeAreaView>}
+      <KeyboardAvoidingView behavior="padding" style={[styles.panel, adding && styles.panelAdding]}>
         <ScrollView contentContainerStyle={styles.panelContent} keyboardShouldPersistTaps="handled">
+          {!adding && (
+            <>
+              <Text style={styles.groupTitle}>我是學生</Text>
+              <Pressable
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.lineButton, (pressed || loading) && styles.pressed]}
+                onPress={() => social(signInWithLine)}
+              >
+                <Text style={styles.lineText}>用 LINE 登入</Text>
+              </Pressable>
+              <Text style={styles.lineHint}>跟你在 LINE 簽到的是同一個帳號</Text>
+            </>
+          )}
+          {socialError && <Text style={[styles.error, styles.socialError]}>{socialError}</Text>}
+          {!adding && (
+            <View style={styles.divider}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>我是老師或小幫手</Text>
+              <View style={styles.dividerLine} />
+            </View>
+          )}
+
           <AppleAuthentication.AppleAuthenticationButton
             buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
             buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE_OUTLINE}
@@ -86,13 +122,17 @@ export default function Login() {
             <Text style={styles.googleText}>使用 Google 繼續</Text>
           </Pressable>
 
-          <View style={styles.divider}>
-            <View style={styles.dividerLine} />
-            <Text style={styles.dividerText}>或</Text>
-            <View style={styles.dividerLine} />
-          </View>
-
-          <Text style={styles.label}>電子郵件</Text>
+          {!showEmail ? (
+            <Pressable
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.googleButton, styles.emailToggle, pressed && styles.pressed]}
+              onPress={() => setShowEmail(true)}
+            >
+              <Text style={styles.googleText}>用 Email 登入</Text>
+            </Pressable>
+          ) : (
+          <>
+          <Text style={[styles.label, styles.firstLabel]}>電子郵件</Text>
           <View style={inputStyle('email')}>
             <TextInput
               style={styles.input}
@@ -170,6 +210,8 @@ export default function Login() {
               建立帳號
             </Text>
           </Text>
+          </>
+          )}
 
           <View style={styles.links}>
             <Text style={styles.link} onPress={() => open(`${API_URL}/privacy`)}>
@@ -187,6 +229,15 @@ export default function Login() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.primaryDeep },
+  rootAdding: { backgroundColor: colors.bg },
+  panelAdding: { marginTop: 0, borderTopLeftRadius: 0, borderTopRightRadius: 0 },
+  groupTitle: { fontSize: 16, fontWeight: '700', color: colors.text, marginBottom: 10 },
+  lineButton: { height: 52, borderRadius: 14, backgroundColor: '#06C755', alignItems: 'center', justifyContent: 'center' },
+  lineText: { fontSize: 17, fontWeight: '700', color: '#fff' },
+  lineHint: { marginTop: 8, fontSize: 13, color: colors.textMuted, textAlign: 'center' },
+  socialError: { textAlign: 'center' },
+  emailToggle: { marginTop: 12 },
+  firstLabel: { marginTop: 24 },
   hero: { height: 176, overflow: 'hidden' },
   heroCircle: {
     position: 'absolute',

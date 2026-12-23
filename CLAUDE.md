@@ -73,10 +73,10 @@ S1–S5 的細節在 `~/.claude/plans/kind-leaping-pizza-of-e37ed232-f0a3-4c65-a
 - [x] 2-1 原生畫面對齊＋推播落點（待處理 ↔ 收款／補卡頁、確認收款新版、教室分頁拿掉行事曆、通知設定新類別的圖示、點推播回分頁會重新載入）——`feat/app-phase2`，只改 JS，走 OTA
 - [x] 2-2 點名原生化（設計稿 A「原生只勾人」，離線先勾、連上自動送；點名列顏色改成「綠色只留給打勾」，網頁同步）——`feat/app-native-attendance`，只改 JS 可 OTA，但要**先部署網站**（新 API `app-attendance`）再發 OTA；沒在模擬器／實機跑過
 
-第 3 階段（老師＋學生同一個 App，2026-12-23 使用者說開始做）。沿用計畫書的建議：LINE 選單保留、App 內不付款（照舊下課付）；安卓還沒決定，不影響前面幾項：
+第 3 階段（老師＋學生同一個 App，2026-12-23 使用者說開始做）。沿用計畫書的建議：LINE 選單保留、App 內不付款（照舊下課付）；安卓還沒決定，不影響前面幾項。同一個人可以同時是老師和學生、在 App 裡切換（2026-12-23 使用者要求）：
 
-- [x] 3-1 學生用 LINE 登入 App 的伺服器端（`/api/student-app/*`、`src/lib/studentToken.ts`，不動資料庫）——`feat/student-app-login`，還沒 commit；上線前要在 LINE Developers 登記 callback、Vercel 設 `LINE_LOGIN_CHANNEL_SECRET`
-- [ ] 3-2 App 登入頁分流＋學生畫面（WebView 包 LIFF 五頁；先出設計稿）
+- [x] 3-1 學生用 LINE 登入 App 的伺服器端（`/api/student-app/*`、`src/lib/studentToken.ts`，不動資料庫）——`feat/student-app-login`（e78e117）；上線前要在 LINE Developers 登記 callback、Vercel 設 `LINE_LOGIN_CHANNEL_SECRET`
+- [x] 3-2 App 登入頁分流＋學生四分頁＋老師／學生切換（設計稿 1A＋2A https://claude.ai/artifact/CjwQhhRKEaxoRztHzHFZaa ）——同分支，模擬器走過，真 LINE 登入與實機掃 QR 還沒試。加了原生套件（相機、瀏覽器、加密），**不能 OTA，要出 1.2 版**；merge 進 main 之後，1.1 的 App 就收不到從 main 發的 OTA
 - [ ] 3-3 學生推播（要 migration；裝 App 走 App 推播、沒裝走 LINE，不重複發）
 - [ ] 3-4 沒有 LINE 的學生用 Apple 登入、學生刪除帳號（上架規定），送審
 - [ ] 3-5 簽到原生化；安卓（待決定）

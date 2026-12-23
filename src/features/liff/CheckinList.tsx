@@ -15,7 +15,7 @@ import { LiffAuthContext } from "@/app/liff/LiffStudentGate";
 import { danceStyleMeta } from "@/lib/danceStyleColors";
 import { formatCardSerial } from "@/lib/cardSerial";
 import { formatMoney } from "@/lib/money";
-import { isMockLiff, loadLiff } from "@/lib/liffClient";
+import { isMockLiff, loadLiff, notifyStudentAppChanged } from "@/lib/liffClient";
 import { CHECKIN_RECEIPT_TEXT, lineOaChatUrl } from "@/lib/lineOa";
 import LocationBadge from "@/components/LocationBadge";
 import AddFriendPrompt from "@/features/liff/AddFriendPrompt";
@@ -236,12 +236,16 @@ export default function CheckinList({
         responses.push({ lessonId, response });
       }
       setDone({ lessons: data.today, responses, later, note: trimmedNote });
+      notifyStudentAppChanged();
     } catch (err) {
       console.error("[liff] checkin error", err);
       const code = err instanceof Error ? err.message : "";
       toast.error(ERROR_MESSAGE[code] ?? "報到失敗，請稍後再試");
       // Some lessons may already be recorded — show them rather than lose them.
-      if (responses.length > 0) setDone({ lessons: data.today, responses, later, note: trimmedNote });
+      if (responses.length > 0) {
+        setDone({ lessons: data.today, responses, later, note: trimmedNote });
+        notifyStudentAppChanged();
+      }
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
