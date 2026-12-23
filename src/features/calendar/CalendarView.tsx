@@ -28,7 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import MonthGrid from "./MonthGrid";
 import DaySessionList from "./DaySessionList";
-import DueSessions from "./DueSessions";
+import AddPeriodDrawer from "./AddPeriodDrawer";
 import {
   filterByStyle,
   styleKeyOf,
@@ -38,6 +38,10 @@ import {
 
 const dayKey = (date: Date | string) => format(new Date(date), "yyyy-MM-dd");
 
+/**
+ * 月曆：2026-12 起嵌在課程頁的「月曆」看法裡（`LessonsList`），沒有自己的頁面和標題。
+ * 還沒點名的課由課程頁上面那條提醒（`OverdueNotice`）負責，這裡不再重複。
+ */
 const CalendarView = () => {
   const [viewMonth, setViewMonth] = useState(() => startOfMonth(new Date()));
   const [selectedDay, setSelectedDay] = useState(() => startOfDay(new Date()));
@@ -61,6 +65,7 @@ const CalendarView = () => {
     to: dayKey(days[days.length - 1]),
   });
   const [eventForm, setEventForm] = useState<ScheduleEventFormTarget | null>(null);
+  const [addPeriodDay, setAddPeriodDay] = useState<Date | null>(null);
 
   const [styleFilter, setStyleFilter] = useState<StyleFilter>(null);
 
@@ -127,14 +132,6 @@ const CalendarView = () => {
 
   const selectDay = (day: Date) => setSelectedDay(startOfDay(day));
 
-  // Phone banner: step through the days that still need attendance.
-  const goToNextDue = () => {
-    const dueDays = summary.due.map((p) => startOfDay(new Date(p.startTime)));
-    const next =
-      dueDays.find((d) => d.getTime() > selectedDay.getTime()) ?? dueDays[0];
-    if (next) setSelectedDay(next);
-  };
-
   const viewingToday =
     isSameDay(selectedDay, new Date()) &&
     startOfMonth(new Date()).getTime() === viewMonth.getTime();
@@ -148,19 +145,16 @@ const CalendarView = () => {
     .join(" · ");
 
   return (
-    <div className="flex w-full flex-col px-5 pb-10 pt-3 lg:max-w-[1180px] lg:px-12 lg:pt-9">
-      <header className="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 lg:mb-6">
-        <div className="min-w-0">
-          <h1 className="text-[26px] font-semibold text-ink">行事曆</h1>
-          {/* 這個月一眼看完：一行字，不放統計格。 */}
-          {loading ? (
-            <div className="flex h-5 items-center">
-              <Skeleton className="h-3 w-44" />
-            </div>
-          ) : (
-            <p className="min-h-5 text-[13px] tabular-nums text-ink-3">{summaryLine}</p>
-          )}
-        </div>
+    <div className="flex w-full flex-col">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        {/* 這個月一眼看完：一行字，不放統計格。 */}
+        {loading ? (
+          <div className="flex h-5 items-center">
+            <Skeleton className="h-3 w-44" />
+          </div>
+        ) : (
+          <p className="min-h-5 text-[13px] tabular-nums text-ink-3">{summaryLine}</p>
+        )}
         <div className="flex items-center gap-1">
           <Button
             variant="ghost"
@@ -188,7 +182,7 @@ const CalendarView = () => {
             size="sm"
             variant="secondary"
             onClick={() => setEventForm({ mode: "new", date: dayKey(selectedDay) })}
-            className="ml-1"
+            className="ml-1 hidden lg:inline-flex"
           >
             <Plus className="size-4" aria-hidden />
             課表事件
@@ -200,40 +194,17 @@ const CalendarView = () => {
         <MonthPosterBar month={format(viewMonth, "yyyy-MM")} />
       </div>
 
-      {!loading && (summary.due.length > 0 || styleOptions.length > 1) && (
-        <div className={`mb-4 flex flex-col gap-3 ${styleOptions.length > 1 ? "" : "lg:hidden"}`}>
-          {/* 手機：還沒點名的課用一條琥珀提醒，一路跳到下一堂。電腦版在右欄列出來。 */}
-          {summary.due.length > 0 && (
-            <button
-              type="button"
-              onClick={goToNextDue}
-              className="flex min-h-13 w-full cursor-pointer items-center gap-3 rounded-xl bg-warning-100 px-4 py-2.5 text-left text-warning-950 hover:bg-warning-200/60 lg:hidden"
-            >
-              <b className="min-w-0 flex-1 font-semibold">{summary.due.length} 堂還沒點名</b>
-              <span className="flex shrink-0 items-center gap-1 text-sm font-semibold">
-                跳到下一堂
-                <ChevronRight aria-hidden="true" className="size-4" />
-              </span>
-            </button>
-          )}
-
-          {styleOptions.length > 1 && (
-            <div className="-mx-5 flex gap-1.5 overflow-x-auto px-5 lg:mx-0 lg:flex-wrap lg:px-0" role="group" aria-label="舞種篩選">
-              <FilterChip active={activeFilter === null} onClick={() => setStyleFilter(null)}>
-                全部
-              </FilterChip>
-              {styleOptions.map(({ key, meta }) => (
-                <FilterChip
-                  key={key}
-                  active={activeFilter === key}
-                  onClick={() => setStyleFilter(key)}
-                >
-                  <span aria-hidden="true" className="h-2 w-2 rounded-full" style={meta.fill} />
-                  {meta.label}
-                </FilterChip>
-              ))}
-            </div>
-          )}
+      {!loading && styleOptions.length > 1 && (
+        <div className="-mx-5 mb-4 flex gap-1.5 overflow-x-auto px-5 lg:mx-0 lg:flex-wrap lg:px-0" role="group" aria-label="舞種篩選">
+          <FilterChip active={activeFilter === null} onClick={() => setStyleFilter(null)}>
+            全部
+          </FilterChip>
+          {styleOptions.map(({ key, meta }) => (
+            <FilterChip key={key} active={activeFilter === key} onClick={() => setStyleFilter(key)}>
+              <span aria-hidden="true" className="h-2 w-2 rounded-full" style={meta.fill} />
+              {meta.label}
+            </FilterChip>
+          ))}
         </div>
       )}
 
@@ -257,17 +228,16 @@ const CalendarView = () => {
             events={selectedEvents}
             loading={loading}
             onAddEvent={() => setEventForm({ mode: "new", date: dayKey(selectedDay) })}
+            onAddPeriod={() => setAddPeriodDay(selectedDay)}
             onEditEvent={(event) => setEventForm({ mode: "edit", event })}
           />
-          {!loading && (
-            <div className="hidden lg:mt-9 lg:block">
-              <DueSessions due={summary.due} onSelectDay={selectDay} />
-            </div>
-          )}
         </div>
       </div>
 
       <ScheduleEventFormDrawer target={eventForm} onClose={() => setEventForm(null)} />
+      {addPeriodDay && (
+        <AddPeriodDrawer key={dayKey(addPeriodDay)} day={addPeriodDay} onClose={() => setAddPeriodDay(null)} />
+      )}
     </div>
   );
 };

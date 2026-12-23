@@ -1,9 +1,15 @@
+import { toTaipeiDateKey } from "@/lib/taipei-date";
 import { describe, it, expect } from "vitest";
 import type { AgendaPeriod } from "@/store/slices/lessons";
 import type { Todos } from "@/store/slices/todos";
 import {
   buildToday,
-  collectToday,
+  moneyRows,
+  nameList,
+  periodDue,
+  recentCheckIns,
+  todayRole,
+  weekStrip,
   countToday,
   greeting,
   heroBadge,
@@ -109,6 +115,15 @@ describe("buildToday", () => {
     expect(view.overdue.map((r) => r.period.id)).toEqual([lastWeek.id]);
   });
 
+  it("管理員自己接下來沒課：主角改成全教室的下一堂，沒點名的仍只算自己的", () => {
+    const mineOverdue = period(at(19, 19, 30));
+    const othersNext = period(at(27, 19, 30), { teacherIds: [2] });
+    expect(buildToday([mineOverdue, othersNext], NOW, 1).hero).toBeNull();
+    const view = buildToday([mineOverdue, othersNext], NOW, 1, true);
+    expect(view.hero?.period.id).toBe(othersNext.id);
+    expect(view.overdue.map((r) => r.period.id)).toEqual([mineOverdue.id]);
+  });
+
   it("shows only my lessons (taught or assisted) when I have any, otherwise the whole classroom", () => {
     const others = period(at(26, 19, 0), { teacherIds: [2] });
     const assisted = period(at(26, 20, 30), { teacherIds: [2], assistantIds: [1] });
@@ -187,14 +202,14 @@ describe("todoRows", () => {
         ...base,
         unpaidCards: items(1),
         unpaidEnrollments: items(1),
-        unboundAttendance: items(2),
+        unboundAttendance: [{ student: { name: "家伃" } }, { student: { name: "育誠" } }] as never[],
         needsRenewal: items(9),
         trialFollowUps: items(1),
         possibleDuplicates: items(1),
       })
     ).toEqual([
       { key: "unpaid", count: 2, text: "筆未付款", tab: "urgent" },
-      { key: "unbound", count: 2, text: "筆點名沒有課卡", tab: "urgent" },
+      { key: "unbound", count: 2, text: "筆上了課沒扣卡", tab: "urgent", names: "家伃、育誠" },
       { key: "renewal", count: 9, text: "位學生已經沒卡", tab: "reminders" },
       { key: "trial", count: 1, text: "位體驗後還沒買卡", tab: "reminders" },
       { key: "duplicates", count: 1, text: "組同名學員可能重複", tab: "reminders" },
@@ -237,63 +252,97 @@ describe("prepParts", () => {
   });
 });
 
-describe("collectToday", () => {
-  const student = { id: 1, name: "小美", avatarUrl: "" };
-  const card = (over: Partial<Todos["unpaidCards"][number]>): Todos["unpaidCards"][number] => ({
-    id: nextId++,
-    serialNumber: 1,
-    cardName: "10 堂卡",
-    finalPrice: 3000,
-    purchaseSource: "STAFF",
-    usedSessions: 0,
-    totalSessions: 10,
-    createdAt: at(20, 12).toISOString(),
-    student,
-    usedIn: [],
-    ...over,
+describe("分角色主頁", () => {
+  it("todayRole：負責人／管理員是 admin，小幫手是 assistant，其餘當老師", () => {
+    expect(["owner", "admin", "teacher", "assistant", undefined].map(todayRole)).toEqual([
+      "admin",
+      "admin",
+      "teacher",
+      "assistant",
+      "teacher",
+    ]);
   });
 
-  it("keeps cards bought or used today, today's drop-ins, and unpaid terms of lessons held today", () => {
-    const boughtToday = card({ createdAt: at(26, 18).toISOString() });
-    const usedToday = card({
-      usedIn: [{ lessonId: 5, lessonPeriodId: 9, startTime: at(26, 17).toISOString() }],
-    });
-    const old = card({ usedIn: [{ lessonId: 5, lessonPeriodId: 8, startTime: at(19, 17).toISOString() }] });
-    const dropIn = (day: number): Todos["unpaidDropIns"][number] => ({
-      id: day,
-      amount: 400,
-      optionName: "學生價",
-      createdAt: at(day, 19).toISOString(),
-      student,
-      lessonId: 5,
-      lessonName: "Salsa",
-      lessonPeriodId: 9,
-      lessonPeriodStartTime: at(day, 17).toISOString(),
-    });
-    const enrollment = (lessonId: number): Todos["unpaidEnrollments"][number] => ({
-      id: lessonId,
-      price: 2400,
-      sessions: 6,
-      createdAt: at(1, 12).toISOString(),
-      student,
-      lessonId,
-      lessonName: `課 ${lessonId}`,
-    });
+  it("nameList：同一人只列一次，太多就寫等 N 人", () => {
+    expect(nameList(["A", "B", "A"])).toBe("A、B");
+    expect(nameList(["A", "B", "C", "D", "E"])).toBe("A、B、C 等 5 人");
+  });
 
-    const items = collectToday(
+  it("moneyRows：今天要收、之前欠的各一列；沒有的那組不列", () => {
+    const item = (id: number, name: string, amount: number, days: number) => ({ student: { id, name }, amount, days });
+    expect(
+      moneyRows({
+        today: [item(1, "Mosian", 350, 0), item(2, "育誠", 350, 0)],
+        earlier: [item(3, "Carly", 2000, 12), item(4, "李小娜", 2000, 16), item(4, "李小娜", 350, 3)],
+      })
+    ).toEqual([
+      { key: "today", amount: 700, title: "今天下課要收", sub: "Mosian、育誠", action: "去收" },
+      { key: "earlier", amount: 4350, title: "之前欠的 · 2 人", sub: "最久 16 天 · 李小娜", action: "看" },
+    ]);
+    expect(moneyRows({ today: [], earlier: [] })).toEqual([]);
+  });
+
+  it("periodDue：只算這一堂的未付（單堂、在這堂扣過的卡、這門課的整期），同一人算一個", () => {
+    const student = (id: number) => ({ id, name: `S${id}`, avatarUrl: "" });
+    const due = periodDue(
       {
-        unpaidCards: [boughtToday, usedToday, old],
-        unpaidDropIns: [dropIn(26), dropIn(19)],
-        unpaidEnrollments: [enrollment(5), enrollment(6)],
+        unpaidCards: [
+          { id: 1, finalPrice: 2000, student: student(1), usedIn: [{ lessonId: 5, lessonPeriodId: 9, startTime: "" }] },
+          { id: 2, finalPrice: 2000, student: student(2), usedIn: [{ lessonId: 5, lessonPeriodId: 8, startTime: "" }] },
+        ] as unknown as Todos["unpaidCards"],
+        unpaidDropIns: [
+          { id: 3, amount: 350, student: student(3), lessonPeriodId: 9 },
+          { id: 4, amount: 350, student: student(4), lessonPeriodId: 7 },
+        ] as unknown as Todos["unpaidDropIns"],
+        unpaidEnrollments: [
+          { id: 5, price: 3200, student: student(1), lessonId: 5 },
+          { id: 6, price: 3200, student: student(6), lessonId: 6 },
+        ] as unknown as Todos["unpaidEnrollments"],
       },
-      NOW,
-      new Set([5])
+      { id: 9, lesson: { id: 5 } }
     );
-    expect(items.map((item) => [item.key, item.label, item.amount])).toEqual([
-      [`card-${boughtToday.id}`, "10 堂卡", 3000],
-      [`card-${usedToday.id}`, "10 堂卡", 3000],
-      ["dropin-26", "單堂 · 學生價", 400],
-      ["enrollment-5", "課 5 整期", 2400],
+    expect(due).toEqual({ amount: 5550, people: 2 });
+  });
+
+  it("weekStrip：週日到週六每天幾堂，標出今天", () => {
+    const days = weekStrip(
+      [
+        { startTime: "2026-12-22T19:30:00+08:00" },
+        { startTime: "2026-12-22T20:30:00+08:00" },
+        { startTime: "2026-12-24T19:30:00+08:00" },
+        { startTime: "2026-12-27T14:00:00+08:00" }, // 下週日，不在這週
+      ],
+      "2026-12-20",
+      "2026-12-23",
+      toTaipeiDateKey
+    );
+    expect(days.map((d) => `${d.weekday}${d.day}:${d.count}${d.isToday ? "*" : ""}`)).toEqual([
+      "日20:0",
+      "一21:0",
+      "二22:2",
+      "三23:0*",
+      "四24:1",
+      "五25:0",
+      "六26:0",
+    ]);
+  });
+
+  it("recentCheckIns：只列自助簽到的，新的在上，寫出怎麼付和還欠多少", () => {
+    const base = { studentAvatarUrl: "", source: "STUDENT" as const };
+    const rows = recentCheckIns(
+      [
+        { ...base, studentId: 1, studentName: "Elaine", checkedInAt: "2026-12-17T20:21:00+08:00", cardName: "進階6堂", remainingSessions: 2, cardUnpaidAmount: 0 },
+        { ...base, studentId: 2, studentName: "Mosian", checkedInAt: "2026-12-17T20:24:00+08:00", dropIn: { amount: 350, optionName: "進階", isPaid: false } },
+        { ...base, studentId: 3, studentName: "AJ", checkedInAt: "2026-12-17T20:26:00+08:00", cardName: "進階6堂", remainingSessions: 5, cardUnpaidAmount: 2000 },
+        { ...base, studentId: 4, studentName: "最早", checkedInAt: "2026-12-17T20:01:00+08:00" },
+        { ...base, studentId: 5, studentName: "老師勾的", source: "TEACHER" as const, checkedInAt: "2026-12-17T20:30:00+08:00" },
+      ],
+      3
+    );
+    expect(rows.map((r) => [r.name, r.how, r.unpaid])).toEqual([
+      ["AJ", "進階6堂 · 剩 5", 2000],
+      ["Mosian", "選了單堂・進階", 350],
+      ["Elaine", "進階6堂 · 剩 2", 0],
     ]);
   });
 });

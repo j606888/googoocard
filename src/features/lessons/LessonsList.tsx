@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { MoreHorizontal, Plus, Search, Sparkles } from "lucide-react";
 import { OverdueNotice } from "./AgendaList";
@@ -26,19 +27,31 @@ import { useLocations } from "@/hooks/useLocations";
 import { useSizeClass } from "@/hooks/useMediaQuery";
 import { useGetClassroomsQuery } from "@/store/slices/classrooms";
 
+// 月曆（原本的行事曆頁）點到才載入，不佔課程頁的首屏。
+const CalendarView = dynamic(() => import("@/features/calendar/CalendarView"), {
+  ssr: false,
+  loading: () => <Skeleton className="h-80 w-full rounded-2xl" />,
+});
+
 /** Select 的值不能是 null，用 0 代表「全部」。 */
 const ALL = 0;
 
-type ViewMode = "week" | "list";
+type ViewMode = "week" | "month" | "list";
+const isViewMode = (value: unknown): value is ViewMode =>
+  value === "week" || value === "month" || value === "list";
 const VIEW_KEY = "lesson-view";
 
-/** 週曆／列表：記在這台裝置上；沒選過的話電腦看週曆、手機看列表。 */
+/**
+ * 週曆／月曆／列表：記在這台裝置上；沒選過的話電腦看週曆、手機看列表。
+ * 網址帶 `?view=month`（舊的 `/calendar`、今天頁的「月曆」）就照網址，但不改掉記住的那個。
+ */
 const useViewMode = (isExpanded: boolean) => {
   const [saved, setSaved] = useState<ViewMode | null>(null);
   useEffect(() => {
     try {
-      const value = localStorage.getItem(VIEW_KEY);
-      if (value === "week" || value === "list") setSaved(value);
+      const fromUrl = new URLSearchParams(window.location.search).get("view");
+      const value = isViewMode(fromUrl) ? fromUrl : localStorage.getItem(VIEW_KEY);
+      if (isViewMode(value)) setSaved(value);
     } catch {
       // Storage unavailable — fall back to the per-device default.
     }
@@ -58,8 +71,10 @@ const useViewMode = (isExpanded: boolean) => {
  * 課程列表（去框線改版 v2，~/.claude/plans/quiet-redesign.md §3.2）。
  * - 還沒點名的課：頁首下一條琥珀提醒，不限天數（`OverdueNotice`）。
  * - 「週曆」：一週（日～六）有哪些課（`WeekCalendar`），取代原本的「接下來 7 天」。
+ * - 「月曆」：原本的行事曆頁（`CalendarView`）——課、課表事件、課表海報、當天排課。有自己的舞種篩選，
+ *   上面的「我的課／分部」不套用，所以這個看法不顯示那一排。
  * - 「列表」：依課種排，一個課種一列，點了直接進正在開的那一期。
- * 週曆／列表二選一，記在裝置上（電腦預設週曆、手機預設列表）。
+ * 三選一，記在裝置上（電腦預設週曆、手機預設列表）。
  *
  * 最上面的「我的課／全部」與分部篩整頁，記在裝置上（`useLessonScope`）。
  * 只掛一棵樹（docs/ui-responsive.md）：手機與桌面差在搜尋的位置與欄位多寡。
@@ -252,17 +267,18 @@ const LessonsList = () => {
             onChange={setView}
             options={[
               { value: "week", label: "週曆" },
+              { value: "month", label: "月曆" },
               { value: "list", label: "列表" },
             ]}
           />
-          {scopeBar}
+          {view !== "month" && scopeBar}
           <span className="ml-auto flex items-center gap-1 lg:gap-2">
             {moreMenu}
             {newLessonButton}
           </span>
         </div>
 
-        {list.hasNoLessons ? (
+        {list.hasNoLessons && view !== "month" ? (
           <EmptyState
             pose="sit"
             title="還沒有課程"
@@ -277,7 +293,9 @@ const LessonsList = () => {
         ) : (
           <>
             <OverdueNotice rows={overdueRows} />
-            {view === "week" ? (
+            {view === "month" ? (
+              <CalendarView />
+            ) : view === "week" ? (
               <WeekCalendar
                 now={agenda.now}
                 isExpanded={isExpanded}

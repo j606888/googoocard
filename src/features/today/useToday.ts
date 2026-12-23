@@ -1,28 +1,50 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useGetLessonAgendaQuery, useGetUsualTodayQuery } from "@/store/slices/lessons";
+import {
+  useGetAttendanceQuery,
+  useGetLessonAgendaQuery,
+  useGetLessonWeekQuery,
+  useGetUsualTodayQuery,
+} from "@/store/slices/lessons";
 import { useGetMeQuery, useGetMyLessonsQuery } from "@/store/slices/me";
 import { useGetTodosQuery } from "@/store/slices/todos";
-import type { Todos } from "@/store/slices/todos";
+import type { Todos, TodoScope } from "@/store/slices/todos";
+import { useGetConfirmedPaymentsQuery } from "@/store/slices/payments";
+import { useGetIncomeMonthQuery } from "@/store/slices/income";
 import { useClassroomGuard } from "@/hooks/useClassroomGuard";
-import { isAdminRole } from "@/lib/roles";
+import { taipeiWeekStartKey, toTaipeiDateKey, toTaipeiMonthKey } from "@/lib/taipei-date";
 import { useNow } from "../lessons/useLessonAgenda";
-import { buildToday, collectToday, countToday, dayLabel, greeting, todoRows } from "./today";
+import { isMyLesson } from "../lessons/lessonSeries";
+import { payRows } from "../income/incomeInsights";
+import { unpaidGroups } from "../payments/payments";
+import {
+  buildToday,
+  countToday,
+  dayLabel,
+  greeting,
+  moneyRows,
+  periodDue,
+  recentCheckIns,
+  todayRole,
+  todoRows,
+  weekStrip,
+} from "./today";
 
 // 學生會自己用 LINE 簽到、別的老師會點名：掛載與回到分頁時都重抓。
 const LIVE = { refetchOnMountOrArgChange: true, refetchOnFocus: true } as const;
 
+const NO_RENEWALS: Todos["needsRenewal"] = [];
+
 /**
  * 「今天」頁唯一的 hook：畫面只管排版，哪一堂是主角、數字怎麼算都在這裡和 `today.ts`。
  *
- * 誰看到什麼（2026-11-26）——不照角色名稱切，照「今天要做的事」疊：
- *  - 有自己的課（教的＋協助的）的人：我的課、這堂的準備、下課要收的錢、我的課的待處理
- *  - 管理員：再加全教室（今天每一堂的點名狀態、全教室的待處理）與追蹤（提醒類）
- *  - 小幫手：同老師，只是「下課要收的錢」排在待處理前面
+ * 誰看到什麼（2026-12，每日營運改版 S4，設計稿 Role1–3）——照身分排，`todayRole()`：
+ *  - 管理員（負責人／管理員）：錢收齊了嗎、全教室今天的課、全教室還要處理的、這個月收到多少
+ *  - 老師：自己的課（主角卡帶「N 人下課要付」）、我的課還要處理的、這個月我的薪資
+ *  - 小幫手：自己協助的課、只有補點名——**今天頁不放任何金額**（權限沒變，別頁照樣看得到）
+ * 待處理只抓一個範圍：管理員全教室，其他人我的課。
  */
-const NO_RENEWALS: Todos["needsRenewal"] = [];
-
 export const useToday = () => {
   const now = useNow();
   // 伺服器在 UTC、老師在台北：日期和問候語等掛上之後才用瀏覽器的時間算，
@@ -30,27 +52,68 @@ export const useToday = () => {
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const { current, isLoading: classroomLoading } = useClassroomGuard();
-  const isAdmin = isAdminRole(current?.role);
+  const role = todayRole(current?.role);
+  const isAdmin = role === "admin";
+  const showMoney = role !== "assistant";
   const { data: me } = useGetMeQuery();
   const agenda = useGetLessonAgendaQuery(undefined, LIVE);
   const myLessons = useGetMyLessonsQuery(undefined, LIVE);
   const usual = useGetUsualTodayQuery(undefined, LIVE);
-  const myTodos = useGetTodosQuery("mine", { refetchOnFocus: true });
-  const allTodos = useGetTodosQuery("all", { refetchOnFocus: true, skip: !isAdmin });
+  const scope: TodoScope = isAdmin ? "all" : "mine";
+  const todos = useGetTodosQuery(scope, { refetchOnFocus: true, skip: !current });
 
+  const myTeacherId = agenda.data?.myTeacherId ?? null;
   const view = useMemo(
-    () => buildToday(agenda.data?.periods ?? [], now, agenda.data?.myTeacherId ?? null),
-    [agenda.data, now]
+    () => buildToday(agenda.data?.periods ?? [], now, myTeacherId, isAdmin),
+    [agenda.data, now, myTeacherId, isAdmin]
+  );
+  const hero = view.hero;
+
+  // 錢：收款頁那兩組濃縮成兩列；主角那一堂另外算「N 人下課要付」。
+  const money = useMemo(
+    () => (showMoney && todos.data ? moneyRows(unpaidGroups(todos.data, now)) : []),
+    [showMoney, todos.data, now]
+  );
+  const heroDue = useMemo(
+    () => (showMoney && todos.data && hero && view.heroIsToday ? periodDue(todos.data, hero.period) : null),
+    [showMoney, todos.data, hero, view.heroIsToday]
   );
 
-  const myPeriods = myLessons.data?.periods;
-  const collect = useMemo(() => {
-    if (!myTodos.data) return [];
-    const todayLessonIds = new Set(
-      (myPeriods ?? []).filter((p) => countToday([p], now) === 1).map((p) => p.lesson.id)
+  // 剛簽到：只有上課中、還沒點名的那堂才抓名單。
+  const live = hero?.state === "inClass" && !hero.period.attendanceTakenAt ? hero.period : null;
+  const attendance = useGetAttendanceQuery(
+    { id: live?.lesson.id ?? 0, periodId: live?.id ?? 0 },
+    { ...LIVE, skip: !live }
+  );
+  const recent = useMemo(
+    () => (live && attendance.currentData ? recentCheckIns(attendance.currentData) : []),
+    [live, attendance.currentData]
+  );
+
+  // 一週課表條：今天（照目前的範圍）沒課才需要。
+  const noLessonToday = !agenda.isLoading && !view.heroIsToday && view.later.length === 0;
+  const weekStart = taipeiWeekStartKey(now);
+  const week = useGetLessonWeekQuery(weekStart, { skip: !noLessonToday });
+  const weekDays = useMemo(() => {
+    if (!noLessonToday || !week.data) return [];
+    const periods =
+      !isAdmin && view.scope === "mine" && myTeacherId !== null
+        ? week.data.periods.filter((period) => isMyLesson(period.lesson, myTeacherId))
+        : week.data.periods;
+    return weekStrip(periods, weekStart, toTaipeiDateKey(now), toTaipeiDateKey);
+  }, [noLessonToday, week.data, isAdmin, view.scope, myTeacherId, weekStart, now]);
+
+  const month = toTaipeiMonthKey(now);
+  const confirmed = useGetConfirmedPaymentsQuery(month, { skip: !isAdmin });
+  // 老師：這個月我的薪資（收入頁「付老師」同一份算法，只挑自己那一列）。
+  const income = useGetIncomeMonthQuery(month, { skip: role !== "teacher" || myTeacherId === null });
+  const myPay = useMemo(() => {
+    if (!income.data || myTeacherId === null) return null;
+    const row = payRows(income.data.lessons.filter((lesson) => lesson.taken), myTeacherId).find(
+      (pay) => pay.teacherId === myTeacherId
     );
-    return collectToday(myTodos.data, now, todayLessonIds);
-  }, [myTodos.data, myPeriods, now]);
+    return row ? { amount: row.amount, lessons: row.lessons.length, teacherId: myTeacherId } : null;
+  }, [income.data, myTeacherId]);
 
   return {
     now,
@@ -58,20 +121,25 @@ export const useToday = () => {
     greeting: mounted ? greeting(now) : null,
     dateLabel: mounted ? dayLabel(now) : null,
     name: me?.name ?? null,
-    isAdmin,
-    /** 小幫手多半負責收錢：「下課要收的錢」排在待處理前面。 */
-    collectFirst: current?.role === "assistant",
+    role,
+    /** 待處理的範圍：管理員全教室，其他人我的課（鈴鐺開在同一個範圍）。 */
+    scope,
     /** 連著老師資料的人才有「今天教幾堂」；沒教課的成員是 null。 */
     todayCount: myLessons.data?.teacher ? countToday(myLessons.data.periods, now) : null,
     view,
-    /** 我的課的待處理（沒有自己的課的人是空的）。 */
-    todoRows: myTodos.data ? todoRows(myTodos.data) : [],
-    /** 全教室的待處理——只有管理員有。 */
-    allTodoRows: allTodos.data ? todoRows(allTodos.data) : [],
+    /** 還沒點名的：管理員看全教室，其他人看自己的課。 */
+    overdue: isAdmin ? view.allOverdue : view.scope === "mine" ? view.overdue : [],
+    /** 待處理（未付款那一列不在這裡——錢另外用 `money` 講）；小幫手只管補點名，沒有。 */
+    todoRows: todos.data && showMoney ? todoRows(todos.data).filter((row) => row.key !== "unpaid") : [],
     /** 「已經沒卡」是哪幾位——那一列在今天頁原地展開，不開鈴鐺。 */
-    renewals: myTodos.data?.needsRenewal ?? NO_RENEWALS,
-    allRenewals: allTodos.data?.needsRenewal ?? NO_RENEWALS,
-    collect,
+    renewals: todos.data?.needsRenewal ?? NO_RENEWALS,
+    money,
+    heroDue,
+    recent,
+    weekDays,
+    /** 管理員：這個月確認收到的錢；還沒抓到是 null。 */
+    monthReceived: isAdmin ? confirmed.data?.total ?? null : null,
+    myPay,
     /** 平常有課、今天還沒開（管理員看全教室，其他人看自己的課）。 */
     usual: usual.data ?? [],
   };

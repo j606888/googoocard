@@ -254,6 +254,8 @@ export interface AttendanceRecord {
   recommendedStudentCardId?: number | null;
   reason?: "PRACTICE_PRIORITY" | null;
   source?: "TEACHER" | "STUDENT";
+  /** 這筆出席建立的時間（自助簽到 = 學生簽到的時間）。 */
+  checkedInAt?: string;
   /** 學生自助簽到時留給老師的話（「想報整期，下課付現」）。 */
   studentNote?: string | null;
   /** 這筆出席扣了（或綁卡時要扣）幾格。 */
@@ -588,6 +590,8 @@ const lessonsApi = api.injectEndpoints({
         optionName?: string;
         paymentMethod?: "CASH" | "TRANSFER";
         paymentReference?: string | null;
+        /** 錢在誰手上；省略 = 確認的人。 */
+        receiverUserId?: number;
       }
     >({
       query: ({ chargeId, ...body }) => ({

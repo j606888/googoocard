@@ -2,34 +2,19 @@
 
 import Link from "next/link";
 import { ChevronLeft, Copy } from "lucide-react";
-import { toast } from "sonner";
 import { formatDate } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import EmptyState from "@/components/EmptyState";
-import {
-  LineInviteStudent,
-  useGetLineInvitesQuery,
-  useMarkLineInviteSentMutation,
-} from "@/store/slices/students";
+import { LineInviteStudent, useGetLineInvitesQuery } from "@/store/slices/students";
+import { useCopyLineInvite } from "./useCopyLineInvite";
 import { AvatarImg } from "@/components/StudentAvatar";
 
 const InviteRow = ({ student }: { student: LineInviteStudent }) => {
-  const [markSent] = useMarkLineInviteSentMutation();
+  const copyInvite = useCopyLineInvite();
   const sent = Boolean(student.lineInviteSentAt);
 
-  // Clipboard first, synchronously inside the tap — iOS Safari rejects a write
-  // that comes after an await. Recording「已邀請」can follow.
-  const handleCopy = () => {
-    if (!student.inviteMessage) return;
-    navigator.clipboard.writeText(student.inviteMessage).then(
-      () => {
-        toast.success(`已複製 ${student.name} 的邀請，貼到 LINE 傳給他`);
-        markSent({ id: student.id }).catch(() => {});
-      },
-      () => toast.error("無法複製，請稍後再試")
-    );
-  };
+  const handleCopy = () => copyInvite(student);
 
   return (
     <li className="flex items-center gap-3 py-3 border-b border-neutral-100 last:border-b-0">

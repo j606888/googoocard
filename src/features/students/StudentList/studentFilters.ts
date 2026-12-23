@@ -93,17 +93,28 @@ export const recentWeeks = (student: Student, now = new Date()): number[] =>
     ROSTER_WEEKS
   );
 
-/** 名單上方的分區選擇；`all` = 三區依序列出。 */
-export type ActivityView = "all" | StudentActivity;
+/**
+ * 名單上方的三個分頁：
+ * - `chase`  要追的 —— 該賣卡、收錢、提醒的人（見 `groupChase`），預設
+ * - `active` 在上課 —— `activityOf` = active
+ * - `all`    全部 —— 三區依序列出，已離開收在最下面
+ */
+export type ActivityView = "chase" | "active" | "all";
 
-const activityStorageKey = (classroomId: number) => `student-activity:${classroomId}`;
+export const DEFAULT_ACTIVITY_VIEW: ActivityView = "chase";
+
+/** 存起來的分頁 key 可能是舊版的（idle、gone）或壞掉的：不認得就退回預設。 */
+export const parseActivityView = (raw: string | null): ActivityView =>
+  raw === "chase" || raw === "active" || raw === "all" ? raw : DEFAULT_ACTIVITY_VIEW;
+
+// 換了一組分頁，所以換一個 key：舊版存的「全部」是「沒選過」的預設，不該把大家留在全部。
+const activityStorageKey = (classroomId: number) => `student-tab:${classroomId}`;
 
 export const loadActivityView = (classroomId: number): ActivityView => {
   try {
-    const raw = localStorage.getItem(activityStorageKey(classroomId));
-    return raw === "active" || raw === "idle" || raw === "gone" ? raw : "all";
+    return parseActivityView(localStorage.getItem(activityStorageKey(classroomId)));
   } catch {
-    return "all";
+    return DEFAULT_ACTIVITY_VIEW;
   }
 };
 
@@ -112,6 +123,55 @@ export const saveActivityView = (classroomId: number, view: ActivityView) => {
     localStorage.setItem(activityStorageKey(classroomId), view);
   } catch {
     // ignore quota / serialization errors
+  }
+};
+
+/**
+ * 「要追的」三組，一個人只出現在最前面符合的那一組：
+ * - `renewal` 沒卡了還在上課 —— 系統標籤 Needs Renewal，且 ACTIVE_DAYS 天內有來上課
+ * - `lastOne` 快用完 —— 可用的卡合計只剩 1 堂
+ * - `idle`    有卡，一個月沒來 —— 沿用 `activityOf` 的 idle
+ */
+export type ChaseGroup = "renewal" | "lastOne" | "idle";
+
+export const CHASE_GROUPS: ChaseGroup[] = ["renewal", "lastOne", "idle"];
+
+/** 可用的卡（沒過期）合計剩幾堂。 */
+const usableSessions = (student: Student): number =>
+  student.studentCards.reduce(
+    (total, card) => (card.expiredAt ? total : total + Math.max(0, card.remainingSessions)),
+    0
+  );
+
+export const chaseGroupOf = (student: Student, now = new Date()): ChaseGroup | null => {
+  const hasRenewalTag = student.tags?.some((tag) => tag.name === NEEDS_RENEWAL_TAG) ?? false;
+  if (hasRenewalTag && student.lastAttendAt) {
+    if (differenceInCalendarDays(now, new Date(student.lastAttendAt)) <= ACTIVE_DAYS) return "renewal";
+  }
+  if (usableSessions(student) === 1) return "lastOne";
+  if (activityOf(student, now) === "idle") return "idle";
+  return null;
+};
+
+/** 把名單分進「要追的」三組（保留傳進來的順序）；不在任何一組的人不出現。 */
+export const groupChase = (students: Student[], now = new Date()): Record<ChaseGroup, Student[]> => {
+  const groups: Record<ChaseGroup, Student[]> = { renewal: [], lastOne: [], idle: [] };
+  for (const student of students) {
+    const group = chaseGroupOf(student, now);
+    if (group) groups[group].push(student);
+  }
+  return groups;
+};
+
+/** 「複製提醒」複製的那段話：老師貼到自己的 LINE 傳給學生，依組別換句子。 */
+export const chaseReminderText = (group: ChaseGroup, student: Student): string => {
+  switch (group) {
+    case "renewal":
+      return `嗨 ${student.name}，你的課卡用完了，下次上課記得續卡喔！`;
+    case "lastOne":
+      return `嗨 ${student.name}，你的課卡只剩 1 堂了，下次上課前記得續卡喔！`;
+    case "idle":
+      return `嗨 ${student.name}，好一陣子沒看到你了，你的課卡還有 ${remainingSessions(student)} 堂，找時間回來跳舞喔！`;
   }
 };
 

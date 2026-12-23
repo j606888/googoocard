@@ -1,6 +1,7 @@
 import DesktopSidebar from "@/features/DesktopSidebar";
 import BottomNav from "@/features/nav/BottomNav";
 import InstallBanner from "@/features/installGuide/InstallBanner";
+import GlobalSearch from "@/features/search/GlobalSearch";
 
 export default function MainLayout({
   children,
@@ -17,6 +18,7 @@ export default function MainLayout({
         {children}
       </div>
       <BottomNav />
+      <GlobalSearch />
     </div>
   );
 }

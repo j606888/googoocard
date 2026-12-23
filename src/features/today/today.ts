@@ -52,7 +52,9 @@ export interface TodayView {
 export const buildToday = (
   periods: AgendaPeriod[],
   now: Date,
-  myTeacherId: number | null
+  myTeacherId: number | null,
+  /** 管理員：自己接下來沒課時，主角改成全教室的下一堂（不然會寫「沒有排課」，其實明天教室有課）。 */
+  wholeClassroom = false
 ): TodayView => {
   const all = agendaRows(periods, now);
   const own =
@@ -61,7 +63,9 @@ export const buildToday = (
   const rows = scope === "mine" ? own : all;
 
   const overdue = rows.filter((row) => row.state === "overdue");
-  const active = rows.filter((row) => row.state !== "overdue");
+  const ownActive = rows.filter((row) => row.state !== "overdue");
+  const active =
+    ownActive.length === 0 && wholeClassroom ? all.filter((row) => row.state !== "overdue") : ownActive;
   const hero =
     active.find((row) => row.state === "inClass" && !row.period.attendanceTakenAt) ??
     active.find((row) => row.state === "upcoming") ??
@@ -137,6 +141,8 @@ export const countToday = (periods: { startTime: string }[], now: Date): number 
 
 export interface TodoRow {
   key: "unpaid" | "unbound" | "renewal" | "trial" | "duplicates" | "claims";
+  /** 是哪幾位（「家伃、育誠、阿利」）；未付款、同名那幾列沒有。 */
+  names?: string;
   count: number;
   /** 數字後面那句話：「筆未付款」「位學生已經沒卡」。 */
   text: string;
@@ -167,7 +173,13 @@ export const todoRows = (todos: TodoCounts): TodoRow[] => {
     todos.unpaidCards.length + (todos.unpaidDropIns?.length ?? 0) + (todos.unpaidEnrollments?.length ?? 0);
   const all: TodoRow[] = [
     { key: "unpaid", count: unpaid, text: "筆未付款", tab: "urgent" },
-    { key: "unbound", count: todos.unboundAttendance.length, text: "筆點名沒有課卡", tab: "urgent" },
+    {
+      key: "unbound",
+      count: todos.unboundAttendance.length,
+      text: "筆上了課沒扣卡",
+      tab: "urgent",
+      names: nameList(todos.unboundAttendance.map((item) => item.student.name)),
+    },
     { key: "renewal", count: todos.needsRenewal.length, text: "位學生已經沒卡", tab: "reminders" },
     { key: "trial", count: todos.trialFollowUps.length, text: "位體驗後還沒買卡", tab: "reminders" },
     { key: "duplicates", count: todos.possibleDuplicates.length, text: "組同名學員可能重複", tab: "reminders" },
@@ -176,72 +188,172 @@ export const todoRows = (todos: TodoCounts): TodoRow[] => {
   return all.filter((row) => row.count > 0);
 };
 
-/** 「下課要收的錢」的一筆：今天的課帶出來、還沒收的錢。 */
-export type CollectItem = {
-  key: string;
-  student: Todos["unpaidCards"][number]["student"];
-  /** 「10 堂卡」「單堂 · 學生價」「Salsa 初階 整期」 */
-  label: string;
+/* ── 分角色的主頁（每日營運改版 S4，設計稿 Role1–3、Ops1、Ops2） ── */
+
+/** 今天頁照這三種身分排：管理員看全教室與錢，老師看自己的課，小幫手只管點名。 */
+export type TodayRole = "admin" | "teacher" | "assistant";
+export const todayRole = (role: string | null | undefined): TodayRole =>
+  role === "owner" || role === "admin" ? "admin" : role === "assistant" ? "assistant" : "teacher";
+
+/** 「Mosian、育誠」「Mosian、育誠、Carly 等 5 人」——同一個人只列一次。 */
+export const nameList = (names: string[], max = 3): string => {
+  const unique = [...new Set(names)];
+  return unique.length > max ? `${unique.slice(0, max).join("、")} 等 ${unique.length} 人` : unique.join("、");
+};
+
+type UnpaidRowItem = { student: { id: number; name: string }; amount: number; days: number };
+
+/** 「錢收齊了嗎」的一列：金額在前（琥珀大字），點下去到收款頁。 */
+export interface MoneyRow {
+  key: "today" | "earlier";
   amount: number;
-} & (
-  | { kind: "card"; studentCardId: number; serialNumber: number }
-  | { kind: "enrollment"; enrollmentId: number }
-  /** 單堂在點名結果頁收（可以當場改價）。 */
-  | { kind: "dropIn"; href: string }
-);
+  title: string;
+  sub: string;
+  action: string;
+}
 
 /**
- * 今天的課要收的錢，從（我的課範圍的）待處理挑出來：
- *  - 單堂：那堂課是今天的
- *  - 課卡：今天買的，或今天被扣過（課卡沒記在哪堂課買的）
- *  - 整期：那門課今天有上（`todayLessonIds`）
+ * 收款頁的兩組（`unpaidGroups()`）各濃縮成一列：
+ * 「$700 今天下課要收 · Mosian、育誠」「$4,000 之前欠的 · 2 人 · 最久 16 天 · 李小娜」。沒有錢的那組不列。
  */
-export const collectToday = (
+export const moneyRows = (groups: { today: UnpaidRowItem[]; earlier: UnpaidRowItem[] }): MoneyRow[] => {
+  const sum = (items: UnpaidRowItem[]) => items.reduce((total, item) => total + item.amount, 0);
+  const rows: MoneyRow[] = [];
+  if (groups.today.length > 0) {
+    rows.push({
+      key: "today",
+      amount: sum(groups.today),
+      title: "今天下課要收",
+      sub: nameList(groups.today.map((item) => item.student.name)),
+      action: "去收",
+    });
+  }
+  if (groups.earlier.length > 0) {
+    const oldest = groups.earlier.reduce((a, b) => (b.days > a.days ? b : a));
+    rows.push({
+      key: "earlier",
+      amount: sum(groups.earlier),
+      title: `之前欠的 · ${new Set(groups.earlier.map((item) => item.student.id)).size} 人`,
+      sub: `最久 ${oldest.days} 天 · ${oldest.student.name}`,
+      action: "看",
+    });
+  }
+  return rows;
+};
+
+/**
+ * 主角那一堂還沒收的錢（「$700 · 2 人下課要付」）：那堂的未付單堂、在那堂被扣過的未付卡、
+ * 那門課的未付整期。給的是哪個範圍的待處理都可以——反正只挑這一堂的。
+ */
+export const periodDue = (
   todos: Pick<Todos, "unpaidCards" | "unpaidDropIns" | "unpaidEnrollments">,
-  now: Date,
-  todayLessonIds: ReadonlySet<number>
-): CollectItem[] => [
-  ...todos.unpaidCards
-    .filter(
-      (card) =>
-        isSameDay(card.createdAt, now) || (card.usedIn ?? []).some((use) => isSameDay(use.startTime, now))
-    )
-    .map(
-      (card): CollectItem => ({
-        key: `card-${card.id}`,
-        kind: "card",
-        student: card.student,
-        label: card.cardName,
-        amount: card.finalPrice,
-        studentCardId: card.id,
-        serialNumber: card.serialNumber,
-      })
-    ),
-  ...(todos.unpaidDropIns ?? [])
-    .filter((charge) => isSameDay(charge.lessonPeriodStartTime, now))
-    .map(
-      (charge): CollectItem => ({
-        key: `dropin-${charge.id}`,
-        kind: "dropIn",
-        student: charge.student,
-        label: ["單堂", charge.optionName].filter(Boolean).join(" · "),
-        amount: charge.amount,
-        href: `/lessons/${charge.lessonId}/periods/${charge.lessonPeriodId}/check-success`,
-      })
-    ),
-  ...(todos.unpaidEnrollments ?? [])
-    .filter((enrollment) => todayLessonIds.has(enrollment.lessonId))
-    .map(
-      (enrollment): CollectItem => ({
-        key: `enrollment-${enrollment.id}`,
-        kind: "enrollment",
-        student: enrollment.student,
-        label: `${enrollment.lessonName} 整期`,
-        amount: enrollment.price,
-        enrollmentId: enrollment.id,
-      })
-    ),
-];
+  period: { id: number; lesson: { id: number } }
+): { amount: number; people: number } => {
+  const dues = [
+    ...todos.unpaidCards
+      .filter((card) => (card.usedIn ?? []).some((use) => use.lessonPeriodId === period.id))
+      .map((card) => ({ studentId: card.student.id, amount: card.finalPrice })),
+    ...(todos.unpaidDropIns ?? [])
+      .filter((charge) => charge.lessonPeriodId === period.id)
+      .map((charge) => ({ studentId: charge.student.id, amount: charge.amount })),
+    ...(todos.unpaidEnrollments ?? [])
+      .filter((enrollment) => enrollment.lessonId === period.lesson.id)
+      .map((enrollment) => ({ studentId: enrollment.student.id, amount: enrollment.price })),
+  ];
+  return {
+    amount: dues.reduce((total, due) => total + due.amount, 0),
+    people: new Set(dues.map((due) => due.studentId)).size,
+  };
+};
+
+/** 一週課表條的一天（設計稿 Ops1）。 */
+export interface WeekDay {
+  dateKey: string;
+  /** 「日」「一」… */
+  weekday: string;
+  /** 幾號 */
+  day: number;
+  /** 那天幾堂課（已經照範圍篩過）。 */
+  count: number;
+  isToday: boolean;
+}
+
+/**
+ * 沒課的日子上面那條：這週（週日到週六）每天幾堂。`weekStart` 是那週週日的 YYYY-MM-DD
+ * （`taipeiWeekStartKey()`），`dateKeyOf` 把上課時間換成台北日期。
+ */
+export const weekStrip = (
+  periods: { startTime: string }[],
+  weekStart: string,
+  todayKey: string,
+  dateKeyOf: (date: Date) => string
+): WeekDay[] => {
+  const counts = new Map<string, number>();
+  for (const period of periods) {
+    const key = dateKeyOf(new Date(period.startTime));
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const [year, month, day] = weekStart.split("-").map(Number);
+  return WEEKDAYS.map((weekday, offset) => {
+    const date = new Date(Date.UTC(year, month - 1, day + offset));
+    const dateKey = date.toISOString().slice(0, 10);
+    return { dateKey, weekday, day: date.getUTCDate(), count: counts.get(dateKey) ?? 0, isToday: dateKey === todayKey };
+  });
+};
+
+type CheckInRecord = {
+  studentId: number;
+  studentName: string;
+  studentAvatarUrl: string;
+  source?: "TEACHER" | "STUDENT";
+  checkedInAt?: string;
+  cardName?: string | null;
+  remainingSessions?: number | null;
+  cardUnpaidAmount?: number;
+  dropIn?: { amount: number; optionName: string | null; isPaid: boolean } | null;
+  enrollment?: { isPaid: boolean; price: number } | null;
+};
+
+/** 「剛簽到」的一列（設計稿 Ops2）。 */
+export interface RecentCheckIn {
+  studentId: number;
+  name: string;
+  avatarUrl: string;
+  /** 「進階6堂 · 剩 2」「選了單堂・進階」「整期」「還沒決定怎麼付」 */
+  how: string;
+  /** 這筆還沒收的錢；付清或不用付是 0。 */
+  unpaid: number;
+  /** 「20:26」 */
+  time: string;
+}
+
+/**
+ * 上課中、還沒點名時，最近用 LINE 自己簽到的幾位（新的在上）——老師抬頭就知道誰剛到、怎麼付。
+ * `remainingSessions` 已經是扣完這堂之後的數字（自助簽到當下就扣卡）。
+ */
+export const recentCheckIns = (records: CheckInRecord[], limit = 3): RecentCheckIn[] =>
+  records
+    .filter((record): record is CheckInRecord & { checkedInAt: string } => record.source === "STUDENT" && Boolean(record.checkedInAt))
+    .sort((a, b) => new Date(b.checkedInAt).getTime() - new Date(a.checkedInAt).getTime())
+    .slice(0, limit)
+    .map((record) => ({
+      studentId: record.studentId,
+      name: record.studentName,
+      avatarUrl: record.studentAvatarUrl,
+      how: record.enrollment
+        ? "整期"
+        : record.dropIn
+          ? `選了${record.dropIn.optionName ? `單堂・${record.dropIn.optionName}` : "單堂"}`
+          : record.cardName
+            ? `${record.cardName} · 剩 ${record.remainingSessions ?? 0}`
+            : "還沒決定怎麼付",
+      unpaid: record.enrollment
+        ? record.enrollment.isPaid ? 0 : record.enrollment.price
+        : record.dropIn
+          ? record.dropIn.isPaid ? 0 : record.dropIn.amount
+          : record.cardUnpaidAmount ?? 0,
+      time: format(new Date(record.checkedInAt), "HH:mm"),
+    }));
 
 /* ── 平常有課、今天還沒開（設計稿 Quick1–2，src/service/usualLessons.ts） ── */
 

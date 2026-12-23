@@ -190,7 +190,7 @@ const StudentTable = ({
       rowKey={(student) => student.id}
       hideHeader={hideHeader}
       rowClassName={(student) =>
-        cn("hover:bg-primary-50", student.id === selectedId && "bg-primary-50")
+        cn("hover:bg-surface", student.id === selectedId && "bg-primary-50 hover:bg-primary-50")
       }
     />
   );

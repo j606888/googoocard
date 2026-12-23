@@ -59,8 +59,8 @@ export default function SegmentedTabs<T extends string>({
               }}
               className={`${fill ? "flex-1" : ""} -mb-px min-h-11 px-3.5 text-sm border-b-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-300 ${
                 active
-                  ? "border-primary-600 text-primary-900 font-bold"
-                  : "border-transparent text-ink-3 font-medium hover:text-ink"
+                  ? "border-primary-900 text-primary-900 font-bold"
+                  : "border-transparent text-ink-2 font-medium hover:text-ink"
               }`}
             >
               {option.label}

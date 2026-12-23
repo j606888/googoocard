@@ -1,5 +1,5 @@
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import Drawer from "@/components/Drawer";
 import { useCreateStudentMutation } from "@/store/slices/students";
@@ -22,6 +22,14 @@ const validateForm = (data: { name: string }) => {
 const NewStudent = () => {
   const [selectedAvatarUrl, setSelectedAvatarUrl] = useState(DEFAULT_AVATAR);
   const [open, setOpen] = useState(false);
+  // 今天頁的「新增學生」帶 `?new=1` 過來：直接開表單，並把參數拿掉（重新整理不會又跳出來）。
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("new") !== "1") return;
+    setOpen(true);
+    url.searchParams.delete("new");
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }, []);
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
   const [avatarUploading, setAvatarUploading] = useState(false);
