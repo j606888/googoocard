@@ -5,6 +5,12 @@ import { findExhaustedRenewableCard } from "@/service/studentTag";
 /** 同一位學生兩次續卡推播的最小間隔。 */
 export const RENEWAL_REMINDER_COOLDOWN_DAYS = 14;
 
+/**
+ * 最近這麼多天內有來上課的人才提醒。卡用完之後就沒再來的人（幾個月前離開的）
+ * 突然收到「你的課卡用完囉」很怪——那種要不要追，留給老師在學生頁自己決定。
+ */
+export const RENEWAL_REMINDER_ACTIVE_DAYS = 30;
+
 const NEEDS_RENEWAL_TAG = "Needs Renewal";
 
 /**
@@ -28,14 +34,38 @@ export type RenewalCandidate = {
   lineUserId: string;
   cardName: string;
   studentCardId: number;
+  /** 最後一次上課（時段開始時間）。 */
+  lastAttendedAt: Date;
 };
+
+/** 卡用完了、也綁了 LINE，但太久沒來所以這輪不推的人——只給 dry-run 看。 */
+export type RenewalSkipped = {
+  studentId: number;
+  studentName: string;
+  classroomId: number;
+  cardName: string;
+  lastAttendedAt: Date | null;
+};
+
+export type RenewalScan = { candidates: RenewalCandidate[]; inactive: RenewalSkipped[] };
 
 /**
  * 這一輪該推播的名單（冷卻期內的已剔除）。dry-run 與實跑共用同一份判定。
  */
 export async function collectRenewalCandidates(now: Date): Promise<RenewalCandidate[]> {
-  const classroomIds = enabledClassroomIds();
-  if (classroomIds.length === 0) return [];
+  return (await scanRenewalCandidates(now)).candidates;
+}
+
+/**
+ * 名單＋因為太久沒來而略過的人。`classroomIds` 只給 dry-run 用：
+ * 還沒把教室加進 `RENEWAL_REMINDER_CLASSROOM_IDS` 之前先看「開了會推給誰」。
+ */
+export async function scanRenewalCandidates(
+  now: Date,
+  opts: { classroomIds?: number[] } = {},
+): Promise<RenewalScan> {
+  const classroomIds = opts.classroomIds ?? enabledClassroomIds();
+  if (classroomIds.length === 0) return { candidates: [], inactive: [] };
 
   // 預篩：拿「Needs Renewal」tag 當索引。這個 tag 由 refreshNeedsRenewalTag()
   // 在點名／購卡／轉卡時維護，也就是所有會翻轉它的事件，所以拿來縮小範圍是準的；
@@ -53,7 +83,7 @@ export async function collectRenewalCandidates(now: Date): Promise<RenewalCandid
     },
     select: { id: true, name: true, classroomId: true, lineUserId: true },
   });
-  if (students.length === 0) return [];
+  if (students.length === 0) return { candidates: [], inactive: [] };
 
   // 冷卻：一次 groupBy 拿到每個人最後一次推播時間，不要在迴圈裡逐人查。
   const cooldownStart = new Date(
@@ -70,12 +100,39 @@ export async function collectRenewalCandidates(now: Date): Promise<RenewalCandid
       .map((r) => r.studentId),
   );
 
+  // 每個人最後一次上課（已經開始的時段；預先排好的未來時段不算「來過」）。
+  const attended = await prisma.attendanceRecord.findMany({
+    where: {
+      studentId: { in: students.map((s) => s.id) },
+      lessonPeriod: { startTime: { lte: now } },
+    },
+    select: { studentId: true, lessonPeriod: { select: { startTime: true } } },
+  });
+  const lastAttended = new Map<number, Date>();
+  for (const a of attended) {
+    const prev = lastAttended.get(a.studentId);
+    if (!prev || a.lessonPeriod.startTime > prev) lastAttended.set(a.studentId, a.lessonPeriod.startTime);
+  }
+  const activeStart = new Date(now.getTime() - RENEWAL_REMINDER_ACTIVE_DAYS * 24 * 60 * 60 * 1000);
+
   const candidates: RenewalCandidate[] = [];
+  const inactive: RenewalSkipped[] = [];
   for (const student of students) {
     if (inCooldown.has(student.id)) continue;
     // 複驗：擋掉 tag 漂移，順便拿到是哪一張卡用完（訊息與紀錄都要）。
     const card = await findExhaustedRenewableCard(student.id);
     if (!card) continue;
+    const lastAttendedAt = lastAttended.get(student.id) ?? null;
+    if (!lastAttendedAt || lastAttendedAt < activeStart) {
+      inactive.push({
+        studentId: student.id,
+        studentName: student.name,
+        classroomId: student.classroomId,
+        cardName: card.card.name,
+        lastAttendedAt,
+      });
+      continue;
+    }
     candidates.push({
       studentId: student.id,
       studentName: student.name,
@@ -83,9 +140,10 @@ export async function collectRenewalCandidates(now: Date): Promise<RenewalCandid
       lineUserId: student.lineUserId!,
       cardName: card.card.name,
       studentCardId: card.id,
+      lastAttendedAt,
     });
   }
-  return candidates;
+  return { candidates, inactive };
 }
 
 export type RenewalReminderResult = {

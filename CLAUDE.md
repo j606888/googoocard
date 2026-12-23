@@ -23,7 +23,7 @@ docker-compose up -d  # Starts Postgres on port 54330 (user/password: postgres/p
 
 Required env vars: `DATABASE_URL`, `JWT_SECRET`. For custom student avatar upload, also set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` (see "Student Avatars" in `docs/architecture.md`); the preset avatars still work without them.
 
-For the renewal-reminder cron route (⚠️ built but **not scheduled yet** — no `vercel.ts`; see "續卡提醒推播" in `docs/architecture.md`): `CRON_SECRET` (the route refuses everything when it's unset) and `RENEWAL_REMINDER_CLASSROOM_IDS` (comma-separated classroom ids; **unset = no classroom gets pushes**). Leave the allowlist empty locally — a real `LINE_CHANNEL_ACCESS_TOKEN` plus a non-empty allowlist means the cron sends real messages to real students. Use `?dryRun=1` to inspect the list without sending.
+For the renewal-reminder cron (LINE push to students who ran out of cards and came in the last 30 days — `src/service/renewalReminder.ts`, scheduled daily 10:00 Taipei in `vercel.json` since 2026-12-23; see "續卡提醒推播" in `docs/architecture.md`): `CRON_SECRET` (the route refuses everything when it's unset) and `RENEWAL_REMINDER_CLASSROOM_IDS` (comma-separated classroom ids; **unset = no classroom gets pushes**). Leave the allowlist empty locally — a real `LINE_CHANNEL_ACCESS_TOKEN` plus a non-empty allowlist means the cron sends real messages to real students. Use `?dryRun=1` to inspect the list without sending (`&classroomIds=3` previews a classroom that isn't on the allowlist yet).
 
 For the 我的課 reminders (上課前 30 分鐘、下課 15 分鐘還沒點名 — `src/service/lessonReminders.ts`; the same cron sends 下課結帳, one digest per period of who still owes / has no card — `src/service/checkout.ts`, scheduled every 5 min by Vercel Schedules in `vercel.json`, only to that lesson's teachers + assistants; see "我的課排程提醒" in `docs/architecture.md`): `CRON_SECRET` — the route refuses everything when it's unset.
 
@@ -50,6 +50,23 @@ Staging rules: one branch at a time (`git push origin <branch>:staging -f`; say 
 **Local data = production copy on demand**: `bash scripts/local-from-prod.sh` backs up the local DB to `~/googoocard-backups/`, rebuilds the schema from the current branch's migrations, loads production **data only** (`pg_dump --data-only` via a `postgres:16` container, read-only on prod; local is Postgres 10 so a full restore wouldn't work), then runs `scripts/staging-sanitize.sql` with **no** kept LINE bindings (local `.env` has the real OA token) unless `KEEP_LINE_USER_IDS` is set. The user runs it (it reads `.env.production`); log in with production passwords.
 
 Tests are safe by construction: they run against a separate `googoocard_test` database (auto-created/migrated by `tests/global-setup.ts`) and `tests/test-db-url.ts` refuses any non-localhost URL.
+
+## 目前在做：全站優化第 1 階段（2026-12-23 核准）
+
+計畫書（唯一的一份，要改計畫就改它）：`_notes/site-audit-2026-12/index.html`（不進 git；截圖在同資料夾 `shots/`，有真實學生資料，不要發布到外部）。裡面有 35 項發現（編號 A1–F6）、48 個畫面的地圖、三階段計畫。使用者講編號（「做 1-1」「修 B1」）就開它對照。
+
+第 1 階段整個都要做，照順序一個分支一個 PR；做完一項就把下面打勾，計畫有變就改計畫書：
+
+- [x] 1-1 小修一包（A2 C1 C2 C3 B3 B5 B6 B7 D2 D4 E3 E4 E5 C5，不動資料庫）——PR #29，2026-12-23 本機驗過，還沒 merge
+- [x] 1-2 S1 一鍵照上次開課——PR #30，2026-12-23 已 db:deploy＋merge（20ef395），staging 已放回 main；「開這堂」「今天不上課」還沒人實際按過，Bailamore 週日 12/27 第一次會出現
+- [ ] 1-3 開續卡提醒排程（F1，先 dryRun、只開 Bailamore）——`feat/renewal-reminder-schedule` 2026-12-23 開 PR：排程進 `vercel.json`、加「30 天內有來才推」、dryRun 可帶 `classroomIds`。上線後還要使用者在 Vercel 設 `RENEWAL_REMINDER_CLASSROOM_IDS=3` 才會真的推
+- [ ] 1-4 S2 點名＋下課結帳（含 B1 B2 B4）
+- [ ] 1-5 S3 收款／補卡／收入（B9）
+- [ ] 1-6 S4 角色主頁（A1 A3 A4 F3）
+- [ ] 1-7 S5 學生「要追的」（F2）
+- [ ] 1-8 導覽整併（D1 D3 F4 C4）
+
+S1–S5 的細節在 `~/.claude/plans/kind-leaping-pizza-of-e37ed232-f0a3-4c65-a0b8-bc7a8f62adee.md`。第 2 階段（App 跟上）、第 3 階段（老師＋學生同一個 App）還沒核准，見計畫書。
 
 ## Architecture
 

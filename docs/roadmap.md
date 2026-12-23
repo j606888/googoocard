@@ -349,7 +349,7 @@ CI 打不到 production：`tests/test-db-url.ts` 硬性要求 localhost。
 
 # P2 — 功能藍圖
 
-## [x] P2-1 續卡提醒推播 ✅ 2026-09-16（程式完成；⚠️ 排程檔未接，見下）
+## [x] P2-1 續卡提醒推播 ✅ 2026-09-16（程式完成）；排程 2026-12-23 接上（`vercel.json`，每天台北 10:00；加了「30 天內有來才推」；教室白名單仍要另外開，見 architecture.md「開一間教室」）
 
 **為什麼**：判定邏輯與通知通道都已經在了，只差排程與去重。學生課卡用完卻沒人提醒
 是直接的營收漏損。
@@ -365,7 +365,7 @@ CI 打不到 production：`tests/test-db-url.ts` 硬性要求 localhost。
 | `src/lib/line.ts` | 新 `pushMessage()`、新 `buildRenewalReminderFlex()`；`menuBubble()` 多一個 optional `lead` 參數 |
 | `src/service/renewalReminder.ts` | `collectRenewalCandidates()` / `sendRenewalReminders()` |
 | `src/app/api/cron/renewal-reminders/route.ts` | cron 進入點，自己驗 `CRON_SECRET` |
-| ~~`vercel.ts`~~ | ⚠️ **寫好又拿掉了，排程還沒接上**——見下方「排程檔待補」 |
+| ~~`vercel.ts`~~ | 寫好又拿掉；2026-12-23 改用 `vercel.json` 的 `schedules` 接上 |
 | `tests/api/renewal-reminders.test.ts` | 17 個 case |
 
 **三個與原計畫不同的決定**：
