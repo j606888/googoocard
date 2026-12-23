@@ -1,5 +1,6 @@
 import prisma from "@/lib/prisma";
 import { nanoid } from "nanoid";
+import { isAppleIdentity } from "@/lib/studentIdentity";
 
 // Creates a student and assigns it the next per-classroom sequential
 // number (Classroom.nextStudentNumber), atomically. The counter update's
@@ -72,7 +73,7 @@ export async function registerLineStudent(
     await tx.event.create({
       data: {
         title: "自助登記",
-        description: "第一次來，掃現場 QR 用 LINE 建立資料",
+        description: `第一次來，掃現場 QR 用 ${isAppleIdentity(lineUserId) ? "Apple 登入" : "LINE "}建立資料`,
         studentId: student.id,
         resourceType: "student",
         resourceId: student.id,

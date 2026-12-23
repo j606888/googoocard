@@ -18,7 +18,13 @@ const MODE_KEY = 'mode';
 
 export type Mode = 'teacher' | 'student';
 /** 這個 LINE 在某間教室的學生資料 */
-export type StudentIdentity = { id: number; name: string; classroom: { id: number; name: string } };
+export type StudentIdentity = {
+  id: number;
+  name: string;
+  classroom: { id: number; name: string };
+  /** 還能用的課卡總共剩幾堂 */
+  remainingSessions: number;
+};
 
 type State = {
   status: 'loading' | 'signedOut' | 'signedIn';
@@ -194,6 +200,43 @@ export async function switchMode(mode: Mode, studentId?: number): Promise<void> 
 export async function signInWithLine(): Promise<LoginError | 'CANCELED' | null> {
   const result = await loginWithLine();
   if (!result.ok) return result.error;
+  await startStudent(result);
+  return null;
+}
+
+// 沒有 LINE 的學生：用 Apple 登入。只要名字（登記時帶進暱稱欄），用不到 Email 就不要
+export async function signInStudentWithApple(): Promise<LoginError | 'CANCELED' | null> {
+  let credential: AppleAuthentication.AppleAuthenticationCredential;
+  try {
+    credential = await AppleAuthentication.signInAsync({
+      requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME],
+    });
+  } catch (e) {
+    return (e as { code?: string }).code === 'ERR_REQUEST_CANCELED' ? 'CANCELED' : 'UNKNOWN';
+  }
+  if (!credential.identityToken) return 'UNKNOWN';
+  const n = credential.fullName;
+  try {
+    const res = await fetch(`${API_URL}/api/student-app/apple`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        idToken: credential.identityToken,
+        name: [n?.familyName, n?.givenName].filter(Boolean).join('').slice(0, 30) || undefined,
+        code: credential.authorizationCode ?? undefined,
+      }),
+      credentials: 'omit',
+    });
+    if (!res.ok) return 'UNKNOWN';
+    const { token, teacherToken } = (await res.json()) as { token: string; teacherToken: string | null };
+    await startStudent({ studentToken: token, teacherToken });
+    return null;
+  } catch {
+    return 'NETWORK';
+  }
+}
+
+async function startStudent(result: { studentToken: string; teacherToken: string | null }) {
   await SecureStore.setItemAsync(STUDENT_TOKEN_KEY, result.studentToken);
   await SecureStore.setItemAsync(MODE_KEY, 'student');
   if (result.teacherToken) {
@@ -208,7 +251,14 @@ export async function signInWithLine(): Promise<LoginError | 'CANCELED' | null> 
     epoch: state.epoch + 1,
   });
   await refreshStudents();
-  return null;
+}
+
+// 學生刪除帳號：伺服器會連推播 token 一起刪。同時是老師的話，老師身分留著
+export async function deleteStudentAccount(): Promise<void> {
+  if (!state.studentToken) return;
+  const res = await studentFetch('/api/student-app/account', state.studentToken, 'DELETE');
+  if (!res.ok) throw new ApiError(res.status, null);
+  await dropStudent();
 }
 
 // 帳號頁的「連結 LINE」：已經用老師帳號登入，加上學生身分

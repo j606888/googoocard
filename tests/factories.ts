@@ -9,7 +9,7 @@ export async function resetDb() {
     `TRUNCATE "AttendanceRecord", "LessonStudent", "LessonPeriod", "LessonTeacher", "LessonAssistant",
       "LessonCard", "StudentDanceQualification", "StudentTag", "Tag", "Event",
       "StudentCard", "Lesson", "LessonGroup", "Location", "Card", "DanceStyle", "Student", "Teacher", "InviteToken",
-      "Membership", "Classroom", "User", "LineAccount", "RenewalReminder", "PushToken", "StudentPushToken", "WebPushSubscription",
+      "Membership", "Classroom", "User", "LineAccount", "RenewalReminder", "PushToken", "StudentPushToken", "StudentAppleAccount", "WebPushSubscription",
       "NotificationPreference", "ScheduleEvent", "SchedulePoster", "McpToken" RESTART IDENTITY CASCADE`
   );
 }

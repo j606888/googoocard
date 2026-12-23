@@ -37,7 +37,7 @@ export default function AccountScreen() {
   };
 
   const confirmDisconnect = () =>
-    Alert.alert('解除 LINE 連結', '這個帳號就不能切換成學生，也不能再用 LINE 登入。學生資料和課卡都不受影響。', [
+    Alert.alert('解除學生連結', '這個帳號就不能切換成學生，也不能再用學生的登入方式進來。學生資料和課卡都不受影響。', [
       { text: '取消', style: 'cancel' },
       {
         text: '解除',
@@ -106,7 +106,7 @@ export default function AccountScreen() {
             onPress={() => void switchMode('student')}
             chevron
           />
-          <Row title="解除 LINE 連結" onPress={confirmDisconnect} />
+          <Row title="解除學生連結" onPress={confirmDisconnect} />
         </Section>
       ) : (
         <Section footer="連結你上課簽到用的 LINE，同一個帳號就能切換老師和學生。之後也可以用這個 LINE 登入。">

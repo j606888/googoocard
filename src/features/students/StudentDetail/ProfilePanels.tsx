@@ -82,7 +82,7 @@ const LineStatus = ({ studentId, studentName }: { studentId: number; studentName
   if (data.bound) {
     return (
       <span className="flex items-center gap-2 flex-wrap">
-        <span>已綁定 · 收得到續卡提醒</span>
+        <span>{data.apple ? "沒有 LINE，用 Apple 登入 App" : "已綁定 · 收得到續卡提醒"}</span>
         <button type="button" className={linkButton} onClick={() => setConfirmUnbind(true)}>
           解除綁定
         </button>
@@ -142,7 +142,7 @@ const InfoPanel = ({ student }: { student: StudentWithDetail }) => {
         <InfoRow label="LINE">
           <LineStatus studentId={student.id} studentName={student.name} />
         </InfoRow>
-        {lineBind?.bound && (
+        {lineBind?.bound && !lineBind.apple && (
           <InfoRow label="LINE 名稱">
             {lineBind.lineDisplayName ?? <span className="text-ink-3">學生下次打開 LINE 裡的頁面時會帶入</span>}
           </InfoRow>

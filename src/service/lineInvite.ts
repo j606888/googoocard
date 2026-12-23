@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import { isAppleIdentity } from "@/lib/studentIdentity";
 import { bindDeepLink, generateRandomKey } from "@/lib/line";
 
 type BindableStudent = {
@@ -15,7 +16,7 @@ type BindableStudent = {
  */
 export async function studentBindLink(student: BindableStudent) {
   // The LINE name (not the id) is how a teacher spots a binding to the wrong person.
-  if (student.lineUserId) return { bound: true as const, lineDisplayName: student.lineDisplayName ?? null };
+  if (student.lineUserId) return { bound: true as const, lineDisplayName: student.lineDisplayName ?? null, apple: isAppleIdentity(student.lineUserId) };
 
   let key = student.lineBindKey;
   if (!key) {

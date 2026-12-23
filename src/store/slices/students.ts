@@ -43,6 +43,10 @@ export interface Student {
   recentAttendAt?: string[];
   /** 有沒有綁定 LINE（不會給 LINE id 本身）。只有名單 API 會帶。 */
   lineBound?: boolean;
+  /** 登入用的是 Apple 不是 LINE（lineBound 也會是 true）。只有名單 API 會帶。 */
+  appleLogin?: boolean;
+  /** 學生在 App 刪除了自己的帳號。只有名單 API 會帶。 */
+  accountDeleted?: boolean;
   /** 學生在門口自己認領、老師還沒確認。只有名單 API 會帶。 */
   lineSelfClaimed?: boolean;
 }
@@ -207,6 +211,7 @@ export interface MergeSide {
   /** 照片是 LINE 大頭照（合併時預設留這邊的照片） */
   avatarIsLine: boolean;
   lineBound: boolean;
+  appleLogin: boolean;
   /** 綁定的 LINE 顯示名稱（綁定時或學生開 LIFF 時抓到的）；舊綁定可能還沒有 */
   lineDisplayName: string | null;
   createdAt: string;
@@ -298,7 +303,7 @@ const studentsApi = api.injectEndpoints({
       providesTags: ["Student"],
     }),
     getStudentLineBindLink: builder.query<
-      { bound: boolean; lineDisplayName?: string | null; key?: string; deepLink?: string | null },
+      { bound: boolean; apple?: boolean; lineDisplayName?: string | null; key?: string; deepLink?: string | null },
       { id: number }
     >({
       query: ({ id }) => `students/${id}/line-bind-link`,

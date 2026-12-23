@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { bearerToken } from "@/lib/liffAuth";
 import { verifyIdToken } from "@/lib/line";
+import { isAppleIdentity } from "@/lib/studentIdentity";
 import { resolveCheckinClassroom } from "@/service/checkin";
 import { DEFAULT_STUDENT_AVATAR, registerLineStudent } from "@/service/student";
 
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
 
   const { student, created } = await registerLineStudent(classroom.id, {
     lineUserId: verified.userId,
-    lineDisplayName: verified.name || null,
+    lineDisplayName: isAppleIdentity(verified.userId) ? null : verified.name || null,
     name: trimmed,
     avatarUrl: verified.picture || DEFAULT_STUDENT_AVATAR,
   });

@@ -143,7 +143,7 @@ describe("同一個人是老師也是學生", () => {
       await studentMeGet(new Request("http://test.local/x", { headers: { Authorization: `Bearer ${token}` } }), routeParams({}))
     ).json();
     expect(me.students).toEqual([
-      { id: student.id, name: "Amy", classroom: { id: classroom.id, name: classroom.name } },
+      { id: student.id, name: "Amy", remainingSessions: 0, classroom: { id: classroom.id, name: classroom.name } },
     ]);
 
     // LINE 那邊拿到的老師 token 真的能用

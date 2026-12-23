@@ -1,3 +1,4 @@
+import { isAppleIdentity } from "@/lib/studentIdentity";
 import crypto from "crypto";
 import { outboundPushDisabled } from "@/lib/appEnv";
 import { STUDENT_TOKEN_PREFIX, verifyStudentToken } from "@/lib/studentToken";
@@ -310,6 +311,8 @@ export async function pushMessage(
   to: string,
   messages: LineMessage[],
 ): Promise<boolean> {
+  // 用 Apple 登入的學生沒有 LINE 可以推。
+  if (isAppleIdentity(to)) return false;
   if (outboundPushDisabled()) {
     console.warn("[line] staging: push disabled, not sent");
     return false;

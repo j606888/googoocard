@@ -1,5 +1,6 @@
 import prisma from "@/lib/prisma";
 import { buildRenewalReminderFlex, pushMessage } from "@/lib/line";
+import { isAppleIdentity } from "@/lib/studentIdentity";
 import { lineUsersWithApp, pushToStudentApps } from "@/service/studentPush";
 import { findExhaustedRenewableCard } from "@/service/studentTag";
 
@@ -123,6 +124,8 @@ export async function scanRenewalCandidates(
   const inactive: RenewalSkipped[] = [];
   for (const student of students) {
     if (inCooldown.has(student.id)) continue;
+    // 用 Apple 登入的沒有 LINE，App 又收不到就沒辦法提醒。
+    if (isAppleIdentity(student.lineUserId) && !withApp.has(student.lineUserId!)) continue;
     // 複驗：擋掉 tag 漂移，順便拿到是哪一張卡用完（訊息與紀錄都要）。
     const card = await findExhaustedRenewableCard(student.id);
     if (!card) continue;

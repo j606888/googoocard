@@ -253,6 +253,8 @@ model Student {
   lineInviteSentAt    DateTime?
   // 學生掃現場 QR、從名單自己認領並綁定 LINE 的時間；老師在「待處理」確認或解除後清空。
   lineSelfClaimedAt   DateTime?
+  // 學生在 App 刪除了自己的帳號（登入綁定已清掉，課卡、出席是教室的紀錄照留）；重新綁定就清空。
+  accountDeletedAt    DateTime?
   createdAt           DateTime                    @default(now())
   updatedAt           DateTime                    @updatedAt
 
@@ -660,6 +662,16 @@ model StudentPushToken {
   updatedAt  DateTime @updatedAt
 
   @@index([lineUserId])
+}
+
+// 用 Apple 登入的學生：刪除帳號時要拿 refresh token 向 Apple 撤銷授權（App Store 5.1.1(v)）。
+// refreshToken 是秘密：永遠不要放進 API 回應。
+model StudentAppleAccount {
+  identity     String   @id // "apple:<sub>"，跟 Student.lineUserId 同一個值
+  refreshToken String
+  clientId     String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 }
 
 model PushToken {

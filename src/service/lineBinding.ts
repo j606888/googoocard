@@ -8,11 +8,15 @@ import {
   PRESET_AVATAR_PREFIX,
   type LineProfile,
 } from "@/lib/lineProfile";
+import { isAppleIdentity } from "@/lib/studentIdentity";
 import { DEFAULT_STUDENT_AVATAR } from "@/service/student";
 
 /** Event titles on the student's 動態 timeline (EventTimeline.helpers.ts draws them). */
 export const LINE_BOUND_EVENT = "綁定 LINE";
 export const LINE_UNBOUND_EVENT = "解除 LINE 綁定";
+export const APPLE_BOUND_EVENT = "連結 Apple 登入";
+export const APPLE_UNBOUND_EVENT = "解除 Apple 登入";
+export const ACCOUNT_DELETED_EVENT = "刪除帳號";
 
 type BindTarget = { id: number; name: string; classroomId: number; avatarUrl: string };
 
@@ -33,6 +37,33 @@ function releasedLine(avatarUrl: string) {
 }
 
 const nameNote = (name: string | null) => (name ? `LINE 名稱「${name}」` : null);
+
+/**
+ * The student deleted their account in the App (App Store 5.1.1(v)): the sign-in goes
+ * from every student it was bound to, archived ones included, and so does everything
+ * that came from LINE. The name, cards and attendance are the classroom's records and
+ * stay (使用者 2026-12-23 選的 4A) — a teacher must still see who owes money, and the
+ * student can claim themselves again at the door's QR.
+ */
+export async function deleteStudentAccount(identity: string) {
+  await prisma.$transaction(async (tx) => {
+    const students = await tx.student.findMany({
+      where: { lineUserId: identity },
+      select: { id: true, avatarUrl: true },
+    });
+    for (const student of students) {
+      await tx.student.update({
+        where: { id: student.id },
+        data: { ...releasedLine(student.avatarUrl), lineBindKey: null, accountDeletedAt: new Date() },
+      });
+      await lineEvent(tx, student.id, ACCOUNT_DELETED_EVENT, "學生在 App 刪除了自己的帳號，課卡和出席紀錄照留");
+    }
+    await tx.user.updateMany({ where: { lineUserId: identity }, data: { lineUserId: null } });
+    await tx.studentPushToken.deleteMany({ where: { lineUserId: identity } });
+    await tx.lineAccount.deleteMany({ where: { lineUserId: identity } });
+    await tx.studentAppleAccount.deleteMany({ where: { identity } });
+  });
+}
 
 /**
  * Bind `lineUserId` to `student` and log it on the timeline, with the account's
@@ -69,6 +100,7 @@ export async function bindStudentLine(
         lineDisplayName: line?.displayName ?? null,
         // A binding the teacher handed out is already confirmed.
         lineSelfClaimedAt: null,
+        accountDeletedAt: null,
         ...(line?.pictureUrl && isReplaceableByLinePicture(student.avatarUrl) ? { avatarUrl: line.pictureUrl } : {}),
       },
     });
@@ -107,6 +139,8 @@ export async function claimStudentLine(
   lineUserId: string,
   line: LineProfile | null
 ) {
+  // Apple 給的名字不是 LINE 名稱。
+  const lineName = isAppleIdentity(lineUserId) ? null : line?.displayName || null;
   return prisma.$transaction(async (tx) => {
     const rows = await tx.$queryRaw<{ id: number }[]>`
       SELECT id FROM "Student"
@@ -130,13 +164,15 @@ export async function claimStudentLine(
       data: {
         lineUserId,
         lineBindKey: null,
-        lineDisplayName: line?.displayName || null,
+        lineDisplayName: lineName,
         lineSelfClaimedAt: new Date(),
+        accountDeletedAt: null,
         ...(line?.pictureUrl && isReplaceableByLinePicture(student.avatarUrl) ? { avatarUrl: line.pictureUrl } : {}),
       },
     });
-    const notes = ["掃現場 QR 從名單認領", nameNote(line?.displayName || null)];
-    await lineEvent(tx, studentId, LINE_BOUND_EVENT, notes.filter(Boolean).join(" · "));
+    const notes = ["掃現場 QR 從名單認領", nameNote(lineName)];
+    const title = isAppleIdentity(lineUserId) ? APPLE_BOUND_EVENT : LINE_BOUND_EVENT;
+    await lineEvent(tx, studentId, title, notes.filter(Boolean).join(" · "));
     await tx.lineAccount.upsert({
       where: { lineUserId },
       update: { menuMode: "STUDENT", selectedStudentId: studentId },
@@ -163,14 +199,15 @@ export async function unbindStudentLine(studentId: number, byName: string) {
   return prisma.$transaction(async (tx) => {
     const student = await tx.student.findUniqueOrThrow({
       where: { id: studentId },
-      select: { avatarUrl: true, lineDisplayName: true },
+      select: { avatarUrl: true, lineDisplayName: true, lineUserId: true },
     });
     await tx.student.update({
       where: { id: studentId },
       data: { ...releasedLine(student.avatarUrl), lineBindKey: null, lineInviteSentAt: null },
     });
     const notes = [`${byName} 在後台解除`, nameNote(student.lineDisplayName)];
-    await lineEvent(tx, studentId, LINE_UNBOUND_EVENT, notes.filter(Boolean).join(" · "));
+    const title = isAppleIdentity(student.lineUserId) ? APPLE_UNBOUND_EVENT : LINE_UNBOUND_EVENT;
+    await lineEvent(tx, studentId, title, notes.filter(Boolean).join(" · "));
   });
 }
 

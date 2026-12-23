@@ -33,6 +33,22 @@ export function oauthAudiences(provider: OAuthProvider): string[] {
     .filter(Boolean);
 }
 
+/**
+ * 學生用 Apple 登入（App）：只要 sub。App 不向 Apple 要 Email（用不到就不收），所以這裡也不檢查。
+ */
+export async function verifyAppleSubject(idToken: string): Promise<{ sub: string; audience: string } | null> {
+  const audience = oauthAudiences("apple");
+  if (audience.length === 0) return null;
+  const { jwks, issuer } = PROVIDERS.apple;
+  try {
+    const { payload } = await jwtVerify(idToken, jwks, { issuer: [...issuer], audience });
+    const aud = Array.isArray(payload.aud) ? payload.aud[0] : payload.aud;
+    return payload.sub ? { sub: payload.sub, audience: aud ?? "" } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** 驗不過（簽章、issuer、audience、過期、email 沒驗證）一律回 null。 */
 export async function verifyIdToken(
   provider: OAuthProvider,

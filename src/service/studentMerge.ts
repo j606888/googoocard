@@ -1,3 +1,4 @@
+import { isAppleIdentity } from "@/lib/studentIdentity";
 import { Prisma } from "@prisma/client";
 import { moveBookingsInTx } from "@/service/periodBooking";
 import prisma from "@/lib/prisma";
@@ -97,6 +98,7 @@ const summary = (s: Awaited<ReturnType<typeof loadPair>>["source"]) => ({
   avatarIsLine: isLinePicture(s.avatarUrl),
   // Only whether — never the LINE id itself.
   lineBound: s.lineUserId !== null,
+  appleLogin: isAppleIdentity(s.lineUserId),
   lineDisplayName: s.lineDisplayName,
   createdAt: s.createdAt,
   cardCount: s._count.studentCards,
@@ -238,7 +240,7 @@ export async function mergeStudents(
     });
     // Name / photo: the teacher picks which side's to keep (default: target's).
     const targetData: Prisma.StudentUpdateInput = {
-      ...(useSourceLine ? { lineUserId: keptLine, lineDisplayName: source.lineDisplayName, lineBindKey: null } : {}),
+      ...(useSourceLine ? { lineUserId: keptLine, lineDisplayName: source.lineDisplayName, lineBindKey: null, accountDeletedAt: null } : {}),
       ...(keepNameFrom === "source" ? { name: source.name } : {}),
       ...(keepAvatarFrom === "source" ? { avatarUrl: source.avatarUrl } : {}),
     };

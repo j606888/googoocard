@@ -78,6 +78,7 @@ export default function RootLayout() {
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="login" options={{ headerShown: false }} />
+          <Stack.Screen name="teacher-login" options={{ title: '登入老師帳號' }} />
         </Stack.Protected>
       </Stack>
     </ThemeProvider>

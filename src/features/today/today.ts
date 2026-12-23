@@ -183,7 +183,7 @@ export const todoRows = (todos: TodoCounts): TodoRow[] => {
     { key: "renewal", count: todos.needsRenewal.length, text: "位學生已經沒卡", tab: "reminders" },
     { key: "trial", count: todos.trialFollowUps.length, text: "位體驗後還沒買卡", tab: "reminders" },
     { key: "duplicates", count: todos.possibleDuplicates.length, text: "組同名學員可能重複", tab: "reminders" },
-    { key: "claims", count: todos.lineSelfClaims?.length ?? 0, text: "位學生自己綁了 LINE，等你確認", tab: "reminders" },
+    { key: "claims", count: todos.lineSelfClaims?.length ?? 0, text: "位學生自己認領了名字，等你確認", tab: "reminders" },
   ];
   return all.filter((row) => row.count > 0);
 };

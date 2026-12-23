@@ -15,7 +15,7 @@ import { LiffAuthContext } from "@/app/liff/LiffStudentGate";
 import { danceStyleMeta } from "@/lib/danceStyleColors";
 import { formatCardSerial } from "@/lib/cardSerial";
 import { formatMoney } from "@/lib/money";
-import { isMockLiff, loadLiff, notifyStudentAppChanged } from "@/lib/liffClient";
+import { isAppleStudent, isMockLiff, loadLiff, notifyStudentAppChanged } from "@/lib/liffClient";
 import { CHECKIN_RECEIPT_TEXT, lineOaChatUrl } from "@/lib/lineOa";
 import LocationBadge from "@/components/LocationBadge";
 import AddFriendPrompt from "@/features/liff/AddFriendPrompt";
@@ -699,7 +699,7 @@ function CheckinDone({ student, done }: { student: StudentWithDetail; done: Done
       .map((info) => info.lessonName)
   )];
 
-  const chatUrl = lineOaChatUrl(CHECKIN_RECEIPT_TEXT);
+  const chatUrl = isAppleStudent() ? null : lineOaChatUrl(CHECKIN_RECEIPT_TEXT);
 
   const handleClose = async () => {
     try {

@@ -6,6 +6,7 @@ import {
   type MockLineUser,
 } from "@/lib/lineMock";
 import { postToApp } from "@/lib/inApp";
+import { isAppleIdentity } from "@/lib/studentIdentity";
 
 /** The slice of the LIFF SDK the student pages use. */
 export type LiffClient = {
@@ -56,6 +57,21 @@ function appStudentToken(): string | null {
 
 /** True inside the App's student pages. */
 export const isStudentApp = () => appStudentToken() !== null;
+
+/**
+ * 在 App 裡用 Apple 登入的學生：沒有 LINE，畫面不提 LINE 選單、聊天室、綁定連結。
+ * 只是拿來換文案——身分由伺服器驗 token。
+ */
+export function isAppleStudent(): boolean {
+  const payload = appStudentToken()?.split(".")[2];
+  if (!payload) return false;
+  try {
+    // atob 出來是 latin1，名字會是亂碼，但身分是 ASCII。
+    return isAppleIdentity(JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/"))).lineUserId);
+  } catch {
+    return false;
+  }
+}
 
 /** 簽到、買卡、換教室之後叫一聲：App 的其他學生分頁各是一個 WebView，要重新載入才會是最新的。 */
 export const notifyStudentAppChanged = () => {

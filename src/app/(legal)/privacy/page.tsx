@@ -9,6 +9,7 @@ const PROCESSORS = [
   ["Amazon Web Services（RDS）", "資料庫（帳號、教室、學生、課卡、出席紀錄）"],
   ["Vercel", "網站主機"],
   ["Cloudinary", "學生自訂頭像圖片"],
+  ["Apple", "用 Apple 登入"],
   ["LINE", "學生用 LINE 登入綁定、自助簽到與購買課卡（LIFF）"],
   ["Expo", "轉送推播通知到老師和學生的手機（再經由 Apple 推播服務送達）"],
 ] as const;
@@ -19,7 +20,7 @@ export default function PrivacyPage() {
       <h1>隱私權政策</h1>
       <p className="text-sm text-neutral-500">最後更新：{UPDATED_ON}</p>
       <p>
-        Googoocard（以下稱「本服務」）是由 {OPERATOR_NAME} 個人經營的舞蹈教室管理工具，有網頁版和老師用的 iOS
+        Googoocard（以下稱「本服務」）是由 {OPERATOR_NAME} 個人經營的舞蹈教室管理工具，有網頁版和老師、學生用的 iOS
         App。這份政策說明本服務會收集哪些資料、怎麼使用、存放在哪裡，以及你可以怎麼管理這些資料。
       </p>
 
@@ -36,7 +37,9 @@ export default function PrivacyPage() {
       <ul>
         <li>學生姓名、頭像、備註、標籤、舞種程度</li>
         <li>課卡購買紀錄（卡種、金額、是否已付款）、出席紀錄、課程內容</li>
-        <li>學生用 LINE 綁定時：學生的 LINE 使用者 ID</li>
+        <li>學生用 LINE 綁定或登入時：學生的 LINE 使用者 ID、顯示名稱和大頭照</li>
+        <li>學生用 Apple 登入 App 時：Apple 給的使用者代碼，以及你同意提供的名字。我們不會取得你的 Email</li>
+        <li>學生使用 iOS App 並允許通知時：裝置的推播代碼（push token）</li>
       </ul>
       <h3>使用時自動產生的資料</h3>
       <ul>
@@ -48,8 +51,9 @@ export default function PrivacyPage() {
       <h2>2. 資料的用途</h2>
       <ul>
         <li>讓你登入、管理教室的課程、學生、課卡、出席與收入</li>
-        <li>讓學生透過 LINE 自助簽到、購買課卡、查看自己的課卡</li>
+        <li>讓學生透過 LINE 或 iOS App 自助簽到、購買課卡、查看自己的課卡</li>
         <li>有事情需要處理時（例如待確認的收款、學生的課卡用完、出席沒有課卡），推播通知到你的 iOS App</li>
+        <li>上課前、課卡用完時，推播通知到學生的 iOS App 或 LINE</li>
         <li>維持服務正常運作、排除問題、防止濫用</li>
       </ul>
       <p>我們不會把資料賣給任何人，也不會用來投放廣告。</p>
@@ -75,7 +79,7 @@ export default function PrivacyPage() {
       <h2>5. 誰看得到資料</h2>
       <ul>
         <li>教室的資料只有該教室的成員看得到</li>
-        <li>學生透過 LINE 只看得到自己的課卡和出席</li>
+        <li>學生透過 LINE 或 iOS App 只看得到自己的課卡和出席</li>
         <li>老師可以替學生產生分享連結，拿到連結的人可以看到該學生的課卡和出席</li>
       </ul>
 
@@ -87,7 +91,11 @@ export default function PrivacyPage() {
           綁定會馬上清除，並移出所有教室；教室裡的學生、課卡和收入紀錄屬於教室，不會因此刪除
         </li>
         <li>如果你是教室擁有者，要先把教室轉給其他成員，或刪除教室，才能刪除帳號</li>
-        <li>學生想刪除自己的資料，請聯絡所屬的教室，或寄信到 {mail}</li>
+        <li>
+          學生可以在 iOS App 的「帳號」頁按「刪除帳號」。LINE 或 Apple
+          的登入綁定、LINE 名稱與大頭照、推播代碼會馬上清除；名字、課卡和出席是教室的紀錄，會留在教室
+        </li>
+        <li>學生想連教室裡的紀錄也一併刪除，請聯絡所屬的教室，或寄信到 {mail}</li>
         <li>也可以寄信到 {mail} 要求刪除，我們會在 30 天內處理完畢並回信確認</li>
       </ul>
 
