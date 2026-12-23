@@ -1,6 +1,7 @@
 // 「待處理」：事情沒處理完就一直列著，處理完自動消失（不是通知紀錄）
 // 從「今天」分頁的待處理那一列、或「教室」分頁推進來。內容跟網頁的鈴鐺（src/features/TodoBell.tsx）對齊：
-//  - 要處理：點名沒課卡、買卡／單堂／整期未付款（圖示上的數字只算這些）
+//  - 要處理：點名沒課卡、買卡／單堂／整期未付款（圖示上的數字只算這些）；未付的就地「確認收款」，
+//    沒課卡的去網頁的補卡頁（/payments/bind-cards），上面兩格點下去是補卡頁、收款頁（/payments）
 //  - 提醒：LINE 自助認領、已經沒卡、體驗後還沒買卡、可能重複
 // 範圍「我的課／全教室」誰都能切；管理員預設全教室，老師與小幫手預設我的課
 import { router, useLocalSearchParams } from 'expo-router';
@@ -41,6 +42,12 @@ const avatarSource = (url: string) => ({ uri: url.startsWith('/') ? `${API_URL}$
 const openWeb = (path: string) => router.push({ pathname: '/web', params: { path, stay: '1' } });
 const studentPath = (id: number) => `/students/${id}`;
 const checkSuccessPath = (lessonId: number, periodId: number) => `/lessons/${lessonId}/periods/${periodId}/check-success`;
+// 網頁的補卡頁、收款頁、學生名單的「已經沒卡」（src/lib/studentNav.ts 的 RENEWAL_STUDENTS_HREF）
+const BIND_CARDS_PATH = '/payments/bind-cards';
+const PAYMENTS_PATH = '/payments';
+const RENEWAL_STUDENTS_PATH = '/students?renewal=1';
+// 跟網頁 src/lib/dropInOptions.ts 的 dropInLabel 同一個寫法
+const dropInLabel = (optionName: string | null) => (optionName ? `單堂・${optionName}` : '單堂');
 
 type Classrooms = { classrooms: { id: number; role: string }[]; currentClassroomId: number | null };
 
@@ -164,8 +171,8 @@ function UrgentTab({
         <Text style={styles.done}>要處理的都處理完了</Text>
       ) : (
         <View style={styles.tiles}>
-          <SummaryTile tone="danger" title="點名沒課卡" value={todos.unboundAttendance.length} unit="位" hint="這幾堂沒扣到" />
-          <SummaryTile tone="warning" title="未付款" value={unpaidCount} unit="筆" hint={`共 NT$${formatMoney(unpaidTotal)} 待收`} />
+          <SummaryTile tone="danger" title="點名沒課卡" value={todos.unboundAttendance.length} unit="位" hint="這幾堂沒扣到" onPress={() => openWeb(BIND_CARDS_PATH)} />
+          <SummaryTile tone="warning" title="未付款" value={unpaidCount} unit="筆" hint={`共 NT$${formatMoney(unpaidTotal)} 待收`} onPress={() => openWeb(PAYMENTS_PATH)} />
         </View>
       )}
 
@@ -178,8 +185,8 @@ function UrgentTab({
               path={path}
               student={item.student}
               subtitle={`${formatDate(item.lessonPeriodStartTime)} ${item.lessonName}${item.source === 'STUDENT' ? '（自助簽到）' : ''}`}
-              // 補卡要選卡／買卡／收單堂，整套在網頁的點名結果頁
-              action={<SmallButton label="補卡" variant="primary" onPress={() => openWeb(path)} />}
+              // 補卡（扣後來買的卡／賣卡／單堂／這堂不收）整套在網頁的補卡頁
+              action={<SmallButton label="補卡" variant="primary" onPress={() => openWeb(BIND_CARDS_PATH)} />}
             />
           );
         })}
@@ -227,18 +234,22 @@ function UrgentTab({
             student={item.student}
             subtitle={`${formatDate(item.lessonPeriodStartTime)} ${item.lessonName}${item.optionName ? ` · ${item.optionName}` : ''}`}
             action={
-              <SmallButton
-                label={`收 $${formatMoney(item.amount)}`}
-                onPress={() =>
-                  onPay({
-                    studentId: item.student.id,
-                    dropInChargeId: item.id,
-                    studentName: item.student.name,
-                    cardName: `${item.lessonName} 單堂${item.optionName ? `（${item.optionName}）` : ''}`,
-                    finalPrice: item.amount,
-                  })
-                }
-              />
+              <View style={styles.actionColumn}>
+                <Text style={styles.amount}>${formatMoney(item.amount)}</Text>
+                <SmallButton
+                  label="確認收款"
+                  onPress={() =>
+                    onPay({
+                      studentId: item.student.id,
+                      dropInChargeId: item.id,
+                      studentName: item.student.name,
+                      cardName: dropInLabel(item.optionName),
+                      detail: `${formatDate(item.lessonPeriodStartTime)} ${item.lessonName}`,
+                      finalPrice: item.amount,
+                    })
+                  }
+                />
+              </View>
             }
           />
         ))}
@@ -346,10 +357,16 @@ function RemindersTab({ todos, onChanged }: { todos: Todos; onChanged: () => voi
       </Section>
 
       {todos.inactiveRenewalCount > 0 && (
-        <View style={styles.inactiveCard}>
-          <Text style={styles.moreTitle}>久未上課 {todos.inactiveRenewalCount} 位</Text>
-          <Text style={styles.moreDetail}>課卡用完、超過 7 天沒來，不列在這裡；在學生列表用「已經沒卡」篩選查看</Text>
-        </View>
+        <Pressable
+          style={({ pressed }) => [styles.moreCard, pressed && styles.pressed]}
+          onPress={() => openWeb(RENEWAL_STUDENTS_PATH)}
+        >
+          <View style={styles.moreText}>
+            <Text style={styles.moreTitle}>久未上課 {todos.inactiveRenewalCount} 位</Text>
+            <Text style={styles.moreDetail}>課卡用完、超過 7 天沒來；到學生名單看是誰</Text>
+          </View>
+          <ChevronRight color={colors.textMuted} size={18} />
+        </Pressable>
       )}
     </>
   );
@@ -429,17 +446,27 @@ function SummaryTile({
   value,
   unit,
   hint,
+  onPress,
 }: {
   tone: 'danger' | 'warning';
   title: string;
   value: number;
   unit: string;
   hint: string;
+  /** 整格點下去：補卡頁／收款頁 */
+  onPress: () => void;
 }) {
   const color = tone === 'danger' ? colors.dangerDark : colors.warningDeep;
   return (
-    <View style={[styles.tile, tone === 'danger' ? styles.tileDanger : styles.tileWarning]}>
-      <Text style={[styles.tileTitle, { color }]}>{title}</Text>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.tile, tone === 'danger' ? styles.tileDanger : styles.tileWarning, pressed && styles.pressed]}
+    >
+      <View style={styles.tileTitleRow}>
+        <Text style={[styles.tileTitle, { color }]}>{title}</Text>
+        <ChevronRight color={color} size={16} />
+      </View>
       <Text style={[styles.tileValue, { color }]}>
         {value}
         <Text style={styles.tileUnit}> {unit}</Text>
@@ -447,7 +474,7 @@ function SummaryTile({
       <Text style={[styles.tileHint, { color }]} numberOfLines={1}>
         {hint}
       </Text>
-    </View>
+    </Pressable>
   );
 }
 
@@ -589,6 +616,7 @@ const styles = StyleSheet.create({
   tile: { flex: 1, gap: 2, borderRadius: 12, borderWidth: 1, padding: 12 },
   tileDanger: { backgroundColor: colors.dangerSoft, borderColor: colors.dangerBorder },
   tileWarning: { backgroundColor: colors.warningSoft, borderColor: colors.warningBorder },
+  tileTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   tileTitle: { fontSize: 13, fontWeight: '500' },
   tileValue: { fontSize: 24, fontWeight: '700' },
   tileUnit: { fontSize: 13, fontWeight: '500' },
@@ -630,17 +658,6 @@ const styles = StyleSheet.create({
   moreText: { flex: 1, gap: 2 },
   moreTitle: { fontSize: 14, fontWeight: '600', color: colors.text },
   moreDetail: { fontSize: 12, color: colors.textSecondary },
-  inactiveCard: {
-    marginHorizontal: 16,
-    marginTop: 12,
-    gap: 2,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.borderStrong,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 8 },
   emptyTitle: { fontSize: 18, fontWeight: '600', color: colors.text },
   emptyText: { fontSize: 14, color: colors.textMuted, textAlign: 'center' },

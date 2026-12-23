@@ -4,6 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import {
   AlarmClock,
   Bell,
+  CalendarClock,
   CalendarPlus,
   ChevronRight,
   DollarSign,
@@ -25,6 +26,7 @@ import { colors } from '../theme';
 // 網站之後多了新的類別，這裡沒有圖示就用鈴鐺
 const ICONS: Record<string, LucideIcon> = {
   LESSON_START: AlarmClock,
+  USUAL_LESSON_UNOPENED: CalendarClock,
   ATTENDANCE_DUE: ListChecks,
   LESSON_ASSIGNED: CalendarPlus,
   ATTENDANCE_OVERDUE: History,

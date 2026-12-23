@@ -66,7 +66,14 @@ Tests are safe by construction: they run against a separate `googoocard_test` da
 - [ ] 1-7 S5 學生「要追的」（F2）
 - [ ] 1-8 導覽整併（D1 D3 F4 C4）
 
-S1–S5 的細節在 `~/.claude/plans/kind-leaping-pizza-of-e37ed232-f0a3-4c65-a0b8-bc7a8f62adee.md`。第 2 階段（App 跟上）、第 3 階段（老師＋學生同一個 App）還沒核准，見計畫書。
+S1–S5 的細節在 `~/.claude/plans/kind-leaping-pizza-of-e37ed232-f0a3-4c65-a0b8-bc7a8f62adee.md`。
+
+第 2 階段（App 跟上，2026-12-23 使用者說做）：
+
+- [x] 2-1 原生畫面對齊＋推播落點（待處理 ↔ 收款／補卡頁、確認收款新版、教室分頁拿掉行事曆、通知設定新類別的圖示、點推播回分頁會重新載入）——`feat/app-phase2`，只改 JS，走 OTA
+- [ ] 2-2 點名原生化（離線先勾、連線後送）——還沒開始，先出設計稿
+
+第 3 階段（老師＋學生同一個 App）還沒核准，見計畫書。
 
 ## Architecture
 

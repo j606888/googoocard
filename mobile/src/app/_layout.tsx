@@ -8,6 +8,7 @@ import { FONT_FAMILY } from '../components/Text';
 import { setPendingLink, usePendingLink } from '../lib/pendingLink';
 import { type PushData, registerForPush } from '../lib/push';
 import { restoreSession, switchClassroom, useSession } from '../lib/session';
+import { TAB_ROOTS, reloadTab, tabRouteOf } from '../lib/web';
 import { colors } from '../theme';
 
 const theme = {
@@ -72,7 +73,8 @@ function useOpenPendingLink(signedIn: boolean) {
   }, [signedIn, pending]);
 }
 
-// 點通知：切到通知所屬的教室，再打開對應的頁面（學生頁、點名結果頁）。
+// 點通知：切到通知所屬的教室，再打開對應的頁面（學生頁、點名頁、下課結帳＝點名結果頁）。
+// 落點是分頁首頁的（常態課沒排、昨天好幾堂沒點名 → 今天頁）直接切到那個分頁並重新載入，不要再疊一層網頁。
 // 用 useLastNotificationResponse 才接得到「App 被通知叫起來」那一次
 function useOpenNotification(signedIn: boolean) {
   const response = Notifications.useLastNotificationResponse();
@@ -88,8 +90,15 @@ function useOpenNotification(signedIn: boolean) {
     const data = response.notification.request.content.data as PushData;
     void (async () => {
       if (data.classroomId) await switchClassroom(data.classroomId).catch(() => {});
-      if (data.path) router.push({ pathname: '/web', params: { path: data.path } });
-      else router.navigate('/');
+      if (!data.path) return router.navigate('/');
+      if ((TAB_ROOTS as readonly string[]).includes(data.path)) {
+        // 上面疊著的頁面（待處理、通知設定、推進來的網頁）先收掉
+        if (router.canDismiss()) router.dismissAll();
+        router.navigate(tabRouteOf(data.path) as '/');
+        reloadTab(data.path === '/' ? '/today' : data.path);
+        return;
+      }
+      router.push({ pathname: '/web', params: { path: data.path } });
     })();
   }, [signedIn, response]);
 }

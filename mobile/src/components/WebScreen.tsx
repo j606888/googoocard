@@ -14,6 +14,7 @@ import {
   USER_AGENT_SUFFIX,
   canPullToRefresh,
   isSameSite,
+  onTabReload,
   pathOf,
   tabRouteOf,
   webSessionSource,
@@ -60,6 +61,14 @@ export function WebScreen({
       },
     );
   }, [navigation, onLeave, path]);
+
+  // 點推播回到這個分頁：重新進站，拿最新的資料（app/_layout.tsx 的 reloadTab）
+  useEffect(() => {
+    if (onLeave) return;
+    return onTabReload((tabRoot) => {
+      if (tabRoot === path) setReset((n) => n + 1);
+    });
+  }, [onLeave, path]);
 
   if (!token) return null;
 
