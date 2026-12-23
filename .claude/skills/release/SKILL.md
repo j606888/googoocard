@@ -61,9 +61,16 @@ gh pr merge <PR> --merge --delete-branch
 git checkout main && git pull
 ```
 
-merge 後 Vercel 會自動部署 production。等部署完成（`gh pr checks` 或 Vercel MCP `list_deployments`），失敗就看 build log 回報，不要自己 rollback。
+merge **不會**自動部署（`vercel.json` 關掉了 main 的 git 部署），接著自己上線：
 
-`mobile/` 有改動 → 提醒使用者 App 要另外 `eas update`（JS）或重新送審（原生），不要自己發。
+```bash
+npm run release                 # 等 main 的 CI 過了才部署；網站沒改動會直接說不用打包
+npm run release -- --migrated   # 第 4 步跑過 db:deploy 時用這個，不然腳本會停下來要你先跑
+```
+
+部署失敗就看輸出回報，不要自己 rollback，也不要用 `--force` 繞過 CI。
+
+`mobile/` 有改動 → 腳本最後會列出來；提醒使用者 App 要另外 `eas update`（JS）或重新送審（原生），不要自己發。
 
 ## 6. 收尾
 
