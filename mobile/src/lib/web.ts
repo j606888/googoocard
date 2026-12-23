@@ -32,11 +32,24 @@ export const INJECT_BEFORE_LOAD = `(function () {
   var last = '';
   var report = function () {
     var dialog = !!document.querySelector('[role="dialog"],[role="alertdialog"]');
-    var next = JSON.stringify({ path: location.pathname, dialog: dialog });
+    var next = JSON.stringify({ path: location.pathname, search: location.search, dialog: dialog });
     if (next === last) return;
     last = next;
     post('app:state' + next);
   };
+  // 點名頁在 App 裡是原生的（app/check.tsx）：點到連去點名頁的連結就交給 App，不在網頁裡開。
+  // 用 router.push 過去的（沒有連結可攔）由 app:state 接手（WebScreen）。__gcWebCheck = 這一頁指定要看網頁版
+  document.addEventListener('click', function (e) {
+    if (window.__gcWebCheck) return;
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a) return;
+    var u;
+    try { u = new URL(a.href, location.href); } catch (_) { return; }
+    if (u.origin !== location.origin || !/^\\/lessons\\/\\d+\\/periods\\/\\d+\\/check$/.test(u.pathname)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    post('app:check' + u.pathname + u.search);
+  }, true);
   var timer = 0;
   var schedule = function () { clearTimeout(timer); timer = setTimeout(report, 60); };
   ['pushState', 'replaceState'].forEach(function (name) {
@@ -56,6 +69,9 @@ export const INJECT_HIDE_NAVBAR = `(function () {
   style.textContent = '[data-in-app="navbar"]{display:none!important}';
   document.documentElement.appendChild(style);
 })(); true;`;
+
+// 原生點名頁的「網頁版」、和 App 不接的堂（點過名、有人報整期）：這一頁就是要看網頁的點名頁，不要再攔回原生
+export const INJECT_WEB_CHECK = `window.__gcWebCheck = true; true;`;
 
 // 只有這些「看資料」的頁面可以下拉重新整理；點名、表單、精靈往下拉會把填到一半的東西刷掉
 const REFRESHABLE = /^\/(today|lessons|lessons\/\d+|students|students\/\d+|income|payments|cards|teachers|teachers\/\d+)\/?$/;

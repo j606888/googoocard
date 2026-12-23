@@ -5,11 +5,13 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { WebView, type WebViewNavigation } from 'react-native-webview';
 
+import { parseCheckPath } from '../lib/attendance';
 import { bumpEpoch, sessionStillValid, useSession } from '../lib/session';
 import { shareTextFile } from '../lib/share';
 import {
   INJECT_BEFORE_LOAD,
   INJECT_HIDE_NAVBAR,
+  INJECT_WEB_CHECK,
   TAB_ROOTS,
   USER_AGENT_SUFFIX,
   canPullToRefresh,
@@ -22,19 +24,25 @@ import {
 import { colors } from '../theme';
 
 // 網頁回報的狀態（lib/web.ts 的 app:state）
-type PageState = { path: string; dialog: boolean };
+type PageState = { path: string; search?: string; dialog: boolean };
+
+const openNativeCheck = (check: NonNullable<ReturnType<typeof parseCheckPath>>) =>
+  router.push({ pathname: '/check', params: check });
 
 // onLeave：推進來的網頁（app/web.tsx）才有。網頁要回到分頁首頁、或按返回已經沒有上一頁時呼叫，
 // 讓 App 關掉這一頁，不會在推進來的畫面裡又開一份列表、也不會疊兩個返回鍵
 // hideNavbar：這一頁有原生標題列，網頁自己的教室名稱列不要再出現
+// webCheck：這一頁要看網頁版的點名頁，不要攔回原生點名（app/check.tsx）
 export function WebScreen({
   path,
   onLeave,
   hideNavbar,
+  webCheck,
 }: {
   path: string;
   onLeave?: (tabRoot: string | null) => void;
   hideNavbar?: boolean;
+  webCheck?: boolean;
 }) {
   const { token, epoch } = useSession();
   // 分頁裡的網頁要「回到自己的首頁」時 +1，整個 WebView 重來
@@ -104,11 +112,24 @@ export function WebScreen({
     if (data.startsWith('app:state')) {
       try {
         const next = JSON.parse(data.slice('app:state'.length)) as PageState;
+        const previous = pageRef.current;
         pageRef.current = next;
         setPage(next);
+        // 網頁用 router.push 走到點名頁（沒有連結可攔）：改開原生點名，網頁退回上一頁
+        const check = webCheck || next.path === previous.path ? null : parseCheckPath(next.path + (next.search ?? ''));
+        if (check) {
+          openNativeCheck(check);
+          webRef.current?.injectJavaScript('history.back(); true;');
+        }
       } catch {
         // 格式不對就當沒收到
       }
+      return;
+    }
+    // 點了連去點名頁的連結（lib/web.ts 攔下來的）：開原生點名
+    if (data.startsWith('app:check')) {
+      const check = parseCheckPath(data.slice('app:check'.length));
+      if (check) openNativeCheck(check);
       return;
     }
     // 今天頁的「待處理」那一列：網頁的鈴鐺在 App 裡是藏起來的，改開原生的待處理頁
@@ -143,7 +164,9 @@ export function WebScreen({
       key={`${epoch}:${reset}:${path}`}
       source={webSessionSource(token, path)}
       applicationNameForUserAgent={USER_AGENT_SUFFIX}
-      injectedJavaScriptBeforeContentLoaded={hideNavbar ? INJECT_BEFORE_LOAD + INJECT_HIDE_NAVBAR : INJECT_BEFORE_LOAD}
+      injectedJavaScriptBeforeContentLoaded={
+        INJECT_BEFORE_LOAD + (hideNavbar ? INJECT_HIDE_NAVBAR : '') + (webCheck ? INJECT_WEB_CHECK : '')
+      }
       onNavigationStateChange={onNavigation}
       onShouldStartLoadWithRequest={(req) => {
         // 站外連結（LINE、mailto、tel…）交給系統開

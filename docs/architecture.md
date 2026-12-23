@@ -890,6 +890,12 @@ Expo（SDK 57、Expo Router、EAS），架構照 `../dance-note/mobile`，開發
 - 從「教室」分頁開的網頁（課卡、老師、教室設定）網頁上沒有返回鍵，`/web` 帶 `title` 時顯示原生標題列。
 - 分頁裡的網頁走到別的分頁的首頁（今天頁的「看課程」）→ App 切到那個分頁，原分頁回到自己的首頁。
 - 再點一次目前的分頁：在分頁首頁就捲回最上面，不然回到分頁首頁。
+- **原生點名**（`mobile/src/app/check.tsx`，2026-12-23，設計稿 A「原生只勾人」 https://claude.ai/artifact/7mbudYBu3WB15ofmabGb1W ）：App 裡的點名頁是原生的，只記「誰有來」。
+  - 資料一包：`GET /api/lessons/:id/periods/:periodId/app-attendance`（`src/service/appAttendance.ts`）——名單分四組（已經簽到／預計今天會到／這門課的學生／教室其他學生）、每列一個標籤一行字（伺服器用 `previewPeriodCards` 算好，App 不判斷卡況）、`recordStudentIds`、`mode`。`mode: "web"` = App 不接（已點過名、有人報整期），原生頁直接換成網頁的點名頁。
+  - 離線：那一包存在手機（`mobile/src/lib/attendance.ts`，`Paths.document/attendance/`），回到今天分頁時先把今天前後還沒點名的幾堂抓好（`prefetchToday`）。送不出去就排進待送（`queue.json`），App 打開、回到前景、每 20 秒重送（`_layout.tsx` 的 `useFlushAttendance`）；只送「目前教室」的，點名頁開著的那一堂由畫面自己重試（背景不搶，免得把老師正在改的蓋掉）。連得上但伺服器不收的試 5 次後放棄並提醒重新點名，不卡住後面的。送出後刪掉那堂的暫存名單；`mode: "web"` 的不暫存。登出時刪名單、**留待送**（token 失效被登出時離線記下的不能不見；裡面只有 id 和課名）。已知限制：別間教室的待送要切回那間教室才會送，畫面上沒有地方看。
+  - 送出跟網頁 `CheckPeriod` 同一個做法：先重抓現有紀錄，把勾的當下還不知道的人（之後才自助簽到的）一起留著再 POST；多張卡、引擎不決定的人帶 `cardChoices` = 剩最少的那張（`defaultCardId`），伺服器回 `card_not_usable` 就不指定重送一次。**不做**：當場選單堂／先記著、換卡、賣卡、新增學生、預計會來、整期請假——這些在下課結帳頁（點名結果頁）或右上角「網頁版」。
+  - 入口：網頁裡連去 `…/check` 的連結被注入的 click 攔截（`app:check…`），`router.push` 過去的由 `app:state` 接手（開原生頁、網頁 `history.back()`）；推播的 `…/check` 直接開原生頁。`/web?raw=1`（`window.__gcWebCheck`）= 指定看網頁版，不攔。送出後 `/web` 開點名結果頁，今天／課程分頁重新載入。
+  - 顏色（網頁點名列 `StudentOption` 同一套）：綠色只留給打勾；勾了不整列變綠、沒卡不整列變色、沒勾的人名字和頭像變淡。
 - 點推播：`data.path` 是分頁首頁（常態課沒排、昨天好幾堂沒點名 → `/today`）就收掉疊著的頁面、切到那個分頁並請它重新進站（`reloadTab()` → `WebScreen` 的 `onTabReload`），今天頁的一鍵開課卡才會是最新的；其他路徑（點名頁、下課結帳＝點名結果頁、學生頁）照舊用 `/web` 推一頁。
 
 **登入**：App 不用 cookie，用 bearer token。

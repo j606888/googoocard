@@ -3,11 +3,14 @@ import { DefaultTheme, Stack, ThemeProvider, router } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
+import { Alert, AppState } from 'react-native';
 
 import { FONT_FAMILY } from '../components/Text';
+import { attendancePath, flushPending, parseCheckPath, usePendingAttendance } from '../lib/attendance';
 import { setPendingLink, usePendingLink } from '../lib/pendingLink';
 import { type PushData, registerForPush } from '../lib/push';
 import { restoreSession, switchClassroom, useSession } from '../lib/session';
+import { refreshBadge } from '../lib/todos';
 import { TAB_ROOTS, reloadTab, tabRouteOf } from '../lib/web';
 import { colors } from '../theme';
 
@@ -33,6 +36,7 @@ export default function RootLayout() {
 
   useOpenNotification(signedIn);
   useOpenPendingLink(signedIn);
+  useFlushAttendance(signedIn);
 
   if (status === 'loading') return null;
 
@@ -51,6 +55,7 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="web" options={{ headerShown: false }} />
           <Stack.Screen name="todos" options={{ title: '待處理' }} />
+          <Stack.Screen name="check" options={{ title: '點名' }} />
           <Stack.Screen name="account" options={{ title: '帳號' }} />
           <Stack.Screen name="notifications" options={{ title: '通知' }} />
           <Stack.Screen name="notification-detail" options={{ title: '通知' }} />
@@ -98,7 +103,53 @@ function useOpenNotification(signedIn: boolean) {
         reloadTab(data.path === '/' ? '/today' : data.path);
         return;
       }
+      // 上課前提醒、該點名了 → 原生點名頁
+      const check = parseCheckPath(data.path);
+      if (check) return router.push({ pathname: '/check', params: check });
       router.push({ pathname: '/web', params: { path: data.path } });
     })();
   }, [signedIn, response]);
+}
+
+// 沒網路時先記下的點名（lib/attendance.ts）：App 打開、回到前景、每 20 秒試著送一次。
+// 換了教室（epoch）也重跑：待送的只在「目前教室」是那一間時送得出去
+function useFlushAttendance(signedIn: boolean) {
+  const { epoch } = useSession();
+  const waiting = usePendingAttendance().length;
+
+  useEffect(() => {
+    if (!signedIn) return;
+    const run = async () => {
+      for (const { item, result } of await flushPending()) {
+        if (result === 'rejected') {
+          Alert.alert(`${item.lessonName} 的點名送不出去`, '這堂課可能被改過了，請打開這堂課重新點名');
+          continue;
+        }
+        reloadTab('/today');
+        reloadTab('/lessons');
+        void refreshBadge();
+        if (result !== 'sent') continue;
+        Alert.alert(`${item.lessonName} 的點名送出去了`, `${item.studentIds.length} 人`, [
+          { text: '好', style: 'cancel' },
+          {
+            text: '去結帳',
+            onPress: () =>
+              router.push({
+                pathname: '/web',
+                params: { path: `${attendancePath(item.lessonId, item.periodId)}/check-success?justSubmitted=1` },
+              }),
+          },
+        ]);
+      }
+    };
+    void run();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void run();
+    });
+    const timer = waiting > 0 ? setInterval(() => void run(), 20_000) : null;
+    return () => {
+      subscription.remove();
+      if (timer) clearInterval(timer);
+    };
+  }, [signedIn, epoch, waiting]);
 }

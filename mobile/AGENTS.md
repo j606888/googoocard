@@ -1,6 +1,6 @@
 # Googoocard 老師端 iOS App
 
-Expo 混合式 App：原生畫面是登入、待處理（`src/app/todos.tsx`，從今天頁或「教室」分頁推進來；內容與就地操作對齊網頁的鈴鐺 `../src/features/TodoBell.tsx`，網頁那邊改了這裡要跟著改）、教室（底欄第 5 格，檔名 `more.tsx`）、通知設定（`notifications.tsx`＋`notification-detail.tsx`，文字與建議值都來自 API，對齊網頁的 `../src/features/notifications/`）、帳號（`account.tsx`，從教室頁右上角頭像進來）；今天（`src/app/(tabs)/index.tsx` → 網站的 `/today`）／課程／學生／收入和其他頁用 WebView 開網站（`src/components/WebScreen.tsx`）。
+Expo 混合式 App：原生畫面是登入、待處理（`src/app/todos.tsx`，從今天頁或「教室」分頁推進來；內容與就地操作對齊網頁的鈴鐺 `../src/features/TodoBell.tsx`，網頁那邊改了這裡要跟著改）、教室（底欄第 5 格，檔名 `more.tsx`）、點名（`src/app/check.tsx`：只記誰有來、可離線，名單與待送存在 `src/lib/attendance.ts`；網頁的點名頁 `../src/features/lessons/LessonDetail/PeriodAttendanceForm/` 改了分組或文案時，伺服器那包 `../src/service/appAttendance.ts` 要跟著看）、通知設定（`notifications.tsx`＋`notification-detail.tsx`，文字與建議值都來自 API，對齊網頁的 `../src/features/notifications/`）、帳號（`account.tsx`，從教室頁右上角頭像進來）；今天（`src/app/(tabs)/index.tsx` → 網站的 `/today`）／課程／學生／收入和其他頁用 WebView 開網站（`src/components/WebScreen.tsx`）。
 伺服器就是本 repo 的 Next.js；App 怎麼登入、WebView 怎麼拿到 cookie、網頁在 App 裡藏哪些東西，見 `../docs/architecture.md` 的「老師端 iOS App」。
 
 ## 這個 App 的規則
