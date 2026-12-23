@@ -16,7 +16,7 @@ export const GET = publicApiRoute(async ({ request }) => {
   }
   const result = await sendLessonReminders(new Date());
   console.log(
-    `[cron] lesson-reminders: lessonStart=${result.lessonStart} attendanceDue=${result.attendanceDue} checkout=${result.checkout} usualUnopened=${result.usualUnopened}`
+    `[cron] lesson-reminders: lessonStart=${result.lessonStart} attendanceDue=${result.attendanceDue} checkout=${result.checkout} usualUnopened=${result.usualUnopened} studentLesson=${result.studentLesson}`
   );
   return result;
 });

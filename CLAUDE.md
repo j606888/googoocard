@@ -51,7 +51,7 @@ Staging rules: one branch at a time (`git push origin <branch>:staging -f`; say 
 
 Tests are safe by construction: they run against a separate `googoocard_test` database (auto-created/migrated by `tests/global-setup.ts`) and `tests/test-db-url.ts` refuses any non-localhost URL.
 
-## 目前在做：全站優化第 1 階段（2026-12-23 核准）
+## 目前在做：全站優化第 3 階段（2026-12-23 開始；第 1、2 階段程式已全部上線）
 
 計畫書（唯一的一份，要改計畫就改它）：`_notes/site-audit-2026-12/index.html`（不進 git；截圖在同資料夾 `shots/`，有真實學生資料，不要發布到外部）。裡面有 35 項發現（編號 A1–F6）、48 個畫面的地圖、三階段計畫。使用者講編號（「做 1-1」「修 B1」）就開它對照。
 
@@ -59,12 +59,12 @@ Tests are safe by construction: they run against a separate `googoocard_test` da
 
 - [x] 1-1 小修一包（A2 C1 C2 C3 B3 B5 B6 B7 D2 D4 E3 E4 E5 C5，不動資料庫）——PR #29，2026-12-23 本機驗過，還沒 merge
 - [x] 1-2 S1 一鍵照上次開課——PR #30，2026-12-23 已 db:deploy＋merge（20ef395），staging 已放回 main；「開這堂」「今天不上課」還沒人實際按過，Bailamore 週日 12/27 第一次會出現
-- [ ] 1-3 開續卡提醒排程（F1，先 dryRun、只開 Bailamore）——`feat/renewal-reminder-schedule` 2026-12-23 開 PR：排程進 `vercel.json`、加「30 天內有來才推」、dryRun 可帶 `classroomIds`。上線後還要使用者在 Vercel 設 `RENEWAL_REMINDER_CLASSROOM_IDS=3` 才會真的推
-- [ ] 1-4 S2 點名＋下課結帳（含 B1 B2 B4）
-- [ ] 1-5 S3 收款／補卡／收入（B9）
-- [ ] 1-6 S4 角色主頁（A1 A3 A4 F3）
-- [ ] 1-7 S5 學生「要追的」（F2）
-- [ ] 1-8 導覽整併（D1 D3 F4 C4）
+- [x] 1-3 開續卡提醒排程（F1，先 dryRun、只開 Bailamore）——`feat/renewal-reminder-schedule` PR #31 已 merge：排程進 `vercel.json`、加「30 天內有來才推」、dryRun 可帶 `classroomIds`。上線後還要使用者在 Vercel 設 `RENEWAL_REMINDER_CLASSROOM_IDS=3` 才會真的推
+- [x] 1-4 S2 點名＋下課結帳（含 B1 B2 B4）——PR #32，已上 production
+- [x] 1-5 S3 收款／補卡／收入（B9）——PR #33，已上 production
+- [x] 1-6 S4 角色主頁（A1 A3 A4 F3）——PR #33，已上 production
+- [x] 1-7 S5 學生「要追的」（F2）——PR #33，已上 production
+- [x] 1-8 導覽整併（D1 D3 F4 C4）——PR #33，已上 production
 
 S1–S5 的細節在 `~/.claude/plans/kind-leaping-pizza-of-e37ed232-f0a3-4c65-a0b8-bc7a8f62adee.md`。
 
@@ -73,7 +73,14 @@ S1–S5 的細節在 `~/.claude/plans/kind-leaping-pizza-of-e37ed232-f0a3-4c65-a
 - [x] 2-1 原生畫面對齊＋推播落點（待處理 ↔ 收款／補卡頁、確認收款新版、教室分頁拿掉行事曆、通知設定新類別的圖示、點推播回分頁會重新載入）——`feat/app-phase2`，只改 JS，走 OTA
 - [x] 2-2 點名原生化（設計稿 A「原生只勾人」，離線先勾、連上自動送；點名列顏色改成「綠色只留給打勾」，網頁同步）——`feat/app-native-attendance`，只改 JS 可 OTA，但要**先部署網站**（新 API `app-attendance`）再發 OTA；沒在模擬器／實機跑過
 
-第 3 階段（老師＋學生同一個 App）還沒核准，見計畫書。
+第 3 階段（老師＋學生同一個 App，2026-12-23 使用者說開始做）。沿用計畫書的建議：LINE 選單保留、App 內不付款（照舊下課付）；安卓還沒決定，不影響前面幾項。同一個人可以同時是老師和學生、在 App 裡切換（2026-12-23 使用者要求）：
+
+- [x] 3-1 學生用 LINE 登入 App 的伺服器端（`/api/student-app/*`、`src/lib/studentToken.ts`，不動資料庫）——`feat/student-app-login`（e78e117）；上線前要在 LINE Developers 登記 callback、Vercel 設 `LINE_LOGIN_CHANNEL_SECRET`
+- [x] 3-2 App 登入頁分流＋學生四分頁＋老師／學生切換（設計稿 1A＋2A https://claude.ai/artifact/CjwQhhRKEaxoRztHzHFZaa ）——同分支，模擬器走過，真 LINE 登入與實機掃 QR 還沒試。加了原生套件（相機、瀏覽器、加密），**不能 OTA，要出 1.2 版**；merge 進 main 之後，1.1 的 App 就收不到從 main 發的 OTA
+- [x] 3-3 學生推播（migration `20261223120000_student_push`，上線前先 db:deploy）：上課前 1 小時提醒**只走 App**；續卡提醒有 App 走 App、沒有才走 LINE（省 LINE 推播額度，2026-12-23 使用者決定）——同分支；真的從伺服器推到實機還沒試
+- [x] 3-4 沒有 LINE 的學生用 Apple 登入、學生刪除帳號（設計稿 3A＋4A；migration `20261223130000_student_account`，上線前先 db:deploy）——同分支；12-24 使用者用 1.2 (7) 連 staging 實機測過 LINE／Apple 登入與刪除帳號
+- [ ] 出 1.2 版送審（3-1～3-4 一起）：正式的 LINE callback 與 `LINE_LOGIN_CHANNEL_SECRET` → db:deploy → merge → `eas build --profile production --auto-submit`（`staging` profile 連測試站，**不能拿去送審**）
+- [ ] 3-5 簽到原生化；安卓（待決定）
 
 ## Architecture
 

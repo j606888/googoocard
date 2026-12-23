@@ -1,21 +1,21 @@
 // 教室（底欄第 5 格）：這間教室的其他頁面、待處理、通知設定的入口。
-// 標題是目前教室名稱，有好幾間才可以按，按了跳出選單再選——不會一碰就換掉。
+// 標題是目前教室名稱，有好幾間（或自己也是學生）才可以按，按了跳出選單再選——不會一碰就換掉。
 // 帳號（登出、刪除帳號）收在右上角頭像裡（app/account.tsx）
 import { router, useFocusEffect } from 'expo-router';
 import { Bell, ChevronDown, CreditCard, GraduationCap, ListChecks, type LucideIcon, Settings, User } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { ActionSheetIOS, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { groupedStyles, Row, Section } from '../../components/Grouped';
 import { api } from '../../lib/api';
 import { useNotificationPrefs } from '../../lib/notifications';
 import { notificationsAllowed } from '../../lib/push';
-import { switchClassroom, useSession } from '../../lib/session';
+import { type Classrooms, loadClassrooms, showIdentitySheet } from '../../lib/identities';
+import { useSession } from '../../lib/session';
 import { colors } from '../../theme';
 import { Text } from '../../components/Text';
 
-type Classroom = { id: number; name: string; role: string };
 type Me = { name: string; email: string };
 
 // 網頁版 SECONDARY_LINKS（src/features/nav/navConfig.ts），加上「教室設定」（網頁那幾頁共用一條分頁列）。
@@ -30,18 +30,16 @@ const SETTINGS = { title: '教室設定', hint: '舞種、分部、團隊、簽�
 const openWeb = (path: string, title: string) => router.push({ pathname: '/web', params: { path, title } });
 
 export default function ClassroomScreen() {
-  const { epoch } = useSession();
+  const { epoch, students } = useSession();
   const [me, setMe] = useState<Me | null>(null);
-  const [classrooms, setClassrooms] = useState<{ classrooms: Classroom[]; currentClassroomId: number | null } | null>(
-    null,
-  );
+  const [classrooms, setClassrooms] = useState<Classrooms | null>(null);
   const { items: prefs } = useNotificationPrefs();
   const [allowed, setAllowed] = useState(true);
 
   useFocusEffect(
     useCallback(() => {
       void api<Me>('/api/me').then(setMe).catch(() => {});
-      void api<typeof classrooms>('/api/classrooms').then(setClassrooms).catch(() => {});
+      void loadClassrooms().then(setClassrooms).catch(() => {});
       void notificationsAllowed().then(setAllowed);
       // epoch：換了教室要重抓
       // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -53,30 +51,10 @@ export default function ClassroomScreen() {
 
   const current = classrooms?.classrooms.find((c) => c.id === classrooms.currentClassroomId);
 
-  const canSwitch = (classrooms?.classrooms.length ?? 0) > 1;
+  // 有好幾間教室，或是在哪裡也是學生
+  const canSwitch = (classrooms?.classrooms.length ?? 0) + students.length > 1;
 
-  const chooseClassroom = (c: Classroom) => {
-    if (c.id === classrooms?.currentClassroomId) return;
-    switchClassroom(c.id)
-      .then(() => setClassrooms((prev) => (prev ? { ...prev, currentClassroomId: c.id } : prev)))
-      .catch(() => Alert.alert('切換失敗', '請稍後再試'));
-  };
-
-  const pickClassroom = () => {
-    const list = classrooms?.classrooms ?? [];
-    ActionSheetIOS.showActionSheetWithOptions(
-      {
-        title: '切換教室',
-        options: [...list.map((c) => (c.id === classrooms?.currentClassroomId ? `${c.name}（目前）` : c.name)), '取消'],
-        cancelButtonIndex: list.length,
-        disabledButtonIndices: [list.findIndex((c) => c.id === classrooms?.currentClassroomId)].filter((i) => i >= 0),
-        tintColor: colors.primaryDark,
-      },
-      (i) => {
-        if (i < list.length) chooseClassroom(list[i]);
-      },
-    );
-  };
+  const pickClassroom = () => showIdentitySheet({ teacher: classrooms, students, current: 'teacher' });
 
   return (
     <SafeAreaView edges={['top']} style={groupedStyles.root}>
@@ -86,7 +64,7 @@ export default function ClassroomScreen() {
             onPress={pickClassroom}
             disabled={!canSwitch}
             accessibilityRole={canSwitch ? 'button' : 'header'}
-            accessibilityHint={canSwitch ? '切換教室' : undefined}
+            accessibilityHint={canSwitch ? '切換教室或身分' : undefined}
             style={({ pressed }) => [styles.classroomButton, pressed && canSwitch && styles.pressedText]}
           >
             <Text style={styles.header} numberOfLines={1}>

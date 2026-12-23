@@ -496,7 +496,7 @@ const RemindersTab = ({ todos, onNavigate }: { todos: Todos; onNavigate: () => v
           subtitle={`課卡已用完 · 上次上課 ${formatDate(item.lastAttendedAt)}`}
           action={
             item.lastRemindedAt ? (
-              <StatusTag tone="positive">LINE 已提醒 {formatShortDate(item.lastRemindedAt)}</StatusTag>
+              <StatusTag tone="positive">已提醒 {formatShortDate(item.lastRemindedAt)}</StatusTag>
             ) : !item.lineBound ? (
               <StatusTag tone="neutral">未綁 LINE</StatusTag>
             ) : null

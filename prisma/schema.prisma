@@ -253,6 +253,8 @@ model Student {
   lineInviteSentAt    DateTime?
   // 學生掃現場 QR、從名單自己認領並綁定 LINE 的時間；老師在「待處理」確認或解除後清空。
   lineSelfClaimedAt   DateTime?
+  // 學生在 App 刪除了自己的帳號（登入綁定已清掉，課卡、出席是教室的紀錄照留）；重新綁定就清空。
+  accountDeletedAt    DateTime?
   createdAt           DateTime                    @default(now())
   updatedAt           DateTime                    @updatedAt
 
@@ -501,6 +503,8 @@ model LessonPeriod {
   attendanceReminderSentAt DateTime?
   // 隔天早上「昨天還沒點名」發過了（src/service/attendanceOverdue.ts）。
   overdueReminderSentAt    DateTime?
+  // 學生的上課提醒發過了（src/service/studentReminders.ts）。
+  studentReminderSentAt    DateTime?
   // 下課結帳發過了、或檢查過沒人要結帳（src/service/checkout.ts）。
   checkoutReminderSentAt   DateTime?
   leaves                   PeriodLeave[]
@@ -647,6 +651,29 @@ model RenewalReminder {
 
 // App（mobile/）註冊的 Expo push token。token 是裝置層級的：同一支手機換帳號登入時，
 // 這列改掛到新的 user 身上，不會兩個帳號收到同一支手機的通知。
+// 學生的 App 推播。學生沒有 User，身分是 LINE userId（src/lib/studentToken.ts）；
+// 同一支手機兩種身分都有時，同一個 token 在 PushToken 也有一筆。
+model StudentPushToken {
+  id         Int      @id @default(autoincrement())
+  lineUserId String
+  token      String   @unique
+  platform   String // "ios" | "android"
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([lineUserId])
+}
+
+// 用 Apple 登入的學生：刪除帳號時要拿 refresh token 向 Apple 撤銷授權（App Store 5.1.1(v)）。
+// refreshToken 是秘密：永遠不要放進 API 回應。
+model StudentAppleAccount {
+  identity     String   @id // "apple:<sub>"，跟 Student.lineUserId 同一個值
+  refreshToken String
+  clientId     String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
 model PushToken {
   id        Int      @id @default(autoincrement())
   userId    Int

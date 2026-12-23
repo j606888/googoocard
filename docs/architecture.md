@@ -746,6 +746,8 @@ https://claude.ai/artifact/CXhjEmTYUz9MDHurt4zNdH
 **推失敗不寫紀錄**：`pushMessage()` 回傳 `boolean`（不 throw，外呼失敗照慣例吞掉），
 失敗就不落 `RenewalReminder`，否則 token 壞掉會靜靜地把冷卻期燒掉。
 
+**管道**（2026-12-23）：候選人的 LINE 有 `StudentPushToken` 就走 App 推播（`channel: "app"`），沒有、或 App 送不到才走 LINE，不會兩邊都收。教室白名單和冷卻兩種管道都一樣適用；結果的 `viaApp` 是走 App 的則數。
+
 **`?dryRun=1`** 只回名單、不推播也不寫紀錄：`candidates`（會推的，含 `lastAttendedAt`）＋
 `inactive`（卡用完、綁了 LINE，但太久沒來所以不推的）。開一間教室或改判定邏輯前先用它確認名單。
 **`?dryRun=1&classroomIds=3,8`** 可以看還沒加進白名單的教室「開了會推給誰」；`classroomIds` 只在 dryRun 有效，
@@ -905,6 +907,19 @@ Expo（SDK 57、Expo Router、EAS），架構照 `../dance-note/mobile`，開發
   所以在 WebView 裡切換教室（會寫這個欄位），App 的原生畫面也跟著切；membership 照樣每次重驗。
 - `POST /api/app/token`：只收 bearer，換一張新 token（App 每次啟動換，一個月內打開過就不會被登出）。
   只收 bearer 是故意的：網頁上的程式拿著 cookie 不能換到 App token。
+
+**學生登入（App 1.2，2026-12-23）**：學生沒有 `User`，身分就是 LINE userId（用 Apple 登入的是 `apple:<sub>`，見下），所以走另一套 token（`src/lib/studentToken.ts`，`gcs.` 開頭、30 天），跟老師的互不通用。
+- App 產生 verifier → 開 `GET /api/student-app/line/start?challenge=`（SHA-256，base64url）→ LINE 登入 → `/line/callback` 轉回 `googoocard://line-login?grant=…`（或 `error=canceled|expired|failed`）→ `POST /api/student-app/session { grant, verifier }` 換 token；`POST /api/student-app/token` 換新的。
+- `verifyIdToken()`（`src/lib/line.ts`）認得這種 token，所以 `/api/liff/*` 全部直接能用；能看哪個學生照樣每次比對 `Student.lineUserId`。token 裡的 LINE 名字是登入當時的，`fromApp` 時不同步回學生資料。
+- WebView 開 `/liff/*` 前注入 `window.__gcStudentToken`，`src/lib/liffClient.ts` 就不載 LIFF SDK。
+- **同一個人是老師也是學生**：`User.lineUserId` = 老師帳號連結的 LINE（`src/service/studentApp.ts`，一個 LINE 只能連一個帳號）。`/api/student-app/link`（只收老師的 bearer）：GET 連過就給學生 token、POST `{ studentToken }` 連結、DELETE 解除；`session` 對連過的 LINE 會多回 `teacherToken`，所以**連結後 LINE 等於這個老師帳號的登入方式之一**。App 端兩個 token 都留著，`mode` 決定顯示哪組分頁（`mobile/src/lib/session.ts`）；一邊失效就留在另一邊。切換清單在「教室」分頁標題與學生的帳號頁（`mobile/src/lib/identities.ts`）。點老師的推播時若在學生身分會先切回老師。
+- 學生分頁＝`mobile/src/app/student/`（簽到／課卡／課表／方案），各是一個 `StudentWebScreen`。網頁 → App：`app:student-account`（右上頭像 `AppAccountButton`）、`app:student-changed`（簽到、買卡、換教室 → 其他分頁重載）、`app:scan`（原生掃 QR，結果由 `window.__gcScanResult` 回來）、`app:back`（「關閉」→ 回簽到）。
+- **學生推播**：token 存 `StudentPushToken`（掛在 LINE userId 上，`POST/DELETE /api/student-app/push-tokens`，只收學生 token）；發送一律走 `src/service/studentPush.ts` 的 `pushToStudentApps()`（回傳真的送到的 LINE userId，不 throw，staging 不發）。同一支手機有兩種身分時 `PushToken` 也有一筆，兩邊的通知都收；登出、解除連結時各自刪掉。通知的 data 帶 `audience: "student"`、`studentId`、`path`（四個分頁之一），App 點開會先切成那位學生（`mobile/src/app/_layout.tsx`）。
+  - **上課提醒**（`src/service/studentReminders.ts`，跟老師提醒同一個 `lesson-reminders` 排程）：開始前 60 分鐘內，`LessonPeriod.studentReminderSentAt` 防重複。推給預計會來＋整期（扣請假）＋最近 2 堂點過名的來過的人；已簽到、封存的不推。一個 LINE 綁好幾位學生只收一則。**只走 App，沒裝的人不發**——LINE 主動推播有每月額度。
+  - **續卡提醒**：有 App 走 App，沒裝或送不到才走 LINE，見「續卡提醒推播」。
+- **Apple 登入**（給沒有 LINE 的學生，也是 App Store 4.8 的要求）：`POST /api/student-app/apple { idToken, name?, code? }` 換到同一種學生 token。身分存在同一個 `Student.lineUserId`，值是 `apple:<sub>`（`src/lib/studentIdentity.ts`），所以擁有權檢查不用分兩套；要打 LINE 的地方用 `isAppleIdentity()` 擋（`pushMessage` 直接回 false，續卡名單跳過沒開 App 通知的）。只向 Apple 要名字、不要 Email。名單 API 的 `lineBound` 意思是「有登入」，Apple 另帶 `appleLogin`。一位學生只有一種登入。refresh token 存 `StudentAppleAccount`（**秘密**，不回傳）。
+- **學生刪除帳號**（App Store 5.1.1(v)）：`DELETE /api/student-app/account` → `deleteStudentAccount()`（`src/service/lineBinding.ts`）清掉這個身分的所有綁定、LINE 名稱與大頭照、推播 token、`LineAccount`、老師帳號的連結，Apple 的再撤銷授權（同一個 Apple 也是老師的登入方式時不撤）。**名字、課卡、出席、收入留在教室**（刻意：老師要對帳），設 `Student.accountDeletedAt`，名單顯示「帳號已刪除」、不再列入 LINE 邀請。本人掃門口 QR →「我來上過課」就能接回，重新綁定時清空這個欄位。
+- 環境變數 `LINE_LOGIN_CHANNEL_SECRET`（跟 `LINE_LOGIN_CHANNEL_ID` 同一個 channel；沒設 → start 回 503），LINE Developers 要登記 callback `<網站>/api/student-app/line/callback`。
 
 **WebView 的登入**：WebView 的第一個請求是 `POST /api/app/web-session?next=/path`（帶 bearer），
 伺服器發一張綁目前教室的網頁 cookie、303 到 `next`（只接受站內路徑）。不用原生同步 cookie。

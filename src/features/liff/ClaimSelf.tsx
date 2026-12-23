@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { fieldControlClass } from "@/components/Field";
 import { cn } from "@/lib/utils";
 import { AvatarImg } from "@/components/StudentAvatar";
+import { isAppleStudent } from "@/lib/liffClient";
 
 interface Candidate {
   id: number;
@@ -40,6 +41,7 @@ export function ClaimConfirm({
   onCancel: () => void;
 }) {
   const [submitting, setSubmitting] = useState(false);
+  const apple = isAppleStudent();
 
   const handleClaim = async () => {
     setSubmitting(true);
@@ -50,7 +52,7 @@ export function ClaimConfirm({
         body: JSON.stringify({ key: checkinKey, studentId: candidate.id }),
       });
       if (res.status === 409) {
-        toast.error("這位已經綁定別的 LINE 了，請找小幫手");
+        toast.error("這位已經有人綁定了，請找小幫手");
         setSubmitting(false);
         onCancel();
         return;
@@ -70,9 +72,9 @@ export function ClaimConfirm({
         <AvatarImg src={candidate.avatarUrl} alt="" className="h-20 w-20 rounded-full object-cover" />
         <h2 className="text-2xl font-bold">你是 {candidate.name} 嗎？</h2>
         <p className="leading-relaxed text-neutral-600">
-          確認後，這個 LINE 就會綁定到 {candidate.name}，
+          確認後，{apple ? "你的帳號" : "這個 LINE "}就會綁定到 {candidate.name}，
           <br />
-          以後打開 LINE 選單就能直接簽到、看剩幾堂。
+          以後打開 {apple ? "App" : "LINE 選單"} 就能直接簽到、看剩幾堂。
         </p>
       </div>
       <div className="flex flex-col gap-2 px-5 pb-6">
@@ -155,7 +157,7 @@ export default function ClaimSelf({
     <div className="flex flex-1 flex-col gap-4 px-5 py-6">
       <div>
         <h2 className="text-xl font-semibold">找到你自己</h2>
-        <p className="mt-1 text-sm text-neutral-600">輸入你在教室用的名字，選你自己就能綁定 LINE 並簽到。</p>
+        <p className="mt-1 text-sm text-neutral-600">輸入你在教室用的名字，選你自己就能{isAppleStudent() ? "接回課卡" : "綁定 LINE "}並簽到。</p>
       </div>
       <div className="relative">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-neutral-400" />
@@ -193,7 +195,7 @@ export default function ClaimSelf({
       {results && results.length === 0 && (
         <div className="text-sm leading-relaxed text-neutral-600">
           找不到「{query.trim()}」。換個寫法試試（中文名、英文名、暱稱）；
-          如果還是找不到，可能已經綁過別的 LINE，請找小幫手。
+          如果還是找不到，可能已經綁過{isAppleStudent() ? " LINE" : "別的 LINE"}，請找小幫手。
         </div>
       )}
 

@@ -24,7 +24,8 @@ const CONVERSION_TITLE = "課卡轉換";
 const TRANSFER_TITLE = "課卡轉讓";
 // Written by src/service/lineBinding.ts.
 const LINE_BOUND_TITLE = "綁定 LINE";
-const LINE_UNBOUND_TITLE = "解除 LINE 綁定";
+const APPLE_BOUND_TITLE = "連結 Apple 登入";
+const UNBOUND_TITLES = new Set(["解除 LINE 綁定", "解除 Apple 登入", "刪除帳號"]);
 const CARD_TITLES = new Set([PURCHASE_TITLE, PAYMENT_TITLE, EXHAUSTED_TITLE, CONVERSION_TITLE, TRANSFER_TITLE]);
 
 const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
@@ -80,11 +81,10 @@ export function presentEvent(event: Event): EventPresentation {
     case TRANSFER_TITLE:
       return { icon: Forward, tone: TONE.pale, title: "課卡轉讓", description: event.description || null };
     case LINE_BOUND_TITLE:
-      return { icon: Link2, tone: TONE.green, title: "綁定 LINE", description: event.description || null };
-    case LINE_UNBOUND_TITLE:
-      return { icon: Link2Off, tone: TONE.grey, title: "解除 LINE 綁定", description: event.description || null };
+    case APPLE_BOUND_TITLE:
+      return { icon: Link2, tone: TONE.green, title: event.title, description: event.description || null };
     default:
-      return { icon: CircleDot, tone: TONE.grey, title: event.title, description: event.description || null };
+      return { icon: UNBOUND_TITLES.has(event.title) ? Link2Off : CircleDot, tone: TONE.grey, title: event.title, description: event.description || null };
   }
 }
 

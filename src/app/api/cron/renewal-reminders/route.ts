@@ -38,7 +38,7 @@ export const GET = publicApiRoute(async ({ request }) => {
 
   const result = await sendRenewalReminders(now);
   console.log(
-    `[cron] renewal-reminders: scanned=${result.scanned} sent=${result.sent} failed=${result.failed}`,
+    `[cron] renewal-reminders: scanned=${result.scanned} sent=${result.sent} failed=${result.failed} viaApp=${result.viaApp}`,
   );
   return result;
 });

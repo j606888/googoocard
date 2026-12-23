@@ -5,8 +5,9 @@ import { Check, ChevronDown, MessageCircle, X } from "lucide-react";
 import ResponsiveDialog, { ResponsiveDialogTitle } from "@/components/ResponsiveDialog";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { isMockLiff } from "@/lib/liffClient";
+import { isAppleStudent, isMockLiff } from "@/lib/liffClient";
 import { lineOaChatUrl } from "@/lib/lineOa";
+import AppAccountButton from "@/features/liff/AppAccountButton";
 import { AvatarImg } from "@/components/StudentAvatar";
 
 type Option = { id: number; title: string; subtitle?: string; avatarUrl?: string };
@@ -37,12 +38,12 @@ export default function LiffHeader({
 }) {
   const [open, setOpen] = useState(false);
   const switchable = options.length > 1 && !!onPick;
-  const chatUrl = lineOaChatUrl();
+  const chatUrl = isAppleStudent() ? null : lineOaChatUrl();
 
   return (
     <div className="flex flex-col gap-2.5 bg-primary-900 px-4 pb-4 pt-3.5">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-white">{title}</h2>
+        <h2 className="min-w-0 flex-1 text-lg font-semibold text-white">{title}</h2>
         {chatUrl && (
           <a
             href={chatUrl}
@@ -55,6 +56,7 @@ export default function LiffHeader({
             LINE 聊天室
           </a>
         )}
+        <AppAccountButton />
       </div>
       {label &&
         (switchable ? (
@@ -132,7 +134,11 @@ export function StudentLiffHeader({
       options={boundStudents.map((s) => ({ id: s.id, title: s.classroom.name, subtitle: s.name, avatarUrl: s.avatarUrl }))}
       selectedId={student.id}
       onPick={pickStudent}
-      sheetNote="切換後，聊天室的「我的課卡」也會顯示這間教室。要在別間教室綁定，請那邊的老師給你綁定連結。"
+      sheetNote={
+        isAppleStudent()
+          ? "要加入別間教室，到那邊掃門口的簽到 QR Code。"
+          : "切換後，聊天室的「我的課卡」也會顯示這間教室。要在別間教室綁定，請那邊的老師給你綁定連結。"
+      }
     />
   );
 }

@@ -67,7 +67,7 @@ describe("lesson reminders", () => {
     await prisma.periodBooking.create({ data: { lessonPeriodId: p.id, studentId: student.id } });
 
     const result = await sendLessonReminders(NOW);
-    expect(result).toEqual({ lessonStart: 1, attendanceDue: 0, checkout: 0, usualUnopened: 0 });
+    expect(result).toEqual({ lessonStart: 1, attendanceDue: 0, checkout: 0, usualUnopened: 0, studentLesson: 0 });
     expect(recipients()).toEqual(["ExponentPushToken[helper]", "ExponentPushToken[teacher]"]);
     expect(expo.sent[0].title).toBe("快上課了：Lindy 初階");
     expect(expo.sent[0].body).toBe("19:25–20:55 · 台南 · 預計 1 人");
@@ -77,7 +77,7 @@ describe("lesson reminders", () => {
     });
 
     expo.sent = [];
-    expect(await sendLessonReminders(new Date(NOW.getTime() + 5 * MIN))).toEqual({ lessonStart: 0, attendanceDue: 0, checkout: 0, usualUnopened: 0 });
+    expect(await sendLessonReminders(new Date(NOW.getTime() + 5 * MIN))).toEqual({ lessonStart: 0, attendanceDue: 0, checkout: 0, usualUnopened: 0, studentLesson: 0 });
     expect(expo.sent).toHaveLength(0);
   });
 

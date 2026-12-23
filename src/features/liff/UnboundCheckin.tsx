@@ -5,7 +5,8 @@ import Link from "next/link";
 import { QrCode, ScanLine } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { loadLiff } from "@/lib/liffClient";
+import AppAccountButton from "@/features/liff/AppAccountButton";
+import { isAppleStudent, loadLiff } from "@/lib/liffClient";
 import { toTaipeiMonthKey } from "@/lib/taipei-date";
 import { dateKeyOf, taipeiTime } from "./scheduleDates";
 
@@ -66,8 +67,9 @@ export default function UnboundCheckin({ idToken }: { idToken: string }) {
 
   return (
     <>
-      <div className="flex h-16 w-full items-center justify-center bg-primary-900">
+      <div className="flex h-16 w-full items-center justify-between bg-primary-900 px-4">
         <h2 className="text-lg font-semibold text-white">上課簽到</h2>
+        <AppAccountButton />
       </div>
       <div className="flex flex-col gap-6 px-5 pb-8 pt-8">
         <div className="flex flex-col items-center gap-3.5 text-center">
@@ -102,7 +104,13 @@ export default function UnboundCheckin({ idToken }: { idToken: string }) {
 
         <div className="flex flex-col gap-2.5 border-t border-neutral-200 pt-4">
           <p className="text-sm leading-relaxed text-neutral-700">
-            已經在上課了？請老師傳<strong className="font-semibold">綁定連結</strong>給你，點開送出就完成。
+            {isAppleStudent() ? (
+              "已經在上課了？掃 QR 之後選「我來上過課」，找到自己的名字就能接回課卡。在 LINE 簽到過的人，請登出後改用 LINE 登入。"
+            ) : (
+              <>
+                已經在上課了？請老師傳<strong className="font-semibold">綁定連結</strong>給你，點開送出就完成。
+              </>
+            )}
           </p>
           <Button asChild variant="link" className="self-start">
             <Link href="/liff/schedule">先看課表</Link>

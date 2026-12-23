@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma";
 import { toTaipeiTime } from "@/lib/taipei-date";
 import { notifyMembers } from "@/service/push";
 import { sendCheckoutDigests } from "@/service/checkout";
+import { expectedStudentIds, sendStudentLessonReminders } from "@/service/studentReminders";
 import { sendUsualLessonReminders } from "@/service/usualLessons";
 
 /**
@@ -10,6 +11,8 @@ import { sendUsualLessonReminders } from "@/service/usualLessons";
  * - 平常有課、今天還沒開：開課前 1 小時（src/service/usualLessons.ts）。
  * - 上課前：時段開始前 LESSON_START_LEAD_MINUTES 分鐘內發一次。
  * - 該點名了：時段結束 ATTENDANCE_DUE_AFTER_MINUTES 分鐘後還沒點名（attendanceTakenAt）發一次。
+ *
+ * 學生的上課提醒（App 推播）也在這個排程：src/service/studentReminders.ts。
  *
  * 只發給這堂課的老師＋小幫手（Teacher.userId 連著帳號、還是教室成員的），不發給其他管理員。
  * 每個時段各只發一次：先用 updateMany 把 *SentAt 從 null 搶成 now，搶到的才發——
@@ -59,23 +62,6 @@ function staffUserIds(period: ReminderPeriod): number[] {
 const timeRange = (p: { startTime: Date; endTime: Date }) =>
   `${toTaipeiTime(p.startTime)}–${toTaipeiTime(p.endTime)}`;
 
-/** 預計會來的人數：預計會來（PeriodBooking）＋整期學生，扣掉這堂請假的。 */
-async function expectedCount(period: ReminderPeriod): Promise<number> {
-  const [bookings, enrollments, leaves] = await Promise.all([
-    prisma.periodBooking.findMany({ where: { lessonPeriodId: period.id }, select: { studentId: true } }),
-    prisma.lessonEnrollment.findMany({ where: { lessonId: period.lesson.id }, select: { studentId: true } }),
-    prisma.periodLeave.findMany({
-      where: { lessonPeriodId: period.id },
-      select: { enrollment: { select: { studentId: true } } },
-    }),
-  ]);
-  const onLeave = new Set(leaves.map((l) => l.enrollment.studentId));
-  const coming = new Set(
-    [...bookings, ...enrollments].map((r) => r.studentId).filter((id) => !onLeave.has(id))
-  );
-  return coming.size;
-}
-
 /** 搶下這個時段的提醒：回傳 true = 這一輪由我發。 */
 async function claim(
   periodId: number,
@@ -102,7 +88,7 @@ export async function sendLessonStartReminders(now: Date): Promise<number> {
   let sent = 0;
   for (const period of periods) {
     if (!(await claim(period.id, "startReminderSentAt", now))) continue;
-    const expected = await expectedCount(period);
+    const expected = (await expectedStudentIds({ id: period.id, lessonId: period.lesson.id })).size;
     const parts = [
       timeRange(period),
       period.lesson.location?.name,
@@ -153,11 +139,12 @@ export async function sendAttendanceDueReminders(now: Date): Promise<number> {
 }
 
 export async function sendLessonReminders(now: Date) {
-  const [lessonStart, attendanceDue, checkout, usualUnopened] = await Promise.all([
+  const [lessonStart, attendanceDue, checkout, usualUnopened, studentLesson] = await Promise.all([
     sendLessonStartReminders(now),
     sendAttendanceDueReminders(now),
     sendCheckoutDigests(now),
     sendUsualLessonReminders(now),
+    sendStudentLessonReminders(now),
   ]);
-  return { lessonStart, attendanceDue, checkout, usualUnopened };
+  return { lessonStart, attendanceDue, checkout, usualUnopened, studentLesson };
 }

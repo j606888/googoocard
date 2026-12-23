@@ -1,6 +1,7 @@
 # Googoocard 老師端 iOS App
 
 Expo 混合式 App：原生畫面是登入、待處理（`src/app/todos.tsx`，從今天頁或「教室」分頁推進來；內容與就地操作對齊網頁的鈴鐺 `../src/features/TodoBell.tsx`，網頁那邊改了這裡要跟著改）、教室（底欄第 5 格，檔名 `more.tsx`）、點名（`src/app/check.tsx`：只記誰有來、可離線，名單與待送存在 `src/lib/attendance.ts`；網頁的點名頁 `../src/features/lessons/LessonDetail/PeriodAttendanceForm/` 改了分組或文案時，伺服器那包 `../src/service/appAttendance.ts` 要跟著看）、通知設定（`notifications.tsx`＋`notification-detail.tsx`，文字與建議值都來自 API，對齊網頁的 `../src/features/notifications/`）、帳號（`account.tsx`，從教室頁右上角頭像進來）；今天（`src/app/(tabs)/index.tsx` → 網站的 `/today`）／課程／學生／收入和其他頁用 WebView 開網站（`src/components/WebScreen.tsx`）。
+學生（1.2 起）：登入頁是學生的（LINE、Apple），老師按「老師登入」到 `teacher-login.tsx`（兩邊都有 Apple，分頁才不會按錯）；四個分頁在 `src/app/student/`，都是 WebView 開網站的 `/liff/*`（`src/components/StudentWebScreen.tsx`），帳號頁 `student-account.tsx`、掃 QR `scan.tsx`。同一支手機可以同時有老師和學生身分，`src/lib/session.ts` 的 `mode` 決定看到哪一組。
 伺服器就是本 repo 的 Next.js；App 怎麼登入、WebView 怎麼拿到 cookie、網頁在 App 裡藏哪些東西，見 `../docs/architecture.md` 的「老師端 iOS App」。
 
 ## 這個 App 的規則
@@ -10,6 +11,7 @@ Expo 混合式 App：原生畫面是登入、待處理（`src/app/todos.tsx`，�
 - 打 API 一律走 `src/lib/api.ts`（帶 bearer 和 `X-Googoocard-Client: app`）。不要在 App 裡用 cookie。
 - 網站和 App 的「目前教室」是同一個（`User.currentClassroomId`）。App 這邊換教室用 `switchClassroom()`，它會 bump `epoch` 讓 WebView 重新進站。
 - 本機開發：`mobile/.env.local` 設 `EXPO_PUBLIC_API_URL=http://localhost:3037`（這個專案固定的 dev port，見 `~/Studio/.studio/index.json`）（模擬器）或電腦的區網 IP（實機），再 `npx expo run:ios`。正式網址在 `eas.json`。
+- 點通知的行為可以在模擬器測：`xcrun simctl push <UDID> com.googoocard.app x.json`，自訂資料放在最外層的 `body`（`{"aps":{…},"body":{"audience":"student",…}}`）；App 裡先開通知權限。
 - 推播要實機加 development build 才收得到（伺服器對所有教室都發，沒有白名單了）。
 - 出新版：只改 JS（畫面、文字、邏輯）→ `npx eas-cli@latest update --channel production --message "…"`，約一分鐘，App 重開後套用。改到原生（新套件、權限、圖示、`app.json` 外掛）→ 一定要 `eas build --platform ios --profile production --auto-submit` 走 TestFlight。`runtimeVersion` 用 fingerprint：原生一變，舊 build 就收不到新的 OTA，不會裝到不相容的 JS。頻道：production／preview／development 對應 `eas.json` 的 profile。網頁分頁（WebView）只要部署網站就好。
 

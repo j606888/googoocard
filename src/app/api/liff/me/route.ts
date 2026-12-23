@@ -28,8 +28,9 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "invalid_token" }, { status: 401 });
   }
   // Every LIFF page opens through here, so it's where a changed LINE name or
-  // picture reaches the teacher's view.
-  await syncLineProfile(verified.userId, verified);
+  // picture reaches the teacher's view. Not from the App: its token remembers the
+  // profile as of login and would put an old name back.
+  if (!verified.fromApp) await syncLineProfile(verified.userId, verified);
 
   const url = new URL(request.url);
   const key = url.searchParams.get("key");

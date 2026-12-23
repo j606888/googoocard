@@ -28,7 +28,7 @@ const StudentLineBind = ({ studentId }: { studentId: number }) => {
       <div className="flex flex-col gap-2">
         <p className="text-sm font-semibold text-neutral-700">LINE</p>
         <div className="rounded-xl bg-primary-100 px-3 py-2.5 text-sm text-primary-900">
-          ✓ 已綁定 LINE
+          {data.apple ? "用 Apple 登入 App，沒有 LINE" : "✓ 已綁定 LINE"}
         </div>
       </div>
     );

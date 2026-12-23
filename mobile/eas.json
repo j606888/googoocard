@@ -20,6 +20,14 @@
       "distribution": "internal",
       "channel": "preview"
     },
+    "staging": {
+      "extends": "base",
+      "autoIncrement": true,
+      "channel": "staging",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://googoocard-staging.vercel.app"
+      }
+    },
     "production": {
       "extends": "base",
       "autoIncrement": true,
@@ -27,6 +35,11 @@
     }
   },
   "submit": {
+    "staging": {
+      "ios": {
+        "ascAppId": "6825208805"
+      }
+    },
     "production": {
       "ios": {
         "ascAppId": "6825208805"

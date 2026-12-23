@@ -13,7 +13,8 @@ export const GET = apiRoute(async ({ classroomId }) => {
     prisma.student.count({ where: { classroomId, archivedAt: null, lineUserId: { not: null } } }),
     prisma.student.count({ where: { classroomId, archivedAt: null } }),
     prisma.student.findMany({
-      where: { classroomId, archivedAt: null, lineUserId: null },
+      // 自己刪除帳號的人不再邀請。
+      where: { classroomId, archivedAt: null, lineUserId: null, accountDeletedAt: null },
       select: {
         id: true,
         number: true,

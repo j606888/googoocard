@@ -32,7 +32,7 @@ const SideCard = ({ side, label, keep }: { side: MergeSide; label: string; keep:
     <p className="text-xs leading-relaxed text-ink-2">
       #{side.number} · {formatDate(side.createdAt)} 建立
       <br />
-      {side.lineBound ? `已綁 LINE${side.lineDisplayName ? `「${side.lineDisplayName}」` : ""}` : "未綁 LINE"}
+      {side.appleLogin ? "用 Apple 登入" : side.lineBound ? `已綁 LINE${side.lineDisplayName ? `「${side.lineDisplayName}」` : ""}` : "未綁 LINE"}
       <br />
       {side.cardCount} 張卡 · {side.attendanceCount} 次出席
     </p>

@@ -6,7 +6,7 @@ import { Alert, Linking, ScrollView } from 'react-native';
 import { groupedStyles, Row, Section } from '../components/Grouped';
 import { api, ApiError } from '../lib/api';
 import { API_URL } from '../lib/config';
-import { deleteAccount, signOut } from '../lib/session';
+import { connectLine, deleteAccount, disconnectLine, refreshStudents, signOut, switchMode, useSession } from '../lib/session';
 import { colors } from '../theme';
 
 type Me = { name: string; email: string };
@@ -15,12 +15,36 @@ const CONFIRM_TEXT = '我確認要刪除';
 
 export default function AccountScreen() {
   const [me, setMe] = useState<Me | null>(null);
+  const { studentToken, students } = useSession();
+  const [connecting, setConnecting] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
       void api<Me>('/api/me').then(setMe).catch(() => {});
+      void refreshStudents();
     }, []),
   );
+
+  const connect = async () => {
+    if (connecting) return;
+    setConnecting(true);
+    const error = await connectLine();
+    setConnecting(false);
+    if (error === 'CANCELED') return;
+    if (error === 'TAKEN') return Alert.alert('沒有連結', '這個 LINE 已經連到另一個老師帳號了。');
+    if (error) return Alert.alert('沒有連結', error === 'NETWORK' ? '連不上伺服器，請檢查網路。' : '請稍後再試。');
+    Alert.alert('連結好了', '之後可以在這裡，或「教室」分頁最上面的教室名稱切換成學生。');
+  };
+
+  const confirmDisconnect = () =>
+    Alert.alert('解除學生連結', '這個帳號就不能切換成學生，也不能再用學生的登入方式進來。學生資料和課卡都不受影響。', [
+      { text: '取消', style: 'cancel' },
+      {
+        text: '解除',
+        style: 'destructive',
+        onPress: () => void disconnectLine().catch(() => Alert.alert('解除失敗', '請稍後再試')),
+      },
+    ]);
 
   const confirmSignOut = () =>
     Alert.alert('登出', '登出後這支手機不會再收到通知。', [
@@ -73,6 +97,22 @@ export default function AccountScreen() {
       <Section>
         <Row title={me?.name.trim() || me?.email || ' '} subtitle={me?.name.trim() ? me.email : undefined} />
       </Section>
+
+      {studentToken ? (
+        <Section title="我也是學生">
+          <Row
+            title="切換成學生"
+            subtitle={students.map((s) => s.classroom.name).join('、') || '還沒在任何教室登記'}
+            onPress={() => void switchMode('student')}
+            chevron
+          />
+          <Row title="解除學生連結" onPress={confirmDisconnect} />
+        </Section>
+      ) : (
+        <Section footer="連結你上課簽到用的 LINE，同一個帳號就能切換老師和學生。之後也可以用這個 LINE 登入。">
+          <Row title={connecting ? '連結中…' : '我也是學生，連結 LINE'} onPress={connect} chevron />
+        </Section>
+      )}
 
       <Section>
         <Row title="隱私權政策" onPress={() => Linking.openURL(`${API_URL}/privacy`)} chevron />

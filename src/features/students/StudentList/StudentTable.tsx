@@ -98,7 +98,16 @@ const StudentTable = ({
             <span className="flex items-center gap-1.5 min-w-0">
               <span className="text-[15px] font-medium text-ink truncate">{student.name}</span>
               <span className="text-[13px] tabular-nums text-ink-3 shrink-0">#{student.number}</span>
-              {student.lineBound && (
+              {student.appleLogin && (
+                <span
+                  title="用 Apple 登入 App，沒有 LINE"
+                  className="ml-1 shrink-0 rounded bg-neutral-100 px-1.5 py-px text-[11px] font-semibold leading-4 text-neutral-700"
+                >
+                  Apple
+                </span>
+              )}
+              {student.accountDeleted && <span className="ml-1 shrink-0 text-[13px] text-ink-3">帳號已刪除</span>}
+              {student.lineBound && !student.appleLogin && (
                 <span
                   title="已綁定 LINE，可以收到通知"
                   className="ml-1 shrink-0 rounded px-1.5 py-px text-[11px] font-semibold leading-4 text-[#06A346] bg-[#E6F8EE]"

@@ -1,13 +1,16 @@
 // 登入：版面跟網頁手機版一樣（src/app/(auth)/AuthScaffold.tsx ＋ (auth)/login/page.tsx）——
-// 深綠頁首放標題與揮手的奇異鳥，白色面板往上蓋住一點；先社群登入，再 Email／密碼
+// 深綠頁首放標題與揮手的奇異鳥，白色面板往上蓋住一點。
+// 第一頁給學生（LINE、Apple），老師按「老師登入」到下一頁用自己的 Apple／Google／Email（設計稿 3A）：
+// 兩邊都有 Apple，分開兩頁才不會按錯
 import { useState } from 'react';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import * as AppleAuthentication from 'expo-apple-authentication';
+import { router } from 'expo-router';
 import { Eye, EyeOff } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { API_URL, CONTACT_EMAIL } from '../lib/config';
-import { type LoginError, signIn, signInWithApple, signInWithGoogle } from '../lib/session';
+import { type LoginError, signIn, signInStudentWithApple, signInWithApple, signInWithGoogle, signInWithLine } from '../lib/session';
 import { colors } from '../theme';
 import { Text, TextInput } from '../components/Text';
 
@@ -28,13 +31,93 @@ const forgotPasswordUrl = (email: string) =>
 
 const open = (url: string) => void Linking.openURL(url).catch(() => {});
 
+function useSocial() {
+  const [loading, setLoading] = useState(false);
+  const [socialError, setSocialError] = useState<string | null>(null);
+  const social = async (fn: typeof signInWithApple) => {
+    if (loading) return;
+    setLoading(true);
+    setSocialError(null);
+    const result = await fn();
+    setSocialError(result === 'CANCELED' || !result ? null : MESSAGES[result].text);
+    setLoading(false);
+  };
+  return { loading, setLoading, socialError, social };
+}
+
+const LegalLinks = () => (
+  <View style={styles.links}>
+    <Text style={styles.link} onPress={() => open(`${API_URL}/privacy`)}>
+      隱私權政策
+    </Text>
+    <Text style={styles.link} onPress={() => open(`${API_URL}/terms`)}>
+      服務條款
+    </Text>
+  </View>
+);
+
 export default function Login() {
+  const { loading, socialError, social } = useSocial();
+  return (
+    <View style={styles.root}>
+      <SafeAreaView edges={['top']}>
+        <View style={styles.hero}>
+          <View style={styles.heroCircle} />
+          <Image source={require('../../assets/kiwi/kiwi-wave.png')} style={styles.kiwi} resizeMode="contain" />
+          <View style={styles.heroText}>
+            <Text style={styles.heroTitle}>歡迎</Text>
+            <Text style={styles.heroSub}>簽到、看課卡、管教室</Text>
+          </View>
+        </View>
+      </SafeAreaView>
+      <View style={styles.panel}>
+        <ScrollView contentContainerStyle={styles.panelContent}>
+          <Text style={styles.groupTitle}>我是學生</Text>
+          <Pressable
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.lineButton, (pressed || loading) && styles.pressed]}
+            onPress={() => social(signInWithLine)}
+          >
+            <Text style={styles.lineText}>用 LINE 登入</Text>
+          </Pressable>
+          <AppleAuthentication.AppleAuthenticationButton
+            buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+            buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+            cornerRadius={14}
+            style={styles.studentApple}
+            onPress={() => social(signInStudentWithApple)}
+          />
+          <Text style={styles.lineHint}>在 LINE 簽到過的人，請用 LINE</Text>
+          {socialError && <Text style={[styles.error, styles.socialError]}>{socialError}</Text>}
+
+          <View style={styles.divider}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerText}>我是老師或小幫手</Text>
+            <View style={styles.dividerLine} />
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.teacherButton, pressed && styles.pressed]}
+            onPress={() => router.push('/teacher-login')}
+          >
+            <Text style={styles.teacherText}>老師登入</Text>
+          </Pressable>
+          <LegalLinks />
+        </ScrollView>
+      </View>
+    </View>
+  );
+}
+
+// 有原生標題列。從登入頁進來，或學生的帳號頁「我也是老師或小幫手」
+export function TeacherLogin() {
+  const { loading, setLoading, socialError, social } = useSocial();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [focused, setFocused] = useState<'email' | 'password' | null>(null);
   const [error, setError] = useState<{ field: 'email' | 'password'; text: string } | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [showEmail, setShowEmail] = useState(false);
 
   const submit = async () => {
     if (loading) return;
@@ -46,14 +129,6 @@ export default function Login() {
     setLoading(false);
   };
 
-  const social = async (fn: typeof signInWithApple) => {
-    if (loading) return;
-    setLoading(true);
-    const result = await fn();
-    setError(result === 'CANCELED' || !result ? null : MESSAGES[result]);
-    setLoading(false);
-  };
-
   const inputStyle = (field: 'email' | 'password') => [
     styles.inputWrap,
     focused === field && styles.inputFocused,
@@ -61,132 +136,131 @@ export default function Login() {
   ];
 
   return (
-    <View style={styles.root}>
-      <SafeAreaView edges={['top']}>
-        <View style={styles.hero}>
-          <View style={styles.heroCircle} />
-          <Image source={require('../../assets/kiwi/kiwi-wave.png')} style={styles.kiwi} resizeMode="contain" />
-          <View style={styles.heroText}>
-            <Text style={styles.heroTitle}>歡迎回來</Text>
-            <Text style={styles.heroSub}>登入你的教室，繼續今天的課</Text>
-          </View>
-        </View>
-      </SafeAreaView>
-      <KeyboardAvoidingView behavior="padding" style={styles.panel}>
-        <ScrollView contentContainerStyle={styles.panelContent} keyboardShouldPersistTaps="handled">
-          <AppleAuthentication.AppleAuthenticationButton
-            buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
-            buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE_OUTLINE}
-            cornerRadius={14}
-            style={styles.appleButton}
-            onPress={() => social(signInWithApple)}
-          />
-          <Pressable style={({ pressed }) => [styles.googleButton, pressed && styles.pressed]} onPress={() => social(signInWithGoogle)}>
-            <Text style={styles.googleG}>G</Text>
-            <Text style={styles.googleText}>使用 Google 繼續</Text>
-          </Pressable>
+    <KeyboardAvoidingView behavior="padding" style={styles.teacherRoot}>
+      <ScrollView contentContainerStyle={styles.panelContent} keyboardShouldPersistTaps="handled">
+        {socialError && <Text style={[styles.error, styles.socialError]}>{socialError}</Text>}
+        <AppleAuthentication.AppleAuthenticationButton
+          buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+          buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE_OUTLINE}
+          cornerRadius={14}
+          style={styles.appleButton}
+          onPress={() => social(signInWithApple)}
+        />
+        <Pressable style={({ pressed }) => [styles.googleButton, pressed && styles.pressed]} onPress={() => social(signInWithGoogle)}>
+          <Text style={styles.googleG}>G</Text>
+          <Text style={styles.googleText}>使用 Google 繼續</Text>
+        </Pressable>
 
-          <View style={styles.divider}>
-            <View style={styles.dividerLine} />
-            <Text style={styles.dividerText}>或</Text>
-            <View style={styles.dividerLine} />
-          </View>
-
-          <Text style={styles.label}>電子郵件</Text>
-          <View style={inputStyle('email')}>
-            <TextInput
-              style={styles.input}
-              value={email}
-              onChangeText={(v) => {
-                setEmail(v);
-                if (error?.field === 'email') setError(null);
-              }}
-              onFocus={() => setFocused('email')}
-              onBlur={() => setFocused(null)}
-              placeholder="you@example.com"
-              placeholderTextColor={colors.iconMuted}
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="email"
-              keyboardType="email-address"
-              textContentType="username"
-              returnKeyType="next"
-            />
-          </View>
-          {error?.field === 'email' && (
-            <Text style={styles.error}>
-              {error.text}
-              {error === MESSAGES.EMAIL_NOT_FOUND && (
-                <Text style={styles.errorLink} onPress={() => open(`${API_URL}/signup`)}>
-                  用它建立帳號
-                </Text>
-              )}
-            </Text>
-          )}
-
-          <View style={styles.labelRow}>
-            <Text style={styles.label}>密碼</Text>
-            <Text style={styles.forgot} onPress={() => open(forgotPasswordUrl(email))} suppressHighlighting>
-              忘記密碼？
-            </Text>
-          </View>
-          <View style={inputStyle('password')}>
-            <TextInput
-              style={styles.input}
-              value={password}
-              onChangeText={(v) => {
-                setPassword(v);
-                if (error?.field === 'password') setError(null);
-              }}
-              onFocus={() => setFocused('password')}
-              onBlur={() => setFocused(null)}
-              secureTextEntry={!showPassword}
-              autoComplete="current-password"
-              textContentType="password"
-              returnKeyType="go"
-              onSubmitEditing={submit}
-            />
-            <Pressable
-              onPress={() => setShowPassword((v) => !v)}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel={showPassword ? '隱藏密碼' : '顯示密碼'}
-            >
-              {showPassword ? <EyeOff color={colors.textMuted} size={20} /> : <Eye color={colors.textMuted} size={20} />}
-            </Pressable>
-          </View>
-          {error?.field === 'password' && <Text style={styles.error}>{error.text}</Text>}
-
+        {!showEmail ? (
           <Pressable
-            style={({ pressed }) => [styles.button, (pressed || loading) && styles.pressed]}
-            onPress={submit}
-            disabled={loading}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.googleButton, styles.emailToggle, pressed && styles.pressed]}
+            onPress={() => setShowEmail(true)}
           >
-            {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>登入</Text>}
+            <Text style={styles.googleText}>用 Email 登入</Text>
           </Pressable>
-          <Text style={styles.signup}>
-            還沒有帳號？{' '}
-            <Text style={styles.signupLink} onPress={() => open(`${API_URL}/signup`)}>
-              建立帳號
-            </Text>
+        ) : (
+        <>
+        <Text style={[styles.label, styles.firstLabel]}>電子郵件</Text>
+        <View style={inputStyle('email')}>
+          <TextInput
+            style={styles.input}
+            value={email}
+            onChangeText={(v) => {
+              setEmail(v);
+              if (error?.field === 'email') setError(null);
+            }}
+            onFocus={() => setFocused('email')}
+            onBlur={() => setFocused(null)}
+            placeholder="you@example.com"
+            placeholderTextColor={colors.iconMuted}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="email"
+            keyboardType="email-address"
+            textContentType="username"
+            returnKeyType="next"
+          />
+        </View>
+        {error?.field === 'email' && (
+          <Text style={styles.error}>
+            {error.text}
+            {error === MESSAGES.EMAIL_NOT_FOUND && (
+              <Text style={styles.errorLink} onPress={() => open(`${API_URL}/signup`)}>
+                用它建立帳號
+              </Text>
+            )}
           </Text>
+        )}
 
-          <View style={styles.links}>
-            <Text style={styles.link} onPress={() => open(`${API_URL}/privacy`)}>
-              隱私權政策
-            </Text>
-            <Text style={styles.link} onPress={() => open(`${API_URL}/terms`)}>
-              服務條款
-            </Text>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </View>
+        <View style={styles.labelRow}>
+          <Text style={styles.label}>密碼</Text>
+          <Text style={styles.forgot} onPress={() => open(forgotPasswordUrl(email))} suppressHighlighting>
+            忘記密碼？
+          </Text>
+        </View>
+        <View style={inputStyle('password')}>
+          <TextInput
+            style={styles.input}
+            value={password}
+            onChangeText={(v) => {
+              setPassword(v);
+              if (error?.field === 'password') setError(null);
+            }}
+            onFocus={() => setFocused('password')}
+            onBlur={() => setFocused(null)}
+            secureTextEntry={!showPassword}
+            autoComplete="current-password"
+            textContentType="password"
+            returnKeyType="go"
+            onSubmitEditing={submit}
+          />
+          <Pressable
+            onPress={() => setShowPassword((v) => !v)}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={showPassword ? '隱藏密碼' : '顯示密碼'}
+          >
+            {showPassword ? <EyeOff color={colors.textMuted} size={20} /> : <Eye color={colors.textMuted} size={20} />}
+          </Pressable>
+        </View>
+        {error?.field === 'password' && <Text style={styles.error}>{error.text}</Text>}
+
+        <Pressable
+          style={({ pressed }) => [styles.button, (pressed || loading) && styles.pressed]}
+          onPress={submit}
+          disabled={loading}
+        >
+          {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>登入</Text>}
+        </Pressable>
+        <Text style={styles.signup}>
+          還沒有帳號？{' '}
+          <Text style={styles.signupLink} onPress={() => open(`${API_URL}/signup`)}>
+            建立帳號
+          </Text>
+        </Text>
+        </>
+        )}
+
+        <LegalLinks />
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.primaryDeep },
+  teacherRoot: { flex: 1, backgroundColor: colors.bg },
+  studentApple: { height: 52, marginTop: 10 },
+  teacherButton: { height: 52, borderRadius: 14, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  teacherText: { fontSize: 17, fontWeight: '600', color: colors.primaryDeep },
+  groupTitle: { fontSize: 16, fontWeight: '700', color: colors.text, marginBottom: 10 },
+  lineButton: { height: 52, borderRadius: 14, backgroundColor: '#06C755', alignItems: 'center', justifyContent: 'center' },
+  lineText: { fontSize: 17, fontWeight: '700', color: '#fff' },
+  lineHint: { marginTop: 8, fontSize: 13, color: colors.textMuted, textAlign: 'center' },
+  socialError: { textAlign: 'center' },
+  emailToggle: { marginTop: 12 },
+  firstLabel: { marginTop: 24 },
   hero: { height: 176, overflow: 'hidden' },
   heroCircle: {
     position: 'absolute',

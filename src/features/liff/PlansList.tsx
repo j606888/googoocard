@@ -15,7 +15,7 @@ import { canBuyCard, type DanceLevels } from "@/domains/qualification";
 import { danceStyleMeta } from "@/lib/danceStyleColors";
 import type { DanceStyleSummary } from "@/lib/danceStyles";
 import { formatMoney } from "@/lib/money";
-import { loadLiff } from "@/lib/liffClient";
+import { loadLiff, notifyStudentAppChanged } from "@/lib/liffClient";
 import { cn } from "@/lib/utils";
 
 type PlanCard = {
@@ -136,6 +136,7 @@ export default function PlansList({
       });
       if (!res.ok) throw new Error(`status ${res.status}`);
       setPurchased(selected);
+      notifyStudentAppChanged();
       setSelected(null);
     } catch (err) {
       console.error("[liff] buy card error", err);

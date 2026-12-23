@@ -1,3 +1,4 @@
+import { isAppleIdentity } from "@/lib/studentIdentity";
 import { toDanceLevels } from "@/domains/qualification";
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
@@ -140,6 +141,8 @@ export async function GET(request: Request) {
       recentAttendAt: recentAttendByStudent.get(student.id) ?? [],
       // Only whether — never the LINE id itself.
       lineBound: student.lineUserId !== null,
+      appleLogin: isAppleIdentity(student.lineUserId),
+      accountDeleted: student.accountDeletedAt !== null,
       // Claimed themselves at the door, not yet confirmed (點名 shows「自助認領」).
       lineSelfClaimed: student.lineSelfClaimedAt !== null,
       studentCards: activeStudentCards.map((studentCard) => ({
