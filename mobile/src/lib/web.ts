@@ -58,7 +58,7 @@ export const INJECT_HIDE_NAVBAR = `(function () {
 })(); true;`;
 
 // 只有這些「看資料」的頁面可以下拉重新整理；點名、表單、精靈往下拉會把填到一半的東西刷掉
-const REFRESHABLE = /^\/(today|lessons|lessons\/\d+|students|students\/\d+|income|calendar|cards|teachers|teachers\/\d+)\/?$/;
+const REFRESHABLE = /^\/(today|lessons|lessons\/\d+|students|students\/\d+|income|payments|cards|teachers|teachers\/\d+)\/?$/;
 export const canPullToRefresh = (pathname: string) => REFRESHABLE.test(pathname);
 
 // 分頁的首頁。從「待處理」、「教室」分頁推進來的網頁一走到這些頁面（多半是網頁的返回鍵），就關掉回分頁
@@ -66,6 +66,17 @@ export const TAB_ROOTS = ['/', '/today', '/lessons', '/students', '/income'] as 
 
 // 網頁的路徑 → App 的分頁。今天頁在網站是 /today，在 App 是第一個分頁（/）
 export const tabRouteOf = (tabRoot: string) => (tabRoot === '/today' ? '/' : tabRoot);
+
+// 點推播要回到某個分頁（常態課沒排 → 今天頁的一鍵開課卡）：那個分頁可能早就載好、停在舊資料或別的頁面，
+// 請它整個重來。只有分頁裡的 WebScreen 會聽（components/WebScreen.tsx）
+const tabReloadListeners = new Set<(tabRoot: string) => void>();
+export function onTabReload(listener: (tabRoot: string) => void) {
+  tabReloadListeners.add(listener);
+  return () => {
+    tabReloadListeners.delete(listener);
+  };
+}
+export const reloadTab = (tabRoot: string) => tabReloadListeners.forEach((l) => l(tabRoot));
 
 export const isSameSite = (url: string) => url.startsWith(API_URL);
 

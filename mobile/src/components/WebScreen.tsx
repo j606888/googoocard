@@ -14,6 +14,7 @@ import {
   USER_AGENT_SUFFIX,
   canPullToRefresh,
   isSameSite,
+  onTabReload,
   pathOf,
   tabRouteOf,
   webSessionSource,
@@ -61,6 +62,14 @@ export function WebScreen({
     );
   }, [navigation, onLeave, path]);
 
+  // 點推播回到這個分頁：重新進站，拿最新的資料（app/_layout.tsx 的 reloadTab）
+  useEffect(() => {
+    if (onLeave) return;
+    return onTabReload((tabRoot) => {
+      if (tabRoot === path) setReset((n) => n + 1);
+    });
+  }, [onLeave, path]);
+
   if (!token) return null;
 
   // 網站遇到 401 會把頁面導去 /login。token 真的失效 → App 一起登出；
@@ -79,6 +88,8 @@ export function WebScreen({
     if (p.startsWith('/login') || p.startsWith('/signup')) void onLoginPage();
     const pathname = p.split(/[?#]/)[0];
     if (!(TAB_ROOTS as readonly string[]).includes(pathname)) return;
+    // 推進來的就是這一頁（待處理的「久未上課」→ /students?renewal=1）：不是「走回分頁首頁」，留著
+    if (onLeave && p === path) return;
     if (onLeave) return onLeave(pathname);
     // 分頁裡的網頁走到「別的分頁」的首頁（今天頁的「看課程」、點名完的「回今天」）：
     // 切到那個分頁，這個分頁回到自己的首頁，不要在「今天」底下顯示課程列表

@@ -359,7 +359,7 @@ Classroom（頂層容器，所有實體都屬於一間教室）
 - **學生端 LIFF**：沒卡時「這堂怎麼付？」多一個「單堂付費」選項（`dropIn: true`），記成未付、下課付，`requireCard` 視為已付款方式。
 - 取消勾選、重設時段刪掉出席紀錄時，DropInCharge 跟著刪（DB cascade）。
 - 舊的「單堂」1 堂卡不自動轉換，歷史紀錄照舊；不想再賣就把那張卡下架。
-- 尚未做：教室預設單堂價、iOS App 的待處理列表顯示單堂（App 的 badge 數字已含）。
+- 尚未做：教室預設單堂價。
 
 ## 學生自助簽到（LIFF 單一入口、點名一定綁卡）
 
@@ -872,7 +872,7 @@ LINE 官方帳號的免費推播則數有上限，名單大的教室開之前先
 
 Expo（SDK 57、Expo Router、EAS），架構照 `../dance-note/mobile`，開發規則見 `mobile/AGENTS.md`。
 分頁：**今天**／課程／學生／收入（WebView 開網站；今天＝網站的 `/today`，2026-11 起取代原本第一格的待處理）、
-**教室**（原生，檔名 `more.tsx`：標題是目前教室名稱，有多間時按了跳 ActionSheet 才切換；老師／課卡／行事曆、待處理、通知、教室設定）＋**帳號**（`account.tsx`，教室頁右上頭像進來：條款、登出，刪除帳號放最底下——2026-12-10 使用者要求，避免誤觸切換教室和刪除帳號太顯眼）。
+**教室**（原生，檔名 `more.tsx`：標題是目前教室名稱，有多間時按了跳 ActionSheet 才切換；課卡／老師、待處理、通知、教室設定——行事曆 2026-12 併進課程分頁的月曆，這裡沒有入口了）＋**帳號**（`account.tsx`，教室頁右上頭像進來：條款、登出，刪除帳號放最底下——2026-12-10 使用者要求，避免誤觸切換教室和刪除帳號太顯眼）。
 **待處理**（原生，`GET /api/todos`）是推進來的頁面 `app/todos.tsx`：今天頁的待處理那一列在 App 裡
 `postMessage('app:todos?scope=…&tab=…')`（網頁的鈴鐺在 App 裡是藏的；1.0 的 App 只認得剛好等於 `app:todos` 的訊息，
 網頁用 `isLegacyTodosApp()` 分辨），`WebScreen` 接到就帶著範圍與分頁 `router.push('/todos')`；「教室」分頁也有入口。
@@ -882,13 +882,15 @@ Expo（SDK 57、Expo Router、EAS），架構照 `../dance-note/mobile`，開發
 **原生畫面長得跟網頁一樣**（2026-12-09 對齊）：網頁改了這幾處，App 要跟著改——
 - 待處理 ↔ 鈴鐺 `src/features/TodoBell.tsx`：要處理／提醒兩頁、我的課／全教室（管理員預設全教室）、同樣的區段與文案；
   就地操作有確認收款（課卡、整期、單堂，`mobile/src/components/ConfirmPaymentSheet.tsx` ↔ `ConfirmPaymentDrawer`）、LINE 自助認領的「沒問題／解除」。
-  「補卡」沒有原生表單，開網頁的點名結果頁。
+  確認收款那張表跟網頁同一版（大金額、單堂／整期可「改金額」、成員 ≤3 人一排按鈕選錢在誰手上、只有一個人就不問）。
+  「補卡」沒有原生表單，開網頁的補卡頁（`/payments/bind-cards`）；上面兩格點下去是補卡頁、收款頁（`/payments`），「久未上課」開學生名單的已經沒卡（2026-12-23 對齊第 1 階段的收款／補卡頁）。
 - 底部導覽 ↔ `BottomNav.tsx`（白色膠囊、選中深綠實心、收入上的未付款數字）；教室 ↔ `MoreSheet.tsx`（App 改成清單列＋教室設定，不再是三格磚）；
   登入 ↔ `AuthScaffold` 手機版；顏色 `mobile/src/theme.ts` ↔ `globals.css`。圖示用 `lucide-react-native`（跟網頁同一套），
   英數字是 Poppins（`mobile/src/components/Text.tsx`，原生畫面的 `Text`／`TextInput` 一律從這裡 import）。
-- 從「教室」分頁開的網頁（行事曆、課卡、老師、教室設定）網頁上沒有返回鍵，`/web` 帶 `title` 時顯示原生標題列。
+- 從「教室」分頁開的網頁（課卡、老師、教室設定）網頁上沒有返回鍵，`/web` 帶 `title` 時顯示原生標題列。
 - 分頁裡的網頁走到別的分頁的首頁（今天頁的「看課程」）→ App 切到那個分頁，原分頁回到自己的首頁。
 - 再點一次目前的分頁：在分頁首頁就捲回最上面，不然回到分頁首頁。
+- 點推播：`data.path` 是分頁首頁（常態課沒排、昨天好幾堂沒點名 → `/today`）就收掉疊著的頁面、切到那個分頁並請它重新進站（`reloadTab()` → `WebScreen` 的 `onTabReload`），今天頁的一鍵開課卡才會是最新的；其他路徑（點名頁、下課結帳＝點名結果頁、學生頁）照舊用 `/web` 推一頁。
 
 **登入**：App 不用 cookie，用 bearer token。
 - `POST /api/login` 帶 `X-Googoocard-Client: app` → body 回 `token`（`generateAppToken`，JWT 有 `app: true`、**沒有 classroomId**），不設 cookie。

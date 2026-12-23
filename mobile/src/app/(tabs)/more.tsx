@@ -2,7 +2,7 @@
 // 標題是目前教室名稱，有好幾間才可以按，按了跳出選單再選——不會一碰就換掉。
 // 帳號（登出、刪除帳號）收在右上角頭像裡（app/account.tsx）
 import { router, useFocusEffect } from 'expo-router';
-import { Bell, CalendarDays, ChevronDown, CreditCard, GraduationCap, ListChecks, type LucideIcon, Settings, User } from 'lucide-react-native';
+import { Bell, ChevronDown, CreditCard, GraduationCap, ListChecks, type LucideIcon, Settings, User } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { ActionSheetIOS, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,11 +18,11 @@ import { Text } from '../../components/Text';
 type Classroom = { id: number; name: string; role: string };
 type Me = { name: string; email: string };
 
-// 網頁版 SECONDARY_LINKS（src/features/nav/navConfig.ts），加上「教室設定」（網頁那四頁共用一條分頁列）
+// 網頁版 SECONDARY_LINKS（src/features/nav/navConfig.ts），加上「教室設定」（網頁那幾頁共用一條分頁列）。
+// 行事曆 2026-12 併進課程分頁的「月曆」，這裡不再有入口
 const PAGES: { title: string; path: string; icon: LucideIcon }[] = [
-  { title: '老師', path: '/teachers', icon: GraduationCap },
   { title: '課卡', path: '/cards', icon: CreditCard },
-  { title: '行事曆', path: '/calendar', icon: CalendarDays },
+  { title: '老師', path: '/teachers', icon: GraduationCap },
 ];
 const SETTINGS = { title: '教室設定', hint: '舞種、分部、團隊、簽到 QR', path: '/dance-styles', icon: Settings };
 
