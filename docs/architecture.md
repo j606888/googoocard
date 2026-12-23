@@ -906,6 +906,12 @@ Expo（SDK 57、Expo Router、EAS），架構照 `../dance-note/mobile`，開發
 - `POST /api/app/token`：只收 bearer，換一張新 token（App 每次啟動換，一個月內打開過就不會被登出）。
   只收 bearer 是故意的：網頁上的程式拿著 cookie 不能換到 App token。
 
+**學生登入（第 3 階段，伺服器端已寫、App 畫面還沒）**：學生沒有 `User`，身分就是 LINE userId，所以走另一套 token（`src/lib/studentToken.ts`，`gcs.` 開頭、30 天），跟老師的互不通用。
+- App 產生 verifier → 開 `GET /api/student-app/line/start?challenge=`（SHA-256，base64url）→ LINE 登入 → `/line/callback` 轉回 `googoocard://line-login?grant=…`（或 `error=canceled|expired|failed`）→ `POST /api/student-app/session { grant, verifier }` 換 token；`POST /api/student-app/token` 換新的。
+- `verifyIdToken()`（`src/lib/line.ts`）認得這種 token，所以 `/api/liff/*` 全部直接能用；能看哪個學生照樣每次比對 `Student.lineUserId`。token 裡的 LINE 名字是登入當時的，`fromApp` 時不同步回學生資料。
+- WebView 開 `/liff/*` 前注入 `window.__gcStudentToken`，`src/lib/liffClient.ts` 就不載 LIFF SDK。
+- 環境變數 `LINE_LOGIN_CHANNEL_SECRET`（跟 `LINE_LOGIN_CHANNEL_ID` 同一個 channel；沒設 → start 回 503），LINE Developers 要登記 callback `<網站>/api/student-app/line/callback`。
+
 **WebView 的登入**：WebView 的第一個請求是 `POST /api/app/web-session?next=/path`（帶 bearer），
 伺服器發一張綁目前教室的網頁 cookie、303 到 `next`（只接受站內路徑）。不用原生同步 cookie。
 App 換教室時重新走一次（`epoch` 當 WebView 的 key）。

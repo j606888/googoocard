@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { outboundPushDisabled } from "@/lib/appEnv";
+import { STUDENT_TOKEN_PREFIX, verifyStudentToken } from "@/lib/studentToken";
 import { decodeMockToken, isLineMockEnabled, MOCK_TOKEN_PREFIX } from "@/lib/lineMock";
 
 const CHANNEL_SECRET = process.env.LINE_CHANNEL_SECRET ?? "";
@@ -341,12 +342,20 @@ export async function pushMessage(
  * Verify a LIFF-issued ID token with LINE and return the LINE userId (`sub`),
  * plus the display name / picture when the LIFF app has the `profile` scope
  * (used to pre-fill a newcomer's nickname and avatar).
+ * Also accepts the App's own student token (src/lib/studentToken.ts); `fromApp` marks
+ * it, because its name/picture date from the login and may be older than what we store.
  * Returns null if the token is invalid or doesn't match our login channel.
  * https://developers.line.biz/en/reference/line-login/#verify-id-token
  */
 export async function verifyIdToken(
   idToken: string
-): Promise<{ userId: string; name?: string; picture?: string } | null> {
+): Promise<{ userId: string; name?: string; picture?: string; fromApp?: true } | null> {
+  if (idToken?.startsWith(STUDENT_TOKEN_PREFIX)) {
+    const student = verifyStudentToken(idToken);
+    return student
+      ? { userId: student.lineUserId, name: student.name, picture: student.picture, fromApp: true }
+      : null;
+  }
   // /dev/line simulator tokens: accepted only in mock mode, never sent to LINE.
   if (idToken?.startsWith(MOCK_TOKEN_PREFIX)) {
     return isLineMockEnabled() ? decodeMockToken(idToken) : null;
