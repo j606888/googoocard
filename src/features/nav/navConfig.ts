@@ -1,7 +1,6 @@
 import {
   Bell,
   BookOpenText,
-  CalendarDays,
   CreditCard,
   GraduationCap,
   Home,
@@ -35,9 +34,11 @@ export const PRIMARY_LINKS: NavLink[] = [
   { name: "收入", icon: DollarSign, href: "/income" },
 ];
 
-/** Other everyday destinations: under the primary ones on desktop, the "More" sheet on mobile. */
+/**
+ * Other everyday destinations: under the primary ones on desktop, the "More" sheet on mobile.
+ * 行事曆 2026-12 併進課程頁的「月曆」（`/lessons?view=month`；`/calendar` 只轉址）。
+ */
 export const SECONDARY_LINKS: NavLink[] = [
-  { name: "行事曆", icon: CalendarDays, href: "/calendar" },
   { name: "課卡", icon: CreditCard, href: "/cards" },
   { name: "老師", icon: GraduationCap, href: "/teachers" },
 ];
@@ -60,3 +61,11 @@ export const NOTIFICATIONS_LINK: NavLink = { name: "通知", icon: Bell, href: "
 
 export const isSettingsPath = (pathname: string) =>
   SETTINGS_LINKS.some((link) => pathname.startsWith(link.href));
+
+/**
+ * Is this nav entry the current section? A prefix match on its own href, plus the
+ * pages that live elsewhere but belong to it: 收款（/payments）是從收入頁進去的，算在「收入」底下
+ * （補卡頁 /payments/bind-cards 是從今天頁、鈴鐺進去的，不算）。
+ */
+export const isNavActive = (link: NavLink, pathname: string) =>
+  pathname.startsWith(link.href) || (link.href === "/income" && pathname === "/payments");

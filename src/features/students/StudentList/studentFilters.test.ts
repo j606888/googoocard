@@ -6,6 +6,10 @@ import {
   EMPTY_FILTERS,
   NEEDS_RENEWAL_TAG,
   activityOf,
+  chaseGroupOf,
+  chaseReminderText,
+  groupChase,
+  parseActivityView,
   applyStudentFilters,
   countActiveFilters,
   lessonOptionLabel,
@@ -228,5 +232,110 @@ describe("名單上的用字", () => {
   it("系統標籤 Needs Renewal 顯示成「已經沒卡」，其他標籤照原名", () => {
     expect(tagLabel(NEEDS_RENEWAL_TAG)).toBe("已經沒卡");
     expect(tagLabel("VIP")).toBe("VIP");
+  });
+});
+
+describe("要追的三組", () => {
+  const row = ({
+    name = "小明",
+    tag = false,
+    lastAttendDaysAgo = null,
+    cards = [],
+    createdDaysAgo = 365,
+  }: {
+    name?: string;
+    tag?: boolean;
+    lastAttendDaysAgo?: number | null;
+    cards?: { remainingSessions: number; expiredAt?: string | null }[];
+    createdDaysAgo?: number;
+  }) =>
+    ({
+      name,
+      tags: tag ? [{ id: 1, name: NEEDS_RENEWAL_TAG }] : [],
+      lastAttendAt: lastAttendDaysAgo === null ? null : subDays(NOW, lastAttendDaysAgo).toISOString(),
+      createdAt: subDays(NOW, createdDaysAgo).toISOString(),
+      studentCards: cards,
+    }) as unknown as Student;
+
+  it("沒卡了還在上課：有 Needs Renewal 標籤、且 30 天內有來", () => {
+    expect(chaseGroupOf(row({ tag: true, lastAttendDaysAgo: 3 }), NOW)).toBe("renewal");
+    expect(chaseGroupOf(row({ tag: true, lastAttendDaysAgo: ACTIVE_DAYS }), NOW)).toBe("renewal");
+  });
+
+  it("有標籤但超過 30 天沒來、或從沒來過：不算這一組", () => {
+    expect(chaseGroupOf(row({ tag: true, lastAttendDaysAgo: ACTIVE_DAYS + 1 }), NOW)).toBeNull();
+    expect(chaseGroupOf(row({ tag: true, lastAttendDaysAgo: null }), NOW)).toBeNull();
+  });
+
+  it("沒有標籤的人不算「沒卡了」", () => {
+    expect(chaseGroupOf(row({ lastAttendDaysAgo: 3 }), NOW)).toBeNull();
+  });
+
+  it("快用完：可用的卡合計剛好 1 堂（多張卡加起來算，過期的不算）", () => {
+    expect(chaseGroupOf(row({ lastAttendDaysAgo: 3, cards: [{ remainingSessions: 1 }] }), NOW)).toBe("lastOne");
+    expect(
+      chaseGroupOf(row({ lastAttendDaysAgo: 3, cards: [{ remainingSessions: 1 }, { remainingSessions: 0 }] }), NOW)
+    ).toBe("lastOne");
+    expect(
+      chaseGroupOf(row({ lastAttendDaysAgo: 3, cards: [{ remainingSessions: 1 }, { remainingSessions: 1 }] }), NOW)
+    ).toBeNull();
+    expect(
+      chaseGroupOf(
+        row({ lastAttendDaysAgo: 3, cards: [{ remainingSessions: 1 }, { remainingSessions: 5, expiredAt: "2026-01-01" }] }),
+        NOW
+      )
+    ).toBe("lastOne");
+    expect(chaseGroupOf(row({ lastAttendDaysAgo: 3, cards: [{ remainingSessions: 2 }] }), NOW)).toBeNull();
+  });
+
+  it("有卡，一個月沒來：沿用 idle 規則", () => {
+    expect(
+      chaseGroupOf(row({ lastAttendDaysAgo: ACTIVE_DAYS + 1, cards: [{ remainingSessions: 4 }] }), NOW)
+    ).toBe("idle");
+    expect(chaseGroupOf(row({ lastAttendDaysAgo: ACTIVE_DAYS + 1 }), NOW)).toBeNull();
+  });
+
+  it("一個人只出現在最前面符合的那一組", () => {
+    // 同時符合「快用完」和「有卡沒來」→ 快用完
+    expect(
+      chaseGroupOf(row({ lastAttendDaysAgo: 60, cards: [{ remainingSessions: 1 }] }), NOW)
+    ).toBe("lastOne");
+    // 同時有標籤、剩 1 堂 → 沒卡了還在上課
+    expect(
+      chaseGroupOf(row({ tag: true, lastAttendDaysAgo: 2, cards: [{ remainingSessions: 1 }] }), NOW)
+    ).toBe("renewal");
+  });
+
+  it("groupChase 分組並保留順序，不在任何組的人不出現", () => {
+    const list = [
+      row({ name: "甲", tag: true, lastAttendDaysAgo: 1 }),
+      row({ name: "乙", lastAttendDaysAgo: 1, cards: [{ remainingSessions: 8 }] }),
+      row({ name: "丙", lastAttendDaysAgo: 1, cards: [{ remainingSessions: 1 }] }),
+      row({ name: "丁", lastAttendDaysAgo: 90, cards: [{ remainingSessions: 3 }] }),
+      row({ name: "戊", tag: true, lastAttendDaysAgo: 2 }),
+    ];
+    const groups = groupChase(list, NOW);
+    expect(groups.renewal.map((s) => s.name)).toEqual(["甲", "戊"]);
+    expect(groups.lastOne.map((s) => s.name)).toEqual(["丙"]);
+    expect(groups.idle.map((s) => s.name)).toEqual(["丁"]);
+  });
+
+  it("提醒文字依組別換句子", () => {
+    const s = row({ name: "小明", cards: [{ remainingSessions: 3 }] });
+    expect(chaseReminderText("renewal", s)).toBe("嗨 小明，你的課卡用完了，下次上課記得續卡喔！");
+    expect(chaseReminderText("lastOne", s)).toContain("只剩 1 堂");
+    expect(chaseReminderText("idle", s)).toContain("還有 3 堂");
+  });
+});
+
+describe("parseActivityView（分頁還原）", () => {
+  it("認得的分頁照用；舊版的 idle／gone、壞值、沒存過都退回「要追的」", () => {
+    expect(parseActivityView("chase")).toBe("chase");
+    expect(parseActivityView("active")).toBe("active");
+    expect(parseActivityView("all")).toBe("all");
+    expect(parseActivityView("idle")).toBe("chase");
+    expect(parseActivityView("gone")).toBe("chase");
+    expect(parseActivityView("???")).toBe("chase");
+    expect(parseActivityView(null)).toBe("chase");
   });
 });

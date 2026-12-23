@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOut, ChevronsUpDown, MoreHorizontal, Plus } from "lucide-react";
+import { LogOut, ChevronsUpDown, MoreHorizontal, Plus, Search } from "lucide-react";
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -22,9 +22,11 @@ import {
   SETTINGS_ENTRY,
   isSettingsPath,
   type NavLink,
+  isNavActive,
 } from "./nav/navConfig";
 import TodoBell from "./TodoBell";
 import ClassroomOptions from "./nav/ClassroomOptions";
+import { openGlobalSearch } from "./search/GlobalSearch";
 import { markClassroomsUsed } from "./nav/classroomRecents";
 
 interface SidebarContentProps {
@@ -63,7 +65,7 @@ const SidebarContent = ({ onClose }: SidebarContentProps) => {
     setSwitchClassroomOpen(false);
   };
 
-  const renderLink = (link: NavLink, active = pathname.startsWith(link.href)) => {
+  const renderLink = (link: NavLink, active = isNavActive(link, pathname)) => {
     return (
       <Link
         href={link.href}
@@ -134,7 +136,16 @@ const SidebarContent = ({ onClose }: SidebarContentProps) => {
           建立新教室
         </Link>
       </Menu>
-      <nav className="mt-5 flex flex-col gap-0.5">
+      <button
+        type="button"
+        onClick={openGlobalSearch}
+        className="mt-3 flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-xl bg-band px-3 text-left text-sm text-ink-3 transition-colors hover:text-ink-2"
+      >
+        <Search aria-hidden="true" className="size-4 shrink-0" />
+        <span className="flex-1">搜尋</span>
+        <kbd className="font-sans text-xs tabular-nums">⌘K</kbd>
+      </button>
+      <nav className="mt-3 flex flex-col gap-0.5">
         {[...PRIMARY_LINKS, ...SECONDARY_LINKS].map((link) => renderLink(link))}
       </nav>
       {/* 教室設定 and the account row sit at the bottom: set up once, rarely visited. */}

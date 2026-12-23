@@ -6,6 +6,7 @@ import { Student, useGetStudentsQuery, useGetTagsQuery } from "@/store/slices/st
 import { useGetLessonsQuery } from "@/store/slices/lessons";
 import { useGetClassroomsQuery } from "@/store/slices/classrooms";
 import StudentTable, { StudentTableSkeleton } from "./StudentTable";
+import ChaseList, { CHASE_PREVIEW } from "./ChaseList";
 import ActivityTabs, { ACTIVITY_META, ActivityInfoTip } from "./ActivityTabs";
 import Searchbar from "./Searchbar";
 import type { SortDirection } from "@/components/SortMenu";
@@ -26,7 +27,10 @@ import {
   StudentSort,
   StudentActivity,
   ActivityView,
+  ChaseGroup,
+  DEFAULT_ACTIVITY_VIEW,
   activityOf,
+  groupChase,
   loadActivityView,
   saveActivityView,
   DEFAULT_SORT,
@@ -81,7 +85,14 @@ const StudentList = ({ variant = "page", selectedId = null, onSelect, onVisibleC
     if (next !== sort) setSortDirection("asc");
     setSort(next);
   };
-  const [activityView, setActivityView] = useState<ActivityView>("all");
+  const [activityView, setActivityView] = useState<ActivityView>(DEFAULT_ACTIVITY_VIEW);
+  const [chaseExpanded, setChaseExpanded] = useState<ReadonlySet<ChaseGroup>>(new Set());
+  const toggleChaseGroup = (group: ChaseGroup) =>
+    setChaseExpanded((current) => {
+      const next = new Set(current);
+      if (!next.delete(group)) next.add(group);
+      return next;
+    });
   const [showGone, setShowGone] = useState(false);
   const [hydratedClassroomId, setHydratedClassroomId] = useState<number | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -191,19 +202,30 @@ const StudentList = ({ variant = "page", selectedId = null, onSelect, onVisibleC
     return groups;
   }, [students]);
 
+  const chaseGroups = useMemo(() => groupChase(students), [students]);
+  const chaseCount = chaseGroups.renewal.length + chaseGroups.lastOne.length + chaseGroups.idle.length;
+
+  // 「要追的」分頁不走下面的 sections；有搜尋字時整個分頁隱藏，一律當搜尋結果。
+  const showChase = !isSearching && activityView === "chase";
+
   const sections = useMemo(() => {
     if (isSearching) return [{ key: "search" as const, students }];
-    const keys = activityView === "all" ? ACTIVITY_ORDER : [activityView];
+    if (activityView === "chase") return [];
+    const keys = activityView === "all" ? ACTIVITY_ORDER : ["active" as const];
     return keys.map((key) => ({ key, students: byActivity[key] }));
   }, [isSearching, students, activityView, byActivity]);
 
   // 畫面上看得到的順序（「已離開」收起來時不算），↑↓ 換人用。
   const visibleStudents = useMemo(
     () =>
-      sections.flatMap((section) =>
+      showChase
+        ? (["renewal", "lastOne", "idle"] as const).flatMap((group) =>
+            chaseExpanded.has(group) ? chaseGroups[group] : chaseGroups[group].slice(0, CHASE_PREVIEW)
+          )
+        : sections.flatMap((section) =>
         section.key === "gone" && activityView === "all" && !showGone ? [] : section.students
       ),
-    [sections, activityView, showGone]
+    [showChase, chaseGroups, chaseExpanded, sections, activityView, showGone]
   );
 
   // table 鍵盤操作：/ 聚焦搜尋；抽屜開著時 ↑↓ 換人（Esc 關抽屜由 SideSheet 處理）
@@ -329,10 +351,10 @@ const StudentList = ({ variant = "page", selectedId = null, onSelect, onVisibleC
     <EmptyState kind="page" pose="wave" title="還沒有學生" description="建立學生後就可以開始上課" />
   );
 
-  const activityCounts: Record<StudentActivity, number> = {
+  const activityCounts: Record<ActivityView, number> = {
+    chase: chaseCount,
     active: byActivity.active.length,
-    idle: byActivity.idle.length,
-    gone: byActivity.gone.length,
+    all: students.length,
   };
 
   const currentSort = SORT_OPTIONS.find((option) => option.value === sort);
@@ -342,6 +364,16 @@ const StudentList = ({ variant = "page", selectedId = null, onSelect, onVisibleC
     <StudentTableSkeleton />
   ) : students.length === 0 ? (
     emptyState
+  ) : showChase ? (
+    <div data-student-list>
+      <ChaseList
+        groups={chaseGroups}
+        expanded={chaseExpanded}
+        onToggleGroup={toggleChaseGroup}
+        selectedId={selectedId}
+        onSelect={isTable ? onSelect : undefined}
+      />
+    </div>
   ) : (
     <div data-student-list className="flex flex-col gap-7 lg:gap-9">
       {sections.map((section, index) => {
@@ -461,7 +493,7 @@ const StudentList = ({ variant = "page", selectedId = null, onSelect, onVisibleC
             <ActivityInfoTip className="order-last ml-auto text-ink-3 hover:bg-primary-50 hover:text-ink lg:order-none lg:ml-0" />
           )}
           <span aria-hidden="true" className="hidden lg:block lg:flex-1" />
-          <div className="-ml-2 flex min-w-0 flex-wrap items-center gap-x-1 lg:ml-0 lg:justify-end">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 py-1 lg:justify-end">
             {lessonOptions.length > 0 && (
               <Select
                 size="plain"
@@ -482,8 +514,8 @@ const StudentList = ({ variant = "page", selectedId = null, onSelect, onVisibleC
                 aria-pressed={renewalActive}
                 onClick={toggleRenewal}
                 className={cn(
-                  "h-11 gap-1.5 px-2 font-medium text-ink-2 hover:bg-primary-50",
-                  renewalActive && "bg-primary-50 font-semibold text-primary-800"
+                  "h-10 gap-1.5 rounded-full bg-fill px-3.5 font-medium text-ink hover:bg-fill-2 lg:h-9",
+                  renewalActive && "bg-primary-100 font-semibold text-primary-900 hover:bg-primary-200"
                 )}
               >
                 {renewalActive && <Check className="size-4" aria-hidden="true" />}
@@ -511,7 +543,7 @@ const StudentList = ({ variant = "page", selectedId = null, onSelect, onVisibleC
                     size="sm"
                     onClick={() => setSortDirection(sortDirection === "desc" ? "asc" : "desc")}
                     aria-label={`排序方向：${directionLabel}，按一下反過來`}
-                    className="h-11 gap-1 px-2 font-medium text-ink-2 hover:bg-primary-50"
+                    className="h-10 gap-1.5 rounded-full bg-fill px-3.5 font-medium text-ink hover:bg-fill-2 lg:h-9"
                   >
                     {sortDirection === "desc" ? (
                       <ArrowDown className="size-4" aria-hidden="true" />
@@ -527,8 +559,8 @@ const StudentList = ({ variant = "page", selectedId = null, onSelect, onVisibleC
                   size="sm"
                   onClick={() => setDrawerOpen(true)}
                   className={cn(
-                    "h-11 gap-1.5 px-2 font-medium text-ink-2 hover:bg-primary-50",
-                    drawerActiveCount > 0 && "font-semibold text-primary-800"
+                    "h-10 gap-1.5 rounded-full bg-fill px-3.5 font-medium text-ink hover:bg-fill-2 lg:h-9",
+                    drawerActiveCount > 0 && "bg-primary-100 font-semibold text-primary-900 hover:bg-primary-200"
                   )}
                 >
                   <SlidersHorizontal className="size-4" aria-hidden="true" />

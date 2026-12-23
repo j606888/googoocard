@@ -1,24 +1,24 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { ChevronRight, Sheet } from "lucide-react";
 import Navbar from "@/features/Navbar";
-import Drawer from "@/components/Drawer";
 import IncomeCalendar from "@/features/income/IncomeCalendar";
-import UnpaidTab from "@/features/income/UnpaidTab";
-import { useGetUnpaidStudentCardsQuery } from "@/store/slices/students";
+import { useGetTodosQuery } from "@/store/slices/todos";
 import { useLocations } from "@/hooks/useLocations";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 
 const IncomePage = () => {
-  const [unpaidOpen, setUnpaidOpen] = useState(false);
-  const { data: unpaidCards } = useGetUnpaidStudentCardsQuery();
+  // 還沒收的錢（課卡＋單堂＋整期）跟收款頁、鈴鐺同一份；明細在 /payments。
+  const { data: todos } = useGetTodosQuery("all", { refetchOnFocus: true });
   const { locations } = useLocations();
   const isAdmin = useIsAdmin();
   const books = isAdmin ? locations.filter((l) => l.hasBook) : [];
-  const unpaidCount = unpaidCards?.length ?? 0;
-  const unpaidTotal = unpaidCards?.reduce((sum, card) => sum + card.finalPrice, 0) ?? 0;
+  const unpaid = [
+    ...(todos?.unpaidCards ?? []).map((c) => c.finalPrice),
+    ...(todos?.unpaidDropIns ?? []).map((d) => d.amount),
+    ...(todos?.unpaidEnrollments ?? []).map((e) => e.price),
+  ];
 
   return (
     <>
@@ -39,22 +39,8 @@ const IncomePage = () => {
             ))}
           </div>
         )}
-        <IncomeCalendar
-          unpaidCount={unpaidCount}
-          unpaidTotal={unpaidTotal}
-          onOpenUnpaid={() => setUnpaidOpen(true)}
-        />
+        <IncomeCalendar unpaidCount={unpaid.length} unpaidTotal={unpaid.reduce((sum, n) => sum + n, 0)} />
       </div>
-
-      <Drawer
-        open={unpaidOpen}
-        onClose={() => setUnpaidOpen(false)}
-        onSubmit={() => setUnpaidOpen(false)}
-        title="未付款課卡"
-        submitText="關閉"
-      >
-        <UnpaidTab />
-      </Drawer>
     </>
   );
 };

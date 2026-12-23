@@ -234,18 +234,23 @@ Classroom（頂層容器，所有實體都屬於一間教室）
 - **頁首**：問候語（依瀏覽器時刻）＋名字、角色（`roleLabel`）、「今天教 N 堂」（`GET /api/me/lessons`，上完的也算；沒連老師資料的成員不顯示）、下一堂課的分部（資料裡沒有「這個人屬於哪個分部」，所以用主角那堂的；沒課就不顯示）。日期與問候語**掛上之後才算**——伺服器在 UTC，SSR 算出來會跟台北差一天。
 - **主角卡**（`buildToday()`）：有自己的課（教的＋協助的）就只看自己的，沒有才看全教室。上課中還沒點名的 → 不然下一堂。**只有今天的課才給「開始點名」**，別天的只帶去課程頁（點錯日期在 production 出過兩次，見「老師會被帶到哪一個時段」）。資料同課程列表的 `GET /api/lessons/agenda`，這支為此多回 `selfCheckInCount`、`lesson.groupId`、`lesson.termNumber`（第幾期，伺服器照 `termNumbers()` 同一套排法算——今天頁不該為了期數去撈全教室的課）。
 - **這堂的準備**（2026-11-26，`prepParts()`）：主角卡右邊那行寫「整期 6 · 預計會來 3 · 體驗 2 · 已自助簽到 4」，只列有數字的，全是 0 才退回「名單 N 位學生」。`GET /api/lessons/agenda` 的時段為此多回 `bookingCount`（`PeriodBooking`）、`enrolledCount`（`LessonEnrollment`）、`trialCount`（體驗名單上已登記還沒上的，同 `getTrialRoster()` 的 registered）。
-- **誰看到什麼**（2026-11-26）：不照角色名稱切（老師／小幫手／管理員權限幾乎一樣，管理員也會教課），照「今天要做的事」疊區塊：
+- **誰看到什麼**（2026-12-23，每日營運改版 S4，設計稿 Role1–3；取代 2026-11-26「照今天要做的事疊區塊」那一版）：照身分排，`todayRole()`——負責人／管理員＝`admin`、小幫手＝`assistant`、其餘＝`teacher`。**權限沒有變**（小幫手別頁照樣看得到金額），只是今天頁不放。待處理只抓一個範圍：管理員 `scope=all`，其他人 `scope=mine`。
 
-  | 區塊 | 誰看得到 | 內容 |
-  |---|---|---|
-  | 待處理 | 有自己的課的人 | 我的課還沒點名的（`view.overdue`）＋我的課範圍的待處理（`GET /api/todos?scope=mine`）：未付款、點名沒課卡、已經沒卡、體驗後還沒買卡 |
-  | 下課要收的錢 | 同上（小幫手排在待處理前面，`collectFirst`） | `collectToday()`：我的課範圍的未付款裡屬於今天的——單堂＝今天的時段；課卡＝今天買的或今天被扣過（`unpaidCards[].usedIn`）；整期＝那門課今天有上。課卡與整期就地開 `ConfirmPaymentDrawer`，單堂帶去點名結果頁（那裡可以改價） |
-  | 全教室 | 管理員（`isAdminRole`） | 今天每一堂與點名狀態（`view.allToday`：已點名／上課中／還沒點名／還沒開始；議程 API 為此多帶今天已上完點過名的時段）、全教室還沒點名的（`view.allOverdue`）、全教室的未付款與點名沒課卡 |
-  | 追蹤 | 管理員 | 全教室的提醒類：已經沒卡、體驗後還沒買卡、可能重複、LINE 自助認領 |
+  | 區塊 | 管理員 | 老師 | 小幫手 | 內容 |
+  |---|---|---|---|---|
+  | 主角卡 | ✓ | ✓ | ✓ | 今天的課：「點名（N 人已簽到）」；別天的課：「登記會來的人」（`PeriodBookingDrawer`，登記這一堂的預計會來）＋「看這門課」。老師／管理員多一段「$X · N 人下課要付」（`periodDue()`：那堂的未付單堂、在那堂扣過的未付卡、那門課的未付整期） |
+  | 錢收齊了嗎／要收的錢 | ✓ | ✓ | — | `moneyRows()`：收款頁的兩組（`unpaidGroups()`）各濃縮成一列「今天下課要收」「之前欠的 · N 人 · 最久 N 天」，整列去 `/payments`。**今天頁不再就地開確認收款抽屜** |
+  | 今天的課（全教室） | ✓ | — | — | `view.allToday` 每一堂與點名狀態 |
+  | 還要處理 | 全教室 | 我的課 | 只有補點名 | 「N 堂還沒點名」→ 補點名 queue；「N 筆上了課沒扣卡」→ `/payments/bind-cards`；「已經沒卡」原地展開；體驗後沒買卡／可能重複／LINE 認領仍開鈴鐺。未付款那一列不在這裡（錢用上一區講） |
+  | 這個月 | 收到 $X → `/payments?tab=confirmed`（`GET /api/payments/confirmed`） | 我的薪資 $X → `/teachers/[id]?tab=pay`（`GET /api/income/month` ＋ `payRows()` 挑自己那列，只算點過名的；這個月還沒有就不顯示） | — | |
+  | 常用 | ✓ | ✓ | — | 新增學生（`/students?new=1`，`NewStudent` 看到就直接開表單）、收款、開新課、月曆（`/lessons?view=month`） |
 
-  管理員自己沒有課時主角卡已經在看全教室，「待處理」那一區跟全教室重複所以不列。桌面兩欄：管理員左邊是自己的、右邊是全教室；其他人把手上的區塊左右分開。
+  舊的「下課要收的錢」逐筆清單（`collectToday()`、`collectFirst`）、「全教室」「追蹤」兩區都拿掉了。頁尾一行說明：老師「只列你教的課…」、小幫手「點完名就沒事了…」。桌面兩欄：左邊要動手的（錢、還要處理），右邊看的（今天的課、這個月、常用）。
+- **管理員自己接下來沒課**：`buildToday(…, wholeClassroom = true)` 把主角改成全教室的下一堂（以前自己只剩沒點名的舊課時會寫「7 天內沒有要上的課」，其實隔天教室有課）。
+- **一週課表條**（設計稿 Ops1，`weekStrip()`）：今天（照目前範圍）沒課時，主角卡上方一條週日到週六每天幾堂，`GET /api/lessons/week`；管理員看全教室，其他人只算自己的課。整條連到課程列表。
+- **剛簽到**（設計稿 Ops2，`recentCheckIns()`）：主角那堂上課中、還沒點名時，列最近用 LINE 自己簽到的 3 位（怎麼付、未付多少、幾點）。出席 `GET …/attendance` 為此多回 `checkedInAt`（＝`AttendanceRecord.createdAt`）。小幫手不顯示「未付 $X」。
 - **平常有課、今天還沒開**（2026-12-20，`UsualLessonCard.tsx`，`GET /api/lessons/usual-today`）：主角卡上方一張淡黃卡，每堂「開這堂」→ Drawer（時間、分部、老師小幫手、收的卡都照上次；「只開今天這堂／之後每週X都開」）→「開課，開始點名」開完直接到點名頁。兩堂以上多「N 堂都開」（只開今天、不跳頁）；「今天不上課」先確認，再建停課 `ScheduleEvent`（同舞種＋分部併一筆，標題寫課名——學生在 LINE 課表會看到）。管理員看全教室，其他人只看自己教的、當小幫手的課。有這張卡時，空的「接下來沒有排課」主角卡不顯示。規則見下面「一鍵照上次開課」。
-- **待處理的每一列**（`todoRows()`）：一種一列、帶 `tab`（要處理／提醒）；點下去 `openTodoBell({ scope, tab })`（`src/features/TodoBell.tsx`）發一個 window 事件，畫面上看得到的那顆鈴鐺打開並停在同一個範圍（側欄與手機頁首各掛一顆，用 `offsetParent` 分辨）。App 裡鈴鐺是隱藏的，沒人接就 `postMessage('app:todos')` 交給原生待處理頁（原生頁是全教室）。
+- **待處理的每一列**（`todoRows()`）：一種一列、帶 `tab`（要處理／提醒）；除了上表另有去處的，點下去 `openTodoBell({ scope, tab })`（`src/features/TodoBell.tsx`）發一個 window 事件，畫面上看得到的那顆鈴鐺打開並停在同一個範圍（側欄與手機頁首各掛一顆，用 `offsetParent` 分辨）。App 裡鈴鐺是隱藏的，沒人接就 `postMessage('app:todos')` 交給原生待處理頁（原生頁是全教室）。
 - **「最近上過」已移除**（2026-11-26，使用者：從來不看）：`GET /api/lessons/recent`、`src/service/recentPeriods.ts` 一起刪掉；點名紀錄從課程頁進。
 - **導向守門**：以前寫在 `Navbar` 裡的「沒登入 → `/login`、沒教室 → `/onboarding`」抽成 `src/hooks/useClassroomGuard.ts`，今天頁不掛 `Navbar` 也一樣有。
 - **品牌層**：`globals.css` 多一組 `accent-*`（奇異鳥的珊瑚橘）＝「現在／今天／要注意」；`accent-500` 只當底色，文字用 900/950 配 50/100。課的色塊是 `src/components/DanceStyleTile.tsx`（舞種色＋`seriesInitials()` 的兩個字母）。
@@ -474,7 +479,7 @@ webhook（`src/app/api/line/webhook/route.ts`）只驗簽章，每個事件交�
 - **欄位**：`kind`（`src/lib/scheduleEvents.ts` 的 `SCHEDULE_EVENT_KINDS`：`trial | practice | party | closed | event | notice`）、`title`（null = 類型名稱；沒標題的停課顯示「Zouk 停課」）、`startDate`／`endDate`（台北日、`@db.Date`、含頭尾，單日事件兩個一樣，最多 62 天）、`startTime`／`endTime`（台北 `"HH:mm"`，null = 全天）、`danceStyleId`／`locationId`（null = 全部舞種／分部——篩選時不限的事件在每個篩選下都顯示，`eventMatchesFilter`）、`note`、`url`（只收 http/https）。
 - **停課永遠是全天**（伺服器丟掉時間）。停課**自己不刪任何東西**：新增／修改後回 `conflicts`＝那幾天還排著的同舞種（分部）課程時段（`closedConflicts()`，手動結束的課不算），老師端抽屜列出來讓老師一個個刪（走既有的刪時段 API，有出席紀錄的刪不掉、請他到課程頁處理）。這樣學生月曆上不會同時有「停課」和那堂課。
 - **讀寫只走 `src/service/scheduleEvents.ts`**（舞種／分部要是這間教室的、日期區間檢查都在 `normalize()`），路由、LIFF、LINE bot、之後的 MCP 共用。老師端 API：`GET /api/schedule-events?from=&to=`、`POST`、`PATCH /[id]`（省略＝不變、null＝清掉；只改單日事件的開始日，結束日跟著移）、`DELETE /[id]`——每個成員都能改，不分角色。
-- **顯示**：老師行事曆（`/calendar`）月曆格在舞種點後面畫類型小圖示、當日清單事件在課程上面，點了編輯，頁首「＋ 課表事件」新增；LIFF 課表不用圖示、直接寫字（見上面 `/liff/schedule`）；LINE「課表」carousel 把事件和時段依時間排在一起（全天的在最上、停課最先），只有事件的日子也有一張卡、超過 8 列寫「還有 N 項」。圖示與顏色在 `src/features/scheduleEvents/eventKindMeta.tsx`（停課用 danger 色）。
+- **顯示**：老師月曆（課程頁的「月曆」看法，`/lessons?view=month`；`/calendar` 只轉址）月曆格在舞種點後面畫類型小圖示、當日清單事件在課程上面，點了編輯，頁首「＋ 課表事件」新增；LIFF 課表不用圖示、直接寫字（見上面 `/liff/schedule`）；LINE「課表」carousel 把事件和時段依時間排在一起（全天的在最上、停課最先），只有事件的日子也有一張卡、超過 8 列寫「還有 N 項」。圖示與顏色在 `src/features/scheduleEvents/eventKindMeta.tsx`（停課用 danger 色）。
 
 ### 每月課表海報（`SchedulePoster`，2026-12）
 
@@ -528,6 +533,28 @@ webhook（`src/app/api/line/webhook/route.ts`）只驗簽章，每個事件交�
   （`DropInCharge.paidAt`），併成「收款人 × 方式」一列一筆，另回 `collectedTotal`／`collectedCount`。
   2026-11 以前只算課卡，收單堂現金的人跟畫面對不起來。這個數字是**整間教室那一天**的實收，不是這堂課的；
   跟旁邊的「這堂收入」（出席的人各扣一堂的價值）是兩回事，完成頁有一行說明。
+
+### 收款頁、補卡頁（2026-12，每日營運改版 S3）
+
+未付的錢原本散在鈴鐺、點名列、收入頁抽屜三處（盤點 B9），收成兩頁（`src/features/payments/`）：
+
+- **`/payments` 收款**（設計稿 Ops9）：分頁「還沒付／已確認」，`?tab=confirmed` 直接開後者。
+  - 還沒付：課卡＋單堂＋整期排在一起，資料就是全教室的 `getTodos()`（`unpaidCards / unpaidDropIns / unpaidEnrollments`），不另寫查詢。
+    `unpaidGroups()`（`payments.ts`，純函式有測試）分成「今天下課要收」（今天買的／今天被扣過的未付卡、今天那堂的單堂、今天報的整期）
+    和「之前欠的」（標欠幾天，超過 7 天標紅）。
+  - 已確認：`GET /api/payments/confirmed?month=YYYY-MM`（`src/service/payments.ts`）列那個月（依 `paidAt`，台北時間）確認收款的每一筆＋
+    「錢在誰手上」（依收款人加總，現金／轉帳各幾筆）。$0 的、轉換／轉讓來的卡不列（同下課對帳）。
+  - 導覽列把 `/payments` 算在「收入」底下（`isNavActive()`，`navConfig.ts`）；收入頁的「N 筆還沒收」四個分頁都顯示、連到這裡
+    （原本的未付抽屜 `UnpaidTab` 已移除）。
+- **確認收款抽屜**（Ops10，`ConfirmPaymentDrawer`）：課卡、單堂、整期共用一張——大金額、現金／轉帳（轉帳才有末五碼）、錢在誰手上
+  （成員 ≤3 人是一排按鈕，再多用下拉；只有一個人就不問）。**金額只有單堂、整期能改**：單堂帶 `amount` 給既有的 confirm-payment，
+  整期先 `PATCH /api/lesson-enrollments/[id]` 改價再確認（價錢記在報名上）。課卡的價錢是買的時候定的，不在這裡改。
+  設計稿上的 LINE Pay 不做（2026-12-20 定案）。今天頁、鈴鐺的單堂未付也改成就地開這張，不用再跳去點名結果頁。
+- **`/payments/bind-cards` 補卡**（Ops7）：列 `unboundAttendance`。每筆用出席 API 已經算好的 `recommendedStudentCardId`
+  （照資格與優先順序挑的，剩的堂數要夠扣）當建議 →「扣 進階6堂 · 剩 6 → 5」一鍵（走既有的 consume）；有好幾張再多一個「選擇一張使用」。
+  沒有能用的卡就是點名結果頁那一套 `PendingRecordAction`（買卡並使用／單堂），課程有開放單堂時多一個「這堂不收」
+  （= 單堂 $0、已付，先跳確認）。**建議卡沒有另寫 server 查詢**——跟點名結果頁用同一份判斷，才不會兩邊不一致。
+- 沒做（刻意）：收入頁上半照 Ops6 重排。收入頁 2026-12-22 才改成「三本日曆」，「錢在誰手上」課卡分頁已經有；這次只換未付的入口。
 
 ## 合併學員
 
@@ -766,9 +793,9 @@ build 設定」沒有實證，不值得為一個還沒要開的功能冒險。
 鈴鐺右上可切「我的課／全教室」，管理員預設全教室、老師與小幫手預設我的課，數字跟著目前的範圍；今天頁的列點下去用 `openTodoBell({ scope, tab })` 停在同一個範圍。
 **推播 badge、`countTodos()`、App 的原生待處理頁不分範圍，一律全教室**（省略 `scope`）。
 
-鈴鐺分「要處理／提醒」兩頁。要處理的兩類**就地處理**，不用回課程頁：「補卡」開 `BindAttendanceCardDialog`
-（跟點名完成頁的「未綁定課卡學生」同一套 `PendingRecordAction`，`ExpandableAction inline` 攤開）、
-「確認收款」開 `ConfirmPaymentDrawer`。兩個對話框都掛在 Popover 外面（Popover 一被點到外面就關，掛在裡面會連對話框一起卸載）。
+鈴鐺分「要處理／提醒」兩頁。未付的（課卡、單堂、整期）**就地**開 `ConfirmPaymentDrawer` 確認收款
+（掛在 Popover 外面——Popover 一被點到外面就關，掛在裡面會連對話框一起卸載）；「補卡」連到補卡頁
+`/payments/bind-cards`（2026-12 起，原本的 `BindAttendanceCardDialog` 已移除）。上面兩格摘要點下去是補卡頁、收款頁。
 
 老師自己在後台建未付款卡、點名時沒卡，當下**不推**（人就在現場），但會出現在待處理，那堂下課時還沒處理也會算進下課結帳。
 
@@ -1045,6 +1072,25 @@ JWT 帶著 `classroomId`、活 30 天、而且無法撤銷。只信 JWT 的話�
 手機老師端是 課卡／出席／動態／資料 四個分頁（「資料」就是桌面的側欄）；公開頁、LIFF 仍是舊的「概要／課卡／出席／動態」分頁。
 
 排序有四種（`SORT_OPTIONS`，`studentFilters.ts`）：姓名／編號／剩餘堂數（少到多）／最近上課（久到近），每種都可以切正序／倒序（`SortMenu` 底下的 `SortDirectionToggle`，篩選抽屜也有一份；倒序只反轉主要欄位，同分仍依姓名正序；換排序欄位會回到正序）。排序欄位與方向存在 localStorage（`student-sort:<classroomId>`、`student-sort-dir:<classroomId>`；沒存過預設依編號）。**一律在前端排**——列表沒有分頁，而且後兩者不是 DB 單一欄位排得出來的。`GET /api/students` 為此多回 `lastAttendAt` / `lastAttendLessonName`（巢狀 `take: 1`，靠 `AttendanceRecord @@index([studentId])`）。「最近上課」= 最近一次出席**那堂課的上課時間**（`lessonPeriod.startTime`），不是點名時間；學生自助簽到、尚未定案的也算。三個出口（名單、學生詳情、LIFF／分享頁）共用 `src/service/studentDetail.ts` 的 `lastAttendanceQuery` / `toLastAttendance`，別再各寫一份。
+
+### 學生頁：要追的（2026-12-23，每日營運改版 S5）
+
+學生名單上方三個分頁：**要追的**（預設）／**在上課**／**全部**（`ActivityView`，`StudentList/studentFilters.ts`）。有搜尋字時不分頁。分頁記在 localStorage `student-tab:<classroomId>`（舊 key `student-activity:` 不沿用——裡面的「全部」是自動存的預設，沿用的話沒人看得到新預設），`parseActivityView()` 遇到不認得的值一律退回「要追的」。
+
+「要追的」分三組，一個人只出現在最前面符合的那一組（`chaseGroupOf` / `groupChase`，純函式，有單元測試）：
+1. 沒卡了還在上課：有系統標籤 Needs Renewal，且 `ACTIVE_DAYS`（30）天內有出席（從沒來過的不算）。
+2. 快用完：沒過期的卡合計剛好剩 1 堂。
+3. 有卡，一個月沒來：`activityOf() === "idle"`。
+
+畫面（`StudentList/ChaseList.tsx`，手機和電腦同一份）：每組小標題＋人數，先列 3 人，其餘「看全部 N 人」。每列的動作：賣卡（`BuyCardDialog`）、收錢（名單帶的未過期卡裡有未付款時，開 `ConfirmPaymentDrawer`，多張先收最早那張）、已綁 LINE 的人「複製提醒」（`chaseReminderText`，依組別換句子）、未綁 LINE 的人「未綁 LINE」標籤＋「複製邀請」（`LineInvites/useCopyLineInvite.ts`，跟邀請清單頁同一套；盤點 F2）。有未付款時改成「收錢」加 ⋯（賣卡、複製收進 ⋯），一列最多兩個控制項。三組都沒人顯示「沒有要追的人」。
+「全部」分頁維持在上課／有卡沒來／已離開三區，已離開預設收合在最下面。
+
+## 導覽與全站搜尋（2026-12-23，全站優化 1-8）
+
+- **行事曆併進課程頁**（盤點 D1）：課程頁的看法變成「週曆／月曆／列表」，「月曆」就是原本的行事曆（`features/calendar/CalendarView.tsx`，`next/dynamic` 點到才載入）——課、課表事件、每月課表海報都在這裡。`/calendar` 只剩轉址到 `/lessons?view=month`（書籤、App「教室」分頁的連結照樣能用）；`?view=` 只決定這一次看哪個，不改掉裝置上記住的看法。側欄剩 7 項、手機「更多」剩課卡／老師兩格。月曆有自己的舞種篩選，課程頁的「我的課／分部」在月曆看法不顯示；還沒點名的提醒只留課程頁上面那條 `OverdueNotice`（月曆原本自己的那條和右欄清單拿掉了）。
+- **月曆上直接排課**（盤點 C4）：選到的那天標題右邊「＋排課」（旁邊是「＋事件」）→ `features/calendar/AddPeriodDrawer.tsx`：選一門開課中的課、時間預設沿用那門課上一堂的，用既有的 `POST /api/lessons/[id]/periods`。整期課已排滿（時段數 = `termSessions`）的選項停用。
+- **手機底欄五格常駐顯示文字**（盤點 D3，`features/nav/BottomNav.tsx`）：圖示在上、小字在下，目前那格是深綠底。
+- **全站搜尋**（盤點 F4）：⌘K／Ctrl+K、側欄的「搜尋」列、手機頁首的放大鏡（`Navbar` 沒有自己 `actions` 的頁面＋今天頁；課程列表保留它自己的課程搜尋）都打開 `features/search/GlobalSearch.tsx`（整個老師端只在 `app/(main)/layout.tsx` 掛一個，用 `openGlobalSearch()` 叫它）。`GET /api/search?q=`（`src/service/search.ts`）只找目前教室：學生名字（封存的排後面，最多 8）、課名（開課中的排前面，最多 6）、卡號（輸入符合 `parseCardSerial` 才查）。結果 ↑↓／Enter 選，學生和卡跳學生頁、課跳課程頁。
 
 ## 測試
 

@@ -167,6 +167,8 @@ export async function GET(
       studentAvatarUrl: record.student.avatarUrl,
       studentName: record.student.name,
       source: record.source,
+      // 今天頁「剛簽到」照這個排（自助簽到就是學生按下去的時間）。
+      checkedInAt: record.createdAt,
       studentNote: record.studentNote,
       sessionsUsed: record.sessionsUsed,
       ...studentCardData,

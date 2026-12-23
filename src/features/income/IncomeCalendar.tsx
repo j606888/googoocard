@@ -46,11 +46,10 @@ const groupByDate = <T extends { date: string }>(rows: T[]) => {
 export default function IncomeCalendar({
   unpaidCount,
   unpaidTotal,
-  onOpenUnpaid,
 }: {
+  /** 還沒收的錢（課卡＋單堂＋整期）：筆數與總額，點下去到收款頁。 */
   unpaidCount: number;
   unpaidTotal: number;
-  onOpenUnpaid: () => void;
 }) {
   const { locations } = useLocations();
   const isAdmin = useIsAdmin();
@@ -214,17 +213,21 @@ export default function IncomeCalendar({
         )}
       </div>
 
-      {tab === "card" && (unpaidCount > 0 || behalf.length > 0) && (
+      {/* 還沒收的錢四個分頁都提醒（明細在收款頁）；代收轉交只跟課卡有關。 */}
+      {(unpaidCount > 0 || (tab === "card" && behalf.length > 0)) && (
         <div className="-mx-3 -mt-2 mb-1 flex flex-wrap">
-          {behalf.length > 0 && (
+          {tab === "card" && behalf.length > 0 && (
             <NoticeButton onClick={() => setHandoverOpen(true)}>
               {behalf.length} 張代收還沒轉交，共 ${formatMoney(sumBy(behalf, (c) => c.finalPrice))}
             </NoticeButton>
           )}
           {unpaidCount > 0 && (
-            <NoticeButton onClick={onOpenUnpaid}>
-              {unpaidCount} 張課卡還沒收款，共 ${formatMoney(unpaidTotal)}
-            </NoticeButton>
+            <Link href="/payments" className={NOTICE_CLASS}>
+              <span className="tabular-nums">
+                {unpaidCount} 筆還沒收，共 ${formatMoney(unpaidTotal)}
+              </span>
+              <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
+            </Link>
           )}
         </div>
       )}
@@ -285,12 +288,11 @@ export default function IncomeCalendar({
   );
 }
 
+const NOTICE_CLASS =
+  "flex min-h-11 cursor-pointer items-center gap-1 rounded-xl px-3 text-left text-[15px] font-semibold text-warning-800 outline-none hover:bg-neutral-100 focus-visible:ring-[3px] focus-visible:ring-primary-300";
+
 const NoticeButton = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    className="flex min-h-11 cursor-pointer items-center gap-1 rounded-xl px-3 text-left text-[15px] font-semibold text-warning-800 outline-none hover:bg-neutral-100 focus-visible:ring-[3px] focus-visible:ring-primary-300"
-  >
+  <button type="button" onClick={onClick} className={NOTICE_CLASS}>
     <span className="tabular-nums">{children}</span>
     <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
   </button>

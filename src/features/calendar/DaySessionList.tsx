@@ -23,6 +23,8 @@ interface DaySessionListProps {
   events: ScheduleEvent[];
   loading?: boolean;
   onAddEvent: () => void;
+  /** 「＋排課」：在這天幫一門開課中的課排一堂。 */
+  onAddPeriod: () => void;
   onEditEvent: (event: ScheduleEvent) => void;
 }
 
@@ -44,7 +46,7 @@ const StateText = ({ p, state }: { p: CalendarPeriod; state: SessionState }) =>
  * 選到的那天：標題＋細線清單。課表事件在上（點了編輯），課程一堂一列（時間、舞種點、課名，
  * 下面一行分部 · 老師）。
  */
-const DaySessionList = ({ day, periods, events, loading, onAddEvent, onEditEvent }: DaySessionListProps) => {
+const DaySessionList = ({ day, periods, events, loading, onAddEvent, onAddPeriod, onEditEvent }: DaySessionListProps) => {
   const now = new Date();
   const { byId } = useDanceStyles();
 
@@ -58,10 +60,16 @@ const DaySessionList = ({ day, periods, events, loading, onAddEvent, onEditEvent
         {!loading && periods.length > 0 && (
           <span className="text-[13px] tabular-nums text-ink-3">{periods.length} 堂</span>
         )}
-        <Button variant="link" onClick={onAddEvent} className="ml-auto min-h-9 text-[13px] font-semibold">
-          <Plus className="size-3.5" aria-hidden />
-          事件
-        </Button>
+        <span className="ml-auto flex items-center gap-3">
+          <Button variant="link" onClick={onAddPeriod} className="min-h-9 text-[13px] font-semibold">
+            <Plus className="size-3.5" aria-hidden />
+            排課
+          </Button>
+          <Button variant="link" onClick={onAddEvent} className="min-h-9 text-[13px] font-semibold">
+            <Plus className="size-3.5" aria-hidden />
+            事件
+          </Button>
+        </span>
       </div>
 
       {!loading && events.length > 0 && (

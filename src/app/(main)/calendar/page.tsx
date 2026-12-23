@@ -1,15 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import CalendarView from "@/features/calendar/CalendarView";
-import Navbar from "@/features/Navbar";
-
-const CalendarPage = () => {
-  return (
-    <>
-      <Navbar />
-      <CalendarView />
-    </>
-  );
-};
-
-export default CalendarPage;
+// 行事曆 2026-12 併進課程頁的「月曆」。舊網址（書籤、App「教室」分頁的連結）轉過去。
+export default function CalendarPage() {
+  redirect("/lessons?view=month");
+}

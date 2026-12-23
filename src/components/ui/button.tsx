@@ -8,7 +8,9 @@ import { cn } from "@/lib/utils"
 /**
  * The one button. Five uses × three sizes:
  * - `primary` — the one main action on a screen. White text only ever sits on primary-900.
- * - `secondary` — white + primary-300 border (「複製課程」「-1 週」).
+ * - `secondary` — pale-green fill, no border (「賣卡」「複製課程」). Was white + a primary-300 outline until
+ *   2026-12-23: that border had ~1.5:1 contrast on white and read as cheap.
+ * - `tonal` — neutral grey fill: the second action next to a `secondary` (「複製邀請」).
  * - `ghost` — text-only (取消、清除篩選).
  * - `danger` — solid red, only inside a confirm dialog; `dangerSecondary` everywhere else.
  * - `link` — inline text link.
@@ -23,11 +25,12 @@ const buttonVariants = cva(
       variant: {
         primary: "bg-primary-900 text-white hover:bg-primary-700",
         secondary:
-          "bg-white text-primary-900 border-[1.5px] border-primary-300 hover:bg-primary-50",
+          "bg-primary-100 text-primary-900 hover:bg-primary-200",
+        tonal: "bg-fill text-ink font-semibold hover:bg-fill-2",
         ghost: "text-neutral-700 font-medium hover:bg-neutral-100",
         danger: "bg-danger-600 text-white hover:bg-danger-700",
         dangerSecondary:
-          "bg-white text-danger-700 border-[1.5px] border-danger-200 hover:bg-danger-50",
+          "bg-danger-50 text-danger-700 hover:bg-danger-100",
         link: "text-primary-700 font-medium underline-offset-4 hover:underline",
         text: "text-primary-800 font-semibold hover:text-primary-900 hover:bg-primary-50",
       },

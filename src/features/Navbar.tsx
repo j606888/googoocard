@@ -1,11 +1,14 @@
+import { Search } from "lucide-react";
 import { useClassroomGuard } from "@/hooks/useClassroomGuard";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import ClassroomSwitcher from "./nav/ClassroomSwitcher";
+import { openGlobalSearch } from "./search/GlobalSearch";
 import TodoBell from "./TodoBell";
 
 /**
  * `actions`: icon buttons for this page, shown left of the bell (the lessons
- * list puts its search there).
+ * list puts its own search there). Pages without any get the 全站搜尋 magnifier.
  */
 const Navbar = ({ actions }: { actions?: React.ReactNode } = {}) => {
   const { isLoading } = useClassroomGuard();
@@ -27,14 +30,20 @@ const Navbar = ({ actions }: { actions?: React.ReactNode } = {}) => {
   return (
     <div data-in-app="navbar" className="lg:hidden w-full h-15 bg-white border-b border-neutral-200 flex items-center px-5 gap-3 sticky top-0 z-10">
       <ClassroomSwitcher />
-      {actions ? (
-        <div className="ml-auto flex items-center">
-          {actions}
-          <TodoBell className="" />
-        </div>
-      ) : (
-        <TodoBell />
-      )}
+      <div className="ml-auto flex items-center">
+        {actions ?? (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="搜尋學生、課程、卡號"
+            onClick={openGlobalSearch}
+            className="text-neutral-700"
+          >
+            <Search className="size-5.5" />
+          </Button>
+        )}
+        <TodoBell className="" />
+      </div>
     </div>
   );
 };

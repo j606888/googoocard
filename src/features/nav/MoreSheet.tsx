@@ -63,7 +63,7 @@ const MoreSheet = ({ open, onClose }: MoreSheetProps) => {
             >
               <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-neutral-200" />
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 {SECONDARY_LINKS.map((link) => (
                   <Tile key={link.href} link={link} active={pathname.startsWith(link.href)} onClose={onClose} />
                 ))}

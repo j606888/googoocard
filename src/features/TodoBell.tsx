@@ -21,10 +21,12 @@ import {
   useUnbindStudentLineMutation,
 } from "@/store/slices/students";
 import { formatMoney } from "@/lib/money";
+import { dropInLabel } from "@/lib/dropInOptions";
 import { RENEWAL_EVENT, RENEWAL_STUDENTS_HREF, studentDetailHref } from "@/lib/studentNav";
 import ConfirmPaymentDrawer, { type ConfirmPaymentTarget } from "@/features/students/ConfirmPaymentDrawer";
-import BindAttendanceCardDialog, { type BindCardTarget } from "@/features/BindAttendanceCardDialog";
 import { AvatarImg } from "@/components/StudentAvatar";
+
+const BIND_CARDS_HREF = "/payments/bind-cards";
 
 /** 未付款超過這麼多天就標紅。 */
 const UNPAID_OVERDUE_DAYS = 7;
@@ -48,7 +50,8 @@ export const openTodoBell = (detail: { scope?: TodoScope; tab?: Tab } = {}): boo
 /**
  * 「待處理」（src/service/todos.ts），跟 App 的待處理分頁與推播 badge 同一份資料。
  * 分兩頁：
- *  - 要處理：點名沒課卡、買卡未付款——紅色數字只算這兩類，可以就地「補卡」「確認收款」
+ *  - 要處理：點名沒課卡、未付款（課卡／單堂／整期）——紅色數字只算這兩類；未付的就地「確認收款」，
+ *    沒課卡的去補卡頁（/payments/bind-cards），上面兩格點下去是補卡頁、收款頁（/payments）
  *  - 提醒：已經沒卡（近 7 天有來）、體驗後還沒買卡、可能重複、LINE 自助認領——只顯示灰點
  * 範圍：「我的課」（我教的＋我當小幫手的）或「全教室」，誰都能切；管理員預設全教室，
  * 老師與小幫手預設我的課。鈴鐺上的數字跟著目前的範圍。
@@ -65,7 +68,6 @@ const TodoBell = ({
   const [tab, setTab] = useState<Tab>("urgent");
   // 對話框掛在 Popover 外面：Popover 一被點到外面就會關掉，掛在裡面會連對話框一起卸載。
   const [payTarget, setPayTarget] = useState<ConfirmPaymentTarget | null>(null);
-  const [bindTarget, setBindTarget] = useState<BindCardTarget | null>(null);
   const { data: classrooms } = useGetClassroomsQuery();
   const role = classrooms?.classrooms.find((c) => c.id === classrooms.currentClassroomId)?.role;
   // 沒動過切換就照角色；role 還沒載入時先不查，免得先抓全教室再換成我的課。
@@ -218,10 +220,6 @@ const TodoBell = ({
                   todos={todos}
                   onNavigate={close}
                   onShowReminders={() => setTab("reminders")}
-                  onBind={(target) => {
-                    close();
-                    setBindTarget(target);
-                  }}
                   onPay={(target) => {
                     close();
                     setPayTarget(target);
@@ -235,7 +233,6 @@ const TodoBell = ({
         </PopoverContent>
       </Popover>
       <ConfirmPaymentDrawer target={payTarget} onClose={() => setPayTarget(null)} />
-      <BindAttendanceCardDialog target={bindTarget} onClose={() => setBindTarget(null)} />
     </>
   );
 };
@@ -249,13 +246,11 @@ const UrgentTab = ({
   todos,
   onNavigate,
   onShowReminders,
-  onBind,
   onPay,
 }: {
   todos: Todos;
   onNavigate: () => void;
   onShowReminders: () => void;
-  onBind: (target: BindCardTarget) => void;
   onPay: (target: ConfirmPaymentTarget) => void;
 }) => {
   // 舊版 API（App 還沒更新時）沒有 unpaidDropIns。
@@ -275,6 +270,8 @@ const UrgentTab = ({
       ) : (
         <div className="grid grid-cols-2 gap-2 px-3 pb-2">
           <SummaryTile
+            href={BIND_CARDS_HREF}
+            onNavigate={onNavigate}
             tone="danger"
             title="點名沒課卡"
             value={todos.unboundAttendance.length}
@@ -282,6 +279,8 @@ const UrgentTab = ({
             hint="這幾堂沒扣到"
           />
           <SummaryTile
+            href="/payments"
+            onNavigate={onNavigate}
             tone="warning"
             title="未付款"
             value={todos.unpaidCards.length + unpaidDropIns.length + unpaidEnrollments.length}
@@ -305,20 +304,10 @@ const UrgentTab = ({
               </span>
             }
             action={
-              <Button
-                size="sm"
-                onClick={() =>
-                  onBind({
-                    lessonId: item.lessonId,
-                    lessonPeriodId: item.lessonPeriodId,
-                    lessonName: item.lessonName,
-                    lessonPeriodStartTime: item.lessonPeriodStartTime,
-                    studentId: item.student.id,
-                    studentName: item.student.name,
-                  })
-                }
-              >
-                補卡
+              <Button asChild size="sm">
+                <Link href={BIND_CARDS_HREF} onClick={onNavigate}>
+                  補卡
+                </Link>
               </Button>
             }
           />
@@ -392,7 +381,26 @@ const UrgentTab = ({
               </span>
             }
             action={
-              <span className="text-sm font-semibold text-neutral-900">${formatMoney(item.amount)}</span>
+              <div className="flex flex-col items-end gap-1">
+                <span className="text-sm font-semibold text-neutral-900">${formatMoney(item.amount)}</span>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() =>
+                    onPay({
+                      studentId: item.student.id,
+                      studentCardId: 0,
+                      dropInChargeId: item.id,
+                      studentName: item.student.name,
+                      cardName: dropInLabel(item.optionName),
+                      detail: `${formatShortDate(item.lessonPeriodStartTime)} ${item.lessonName}`,
+                      finalPrice: item.amount,
+                    })
+                  }
+                >
+                  確認收款
+                </Button>
+              </div>
             }
           />
         ))}
@@ -634,32 +642,42 @@ const CountPill = ({ tone, children }: { tone: "danger" | "neutral"; children: R
 );
 
 const SummaryTile = ({
+  href,
+  onNavigate,
   tone,
   title,
   value,
   unit,
   hint,
 }: {
+  /** 整格點下去：補卡頁／收款頁。 */
+  href: string;
+  onNavigate: () => void;
   tone: "danger" | "warning";
   title: string;
   value: number;
   unit: string;
   hint: string;
 }) => (
-  <div
-    className={`flex flex-col gap-0.5 rounded-xl border p-3 ${
+  <Link
+    href={href}
+    onClick={onNavigate}
+    className={`flex flex-col gap-0.5 rounded-xl border p-3 outline-none focus-visible:ring-[3px] focus-visible:ring-primary-300 ${
       tone === "danger"
-        ? "bg-danger-50 border-danger-200 text-danger-700"
-        : "bg-warning-100 border-warning-300 text-warning-950"
+        ? "bg-danger-50 border-danger-200 text-danger-700 hover:bg-danger-100"
+        : "bg-warning-100 border-warning-300 text-warning-950 hover:bg-warning-200"
     }`}
   >
-    <span className="text-[13px] font-medium">{title}</span>
+    <span className="flex items-center justify-between text-[13px] font-medium">
+      {title}
+      <ChevronRight aria-hidden="true" className="size-4" />
+    </span>
     <span className="text-2xl font-bold leading-tight">
       {value}
       <span className="ml-0.5 text-[13px] font-medium">{unit}</span>
     </span>
     <span className="text-xs">{hint}</span>
-  </div>
+  </Link>
 );
 
 const TodoSection = ({

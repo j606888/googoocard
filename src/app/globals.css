@@ -72,15 +72,21 @@
     --color-primary-500: #55BD95;
     --color-primary-400: #7DDAB7;
     --color-primary-300: #A7E1CB;
+    /* 淺綠實心按鈕（secondary）滑過的底色。 */
+    --color-primary-200: #C9EEDF;
     --color-primary-100: #E3F7F0;
     --color-primary-50:  #F1FAF6;
 
     /* 去框線改版（2026-11-24, ~/.claude/plans/quiet-redesign.md）：帶一點綠的墨色文字、
        細線與淺底。ink-3 是最淺的字，對白底仍 ≥4.5:1——別再用更淺的灰寫字。 */
     --color-ink:     #14302A;
-    --color-ink-2:   #4A5F58;
-    --color-ink-3:   #56675F;
-    --color-line:    #E6EEEA;
+    /* 2026-12-23 對比加深一階：ink-2／ink-3、細線都比原本深；fill 是「看得出能按」的
+       淺灰底（篩選膠囊、tonal 按鈕、中性標籤），fill-2 是它滑過的樣子。 */
+    --color-ink-2:   #33473F;
+    --color-ink-3:   #4A5F58;
+    --color-line:    #DDE6E1;
+    --color-fill:    #EAEFEC;
+    --color-fill-2:  #DAE3DE;
     --color-surface: #F6F9F7;
     --color-band:    #F3F6F5;
 
