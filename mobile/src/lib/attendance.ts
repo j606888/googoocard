@@ -43,6 +43,8 @@ export type PendingAttendance = {
   knownRecordIds: number[];
   cardChoices: Record<string, number>;
   queuedAt: string;
+  /** 連得上、但伺服器不收的次數（背景重送用）；到 MAX_FAILURES 就放棄並提醒 */
+  failures?: number;
 };
 
 const dir = () => new Directory(Paths.document, 'attendance');
@@ -84,8 +86,20 @@ export const cachedBundle = (periodId: number) => readJson<AttendanceBundle>(bun
 /** 抓最新的一包並存起來。沒網路丟 NetworkError。 */
 export async function fetchBundle(lessonId: number, periodId: number): Promise<AttendanceBundle> {
   const bundle = await api<AttendanceBundle>(`/api${attendancePath(lessonId, periodId)}/app-attendance`);
-  writeJson(bundleFile(periodId), bundle);
+  // 交回網頁的堂（點過名了、有人報整期）不留暫存：離線時留著一份點名前的舊名單只會讓人白勾
+  if (bundle.mode === 'native') writeJson(bundleFile(periodId), bundle);
+  else dropBundle(periodId);
   return bundle;
+}
+
+/** 這堂點完了：暫存的名單是點名前的樣子，丟掉。 */
+export function dropBundle(periodId: number) {
+  try {
+    const file = bundleFile(periodId);
+    if (file.exists) file.delete();
+  } catch {
+    // 刪不掉就留著，下次有網路會被新的蓋掉
+  }
 }
 
 type Agenda = { periods: { id: number; startTime: string; attendanceTakenAt: string | null; lesson: { id: number } }[] };
@@ -152,10 +166,14 @@ export type SubmitResult =
   | 'sent'
   /** 別人先點完了——這一筆不用送 */
   | 'alreadyTaken'
-  /** 沒網路、伺服器暫時有問題：留著再試 */
+  /** 連不上：留著再試 */
   | 'offline'
+  /** 連得上、但這次伺服器沒收（5xx、卡剛好被用完…）：可以再試，試太多次就放棄 */
+  | 'failed'
   /** 這堂不見了、或伺服器不收：留著也送不出去 */
   | 'rejected';
+
+const MAX_FAILURES = 5;
 
 /**
  * 送一筆點名（跟網頁 CheckPeriod 同一個做法）：先重抓這堂現有的紀錄，把勾的當下還不知道的人（之後才自助簽到的）
@@ -184,11 +202,13 @@ export async function submitAttendance(item: PendingAttendance): Promise<SubmitR
     if (e instanceof NetworkError) return 'offline';
     if (e instanceof ApiError) {
       if ((e.body as { error?: string } | null)?.error === 'attendance_already_taken') return 'alreadyTaken';
-      // 401（重新登入後再送）、5xx（伺服器暫時有問題）留著
-      if (e.status === 401 || e.status >= 500) return 'offline';
-      return 'rejected';
+      // 401：token 失效，App 會登出；待送留在手機裡，重新登入後再送
+      if (e.status === 401) return 'offline';
+      // 找不到這堂、格式不收：再試也一樣
+      if (e.status === 404 || e.status === 400) return 'rejected';
+      return 'failed';
     }
-    return 'offline';
+    return 'failed';
   }
 }
 
@@ -216,9 +236,21 @@ export async function flushPending(): Promise<{ item: PendingAttendance; result:
     }
     for (const item of items) {
       if (item.classroomId !== currentClassroomId) continue;
-      const result = await submitAttendance(item);
+      // 點名頁開著的那一堂由它自己送（老師可能正在改勾選），背景不搶
+      if (item.periodId === activeCheck.periodId) continue;
+      let result = await submitAttendance(item);
       if (result === 'offline') break;
+      if (result === 'failed') {
+        // 這一筆伺服器不收不該卡住後面的；試太多次就當成送不出去，提醒老師重新點名
+        const failures = (item.failures ?? 0) + 1;
+        if (failures < MAX_FAILURES) {
+          saveQueue((await loadQueue()).map((p) => (p.periodId === item.periodId ? { ...p, failures } : p)));
+          continue;
+        }
+        result = 'rejected';
+      }
       await dequeue(item.periodId);
+      if (result !== 'rejected') dropBundle(item.periodId);
       done.push({ item, result });
     }
     return done;
@@ -227,13 +259,13 @@ export async function flushPending(): Promise<{ item: PendingAttendance; result:
   }
 }
 
-// 登出：這支手機不留名單和待送的點名
+// 登出：這支手機不留名單（名字、頭像、卡況）。待送的點名留著——token 失效被登出時，
+// 離線記下的那幾堂不能跟著不見；重新登入、目前教室是那一間時會再送（裡面只有 id 和課名）
 onSignOut(async () => {
-  queue = [];
-  emit();
   try {
-    const d = dir();
-    if (d.exists) d.delete();
+    for (const entry of dir().exists ? dir().list() : []) {
+      if (entry instanceof File && entry.name.startsWith('period-')) entry.delete();
+    }
   } catch {
     // 刪不掉就留著，下一個登入的人也讀不到別間教室的課（API 會擋）
   }

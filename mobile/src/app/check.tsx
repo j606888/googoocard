@@ -19,6 +19,7 @@ import {
   attendancePath,
   cachedBundle,
   dequeue,
+  dropBundle,
   enqueue,
   fetchBundle,
   submitAttendance,
@@ -64,8 +65,13 @@ export default function CheckScreen() {
   const [submitting, setSubmitting] = useState(false);
   // 已經併進勾選的既有紀錄：重抓時只補「新出現的」，不把老師取消勾選的人又勾回去
   const mergedRecords = useRef(new Set<number>());
+  // 其中因為「有紀錄」被自動勾上的：重抓時紀錄不見了（自助簽到被取消）要跟著取消勾
+  const autoTicked = useRef(new Set<number>());
   const pending = usePendingAttendance().find((p) => p.periodId === periodId);
+  const restored = useRef(false);
   const hadPending = useRef(false);
+  const busy = useRef(false);
+  const sendRef = useRef<((item: PendingAttendance, auto: boolean) => Promise<void>) | null>(null);
   const leaving = useRef(false);
 
   const openWebCheck = useCallback(() => {
@@ -84,10 +90,19 @@ export default function CheckScreen() {
 
   const apply = useCallback((next: AttendanceBundle) => {
     setBundle(next);
+    const records = new Set(next.recordStudentIds);
     const fresh = next.recordStudentIds.filter((id) => !mergedRecords.current.has(id));
-    if (fresh.length === 0) return;
-    fresh.forEach((id) => mergedRecords.current.add(id));
-    setSelected((prev) => new Set([...prev, ...fresh]));
+    const gone = [...autoTicked.current].filter((id) => !records.has(id));
+    if (fresh.length === 0 && gone.length === 0) return;
+    fresh.forEach((id) => {
+      mergedRecords.current.add(id);
+      autoTicked.current.add(id);
+    });
+    gone.forEach((id) => {
+      mergedRecords.current.delete(id);
+      autoTicked.current.delete(id);
+    });
+    setSelected((prev) => new Set([...[...prev].filter((id) => !gone.includes(id)), ...fresh]));
   }, []);
 
   const load = useCallback(async () => {
@@ -117,17 +132,32 @@ export default function CheckScreen() {
     };
   }, [periodId]);
 
-  // 上次沒送出去的那一筆：照當時勾的還原。背景把它送出去了（待送消失）就直接去結帳頁
+  // 上次沒送出去的那一筆：照當時勾的還原。當時就知道有紀錄、被老師取消勾的人不勾回來；
+  // 之後才出現的紀錄（剛自助簽到的，已經被 apply 勾上）留著
   useEffect(() => {
-    if (pending && !hadPending.current) {
-      hadPending.current = true;
-      pending.knownRecordIds.forEach((id) => mergedRecords.current.add(id));
-      setSelected(new Set(pending.studentIds));
-    } else if (!pending && hadPending.current && !submitting && !leaving.current) {
-      hadPending.current = false;
-      openCheckout(true);
+    if (pending) hadPending.current = true;
+    if (pending && !restored.current) {
+      restored.current = true;
+      const known = new Set(pending.knownRecordIds);
+      known.forEach((id) => {
+        mergedRecords.current.add(id);
+        autoTicked.current.delete(id);
+      });
+      // 待送的檔案讀完才知道，只還原一次
+      setSelected((prev) => new Set([...pending.studentIds, ...[...prev].filter((id) => !known.has(id))]));
+    } else if (!pending && hadPending.current && !busy.current && !leaving.current) {
+      // 這一筆不是這個畫面送掉的（開畫面前背景已經在送）：結果由 _layout 的提醒說，這裡退出去就好
+      leaving.current = true;
+      if (router.canGoBack()) router.back();
     }
-  }, [pending, submitting, openCheckout]);
+  }, [pending]);
+
+  // 畫面開著時背景不送這一堂（lib/attendance.ts 的 flushPending），由這裡每 20 秒試一次
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setInterval(() => void sendRef.current?.(pending, true), 20_000);
+    return () => clearInterval(timer);
+  }, [pending]);
 
   const toggle = (id: number) =>
     setSelected((prev) => {
@@ -151,51 +181,73 @@ export default function CheckScreen() {
       .filter((s) => s.count > 0);
   }, [bundle, keyword, othersOpen, selected]);
 
-  const submit = async () => {
-    if (!bundle || submitting) return;
-    if (selected.size === 0) return Alert.alert('還沒勾人', '至少勾一位有來的學生');
-    const records = new Set(bundle.recordStudentIds);
-    const item: PendingAttendance = {
-      classroomId: bundle.classroomId,
-      lessonId,
-      periodId,
-      lessonName: bundle.lesson.name,
-      startTime: bundle.period.startTime,
-      studentIds: [...selected],
-      knownRecordIds: bundle.recordStudentIds,
-      // 有好幾張卡、引擎不替老師決定的人：先扣剩最少的那張（已經有紀錄的人不會再扣，不用指定）
-      cardChoices: Object.fromEntries(
-        bundle.rows
-          .filter((r) => selected.has(r.id) && r.defaultCardId !== null && !records.has(r.id))
-          .map((r) => [String(r.id), r.defaultCardId as number]),
-      ),
-      queuedAt: new Date().toISOString(),
-    };
-    setSubmitting(true);
+  /** 送一筆。auto = 背景重試（待送的那一筆）：還是連不上就安靜地等下一次。 */
+  const send = async (item: PendingAttendance, auto: boolean) => {
+    if (busy.current || leaving.current) return;
+    busy.current = true;
+    if (!auto) setSubmitting(true);
     const result = await submitAttendance(item);
     if (result === 'offline') {
-      hadPending.current = true;
-      await enqueue(item);
-      setOffline(true);
-      setSubmitting(false);
-      return;
-    }
-    leaving.current = true;
-    await dequeue(periodId);
-    setSubmitting(false);
-    if (result === 'rejected') {
-      leaving.current = false;
-      return Alert.alert('點名送不出去', '這堂課可能被改過了，用網頁版再試一次', [
+      if (!auto) {
+        await enqueue(item);
+        setOffline(true);
+      }
+    } else if (result === 'failed') {
+      if (!auto) {
+        Alert.alert('點名送不出去', '伺服器暫時有問題，等一下再按一次；或用網頁版點名', [
+          { text: '好', style: 'cancel' },
+          { text: '開網頁版', onPress: openWebCheck },
+        ]);
+      }
+    } else if (result === 'rejected') {
+      await dequeue(periodId);
+      hadPending.current = false;
+      Alert.alert('點名送不出去', '這堂課可能被改過了，用網頁版再試一次', [
         { text: '取消', style: 'cancel' },
         { text: '開網頁版', onPress: openWebCheck },
       ]);
+    } else {
+      leaving.current = true;
+      await dequeue(periodId);
+      dropBundle(periodId);
+      // 分頁裡的今天頁、課程頁還停在點名前的樣子，請它們重新載入
+      reloadTab('/today');
+      reloadTab('/lessons');
+      void refreshBadge();
+      if (result === 'alreadyTaken') Alert.alert('這堂已經有人點完了', '帶你去看結果');
+      openCheckout(result === 'sent');
     }
-    // 分頁裡的今天頁、課程頁還停在點名前的樣子，請它們重新載入
-    reloadTab('/today');
-    reloadTab('/lessons');
-    void refreshBadge();
-    if (result === 'alreadyTaken') Alert.alert('這堂已經有人點完了', '帶你去看結果');
-    openCheckout(result === 'sent');
+    busy.current = false;
+    if (!auto) setSubmitting(false);
+  };
+
+  useEffect(() => {
+    sendRef.current = send;
+  });
+
+  const submit = () => {
+    if (!bundle || submitting) return;
+    if (selected.size === 0) return Alert.alert('還沒勾人', '至少勾一位有來的學生');
+    const records = new Set(bundle.recordStudentIds);
+    void send(
+      {
+        classroomId: bundle.classroomId,
+        lessonId,
+        periodId,
+        lessonName: bundle.lesson.name,
+        startTime: bundle.period.startTime,
+        studentIds: [...selected],
+        knownRecordIds: bundle.recordStudentIds,
+        // 有好幾張卡、引擎不替老師決定的人：先扣剩最少的那張（已經有紀錄的人不會再扣，不用指定）
+        cardChoices: Object.fromEntries(
+          bundle.rows
+            .filter((r) => selected.has(r.id) && r.defaultCardId !== null && !records.has(r.id))
+            .map((r) => [String(r.id), r.defaultCardId as number]),
+        ),
+        queuedAt: new Date().toISOString(),
+      },
+      false,
+    );
   };
 
   const title = bundle?.lesson.name ?? '點名';
@@ -305,7 +357,7 @@ export default function CheckScreen() {
 
       <View style={styles.footer}>
         <Pressable
-          onPress={() => void submit()}
+          onPress={submit}
           disabled={submitting}
           accessibilityRole="button"
           style={({ pressed }) => [styles.submit, (pressed || submitting) && styles.pressed]}

@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react';
 import { Alert, AppState } from 'react-native';
 
 import { FONT_FAMILY } from '../components/Text';
-import { activeCheck, attendancePath, flushPending, parseCheckPath, usePendingAttendance } from '../lib/attendance';
+import { attendancePath, flushPending, parseCheckPath, usePendingAttendance } from '../lib/attendance';
 import { setPendingLink, usePendingLink } from '../lib/pendingLink';
 import { type PushData, registerForPush } from '../lib/push';
 import { restoreSession, switchClassroom, useSession } from '../lib/session';
@@ -128,8 +128,7 @@ function useFlushAttendance(signedIn: boolean) {
         reloadTab('/today');
         reloadTab('/lessons');
         void refreshBadge();
-        // 點名頁還開著的那一堂，它自己會帶去結帳頁
-        if (result !== 'sent' || activeCheck.periodId === item.periodId) continue;
+        if (result !== 'sent') continue;
         Alert.alert(`${item.lessonName} 的點名送出去了`, `${item.studentIds.length} 人`, [
           { text: '好', style: 'cancel' },
           {
