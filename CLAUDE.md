@@ -77,7 +77,7 @@ S1–S5 的細節在 `~/.claude/plans/kind-leaping-pizza-of-e37ed232-f0a3-4c65-a
 
 - [x] 3-1 學生用 LINE 登入 App 的伺服器端（`/api/student-app/*`、`src/lib/studentToken.ts`，不動資料庫）——`feat/student-app-login`（e78e117）；上線前要在 LINE Developers 登記 callback、Vercel 設 `LINE_LOGIN_CHANNEL_SECRET`
 - [x] 3-2 App 登入頁分流＋學生四分頁＋老師／學生切換（設計稿 1A＋2A https://claude.ai/artifact/CjwQhhRKEaxoRztHzHFZaa ）——同分支，模擬器走過，真 LINE 登入與實機掃 QR 還沒試。加了原生套件（相機、瀏覽器、加密），**不能 OTA，要出 1.2 版**；merge 進 main 之後，1.1 的 App 就收不到從 main 發的 OTA
-- [ ] 3-3 學生推播（要 migration；裝 App 走 App 推播、沒裝走 LINE，不重複發）
+- [x] 3-3 學生推播（migration `20261223120000_student_push`，上線前先 db:deploy）：上課前 1 小時提醒**只走 App**；續卡提醒有 App 走 App、沒有才走 LINE（省 LINE 推播額度，2026-12-23 使用者決定）——同分支；真的從伺服器推到實機還沒試
 - [ ] 3-4 沒有 LINE 的學生用 Apple 登入、學生刪除帳號（上架規定），送審
 - [ ] 3-5 簽到原生化；安卓（待決定）
 

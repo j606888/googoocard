@@ -36,6 +36,7 @@ const EMPTY = { token: null, studentToken: null, mode: 'teacher' as Mode, studen
 let state: State = { status: 'loading', epoch: 0, ...EMPTY };
 const listeners = new Set<() => void>();
 const signOutHooks = new Set<() => Promise<void>>();
+const studentSignOutHooks = new Set<(studentToken: string) => Promise<void>>();
 
 function setState(patch: Partial<State>) {
   state = { ...state, ...patch };
@@ -53,6 +54,7 @@ export function useSession(): State {
 }
 
 export const currentToken = () => state.token;
+export const currentStudentToken = () => state.studentToken;
 
 // 教室範圍的 API 回 401 不一定是 token 壞了：也可能是剛被移出唯一的教室（帳號還在）。
 // 用不需要教室的 /api/app/token 確認一次，真的失效才登出
@@ -132,8 +134,16 @@ async function loadLinkedStudent() {
   }
 }
 
-const studentFetch = (path: string, studentToken: string, method = 'GET') =>
-  fetch(`${API_URL}${path}`, { method, headers: { Authorization: `Bearer ${studentToken}` }, credentials: 'omit' });
+export const studentFetch = (path: string, studentToken: string, method = 'GET', body?: unknown) =>
+  fetch(`${API_URL}${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${studentToken}`,
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+    credentials: 'omit',
+  });
 
 // 在哪幾間教室是學生。簽到登記、老師剛綁好之後也會變，所以打開切換清單前都重抓
 export async function refreshStudents(): Promise<void> {
@@ -217,6 +227,7 @@ export async function connectLine(): Promise<'TAKEN' | LoginError | 'CANCELED' |
 
 export async function disconnectLine(): Promise<void> {
   await api('/api/student-app/link', { method: 'DELETE' });
+  await runStudentSignOutHooks();
   await dropStudent();
 }
 
@@ -337,11 +348,22 @@ export function onSignOut(hook: () => Promise<void>) {
   signOutHooks.add(hook);
 }
 
+// 學生身分離開這支手機（登出、解除 LINE 連結）前要做的事
+export function onStudentSignOut(hook: (studentToken: string) => Promise<void>) {
+  studentSignOutHooks.add(hook);
+}
+
+async function runStudentSignOutHooks() {
+  const { studentToken } = state;
+  if (studentToken) await Promise.all([...studentSignOutHooks].map((h) => h(studentToken).catch(() => {})));
+}
+
 let signingOut = false;
 export async function signOut(): Promise<void> {
   if (signingOut || state.status !== 'signedIn') return;
   signingOut = true;
   try {
+    await runStudentSignOutHooks();
     await Promise.all([...signOutHooks].map((h) => h().catch(() => {})));
     await Promise.all([TOKEN_KEY, STUDENT_TOKEN_KEY, MODE_KEY].map((k) => SecureStore.deleteItemAsync(k)));
     // 下次按 Google 登入時要能選別的帳號

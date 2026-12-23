@@ -191,7 +191,7 @@ const RenewalRow = ({ row, renewals }: { row: TodoRow; renewals: Todos["needsRen
                     {[
                       `上次上課 ${format(new Date(item.lastAttendedAt), "M/d")}`,
                       item.lastRemindedAt
-                        ? `LINE 已提醒 ${format(new Date(item.lastRemindedAt), "M/d")}`
+                        ? `已提醒 ${format(new Date(item.lastRemindedAt), "M/d")}`
                         : !item.lineBound && "未綁 LINE",
                     ]
                       .filter(Boolean)

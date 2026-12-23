@@ -5,6 +5,7 @@ import { Alert, Linking, ScrollView } from 'react-native';
 
 import { groupedStyles, Row, Section } from '../components/Grouped';
 import { API_URL } from '../lib/config';
+import { notificationsAllowed, registerForPush } from '../lib/push';
 import { type Classrooms, loadClassrooms, showIdentitySheet } from '../lib/identities';
 import { refreshStudents, signOut, switchMode, useSession } from '../lib/session';
 import { colors } from '../theme';
@@ -13,8 +14,19 @@ export default function StudentAccountScreen() {
   const { token, students } = useSession();
   const [teacher, setTeacher] = useState<Classrooms | null>(null);
 
+  const [notify, setNotify] = useState<boolean | null>(null);
+
+  const enableNotifications = async () => {
+    if (!notify) await registerForPush();
+    const allowed = await notificationsAllowed();
+    // 已經開了要關、或拒絕過（系統不會再問）：都只能到手機的設定改
+    if (notify || !allowed) void Linking.openSettings();
+    setNotify(allowed);
+  };
+
   useFocusEffect(
     useCallback(() => {
+      void notificationsAllowed().then(setNotify);
       void refreshStudents();
       if (token) void loadClassrooms().then(setTeacher).catch(() => {});
     }, [token]),
@@ -53,6 +65,15 @@ export default function StudentAccountScreen() {
           <Row title="我也是老師或小幫手" onPress={() => router.push('/add-teacher')} chevron />
         </Section>
       )}
+
+      <Section footer="上課前一小時提醒你，課卡用完時也會通知。">
+        <Row
+          title="通知"
+          subtitle={notify === null ? undefined : notify ? '已開啟' : '還沒開啟'}
+          onPress={() => void enableNotifications()}
+          chevron
+        />
+      </Section>
 
       <Section>
         <Row title="隱私權政策" onPress={() => Linking.openURL(`${API_URL}/privacy`)} chevron />

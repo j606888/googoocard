@@ -501,6 +501,8 @@ model LessonPeriod {
   attendanceReminderSentAt DateTime?
   // 隔天早上「昨天還沒點名」發過了（src/service/attendanceOverdue.ts）。
   overdueReminderSentAt    DateTime?
+  // 學生的上課提醒發過了（src/service/studentReminders.ts）。
+  studentReminderSentAt    DateTime?
   // 下課結帳發過了、或檢查過沒人要結帳（src/service/checkout.ts）。
   checkoutReminderSentAt   DateTime?
   leaves                   PeriodLeave[]
@@ -647,6 +649,19 @@ model RenewalReminder {
 
 // App（mobile/）註冊的 Expo push token。token 是裝置層級的：同一支手機換帳號登入時，
 // 這列改掛到新的 user 身上，不會兩個帳號收到同一支手機的通知。
+// 學生的 App 推播。學生沒有 User，身分是 LINE userId（src/lib/studentToken.ts）；
+// 同一支手機兩種身分都有時，同一個 token 在 PushToken 也有一筆。
+model StudentPushToken {
+  id         Int      @id @default(autoincrement())
+  lineUserId String
+  token      String   @unique
+  platform   String // "ios" | "android"
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([lineUserId])
+}
+
 model PushToken {
   id        Int      @id @default(autoincrement())
   userId    Int

@@ -1,5 +1,6 @@
 import prisma from "@/lib/prisma";
 import { buildRenewalReminderFlex, pushMessage } from "@/lib/line";
+import { lineUsersWithApp, pushToStudentApps } from "@/service/studentPush";
 import { findExhaustedRenewableCard } from "@/service/studentTag";
 
 /** 同一位學生兩次續卡推播的最小間隔。 */
@@ -36,6 +37,8 @@ export type RenewalCandidate = {
   studentCardId: number;
   /** 最後一次上課（時段開始時間）。 */
   lastAttendedAt: Date;
+  /** 有裝 App（而且開了通知）走 App，沒裝才走 LINE（會用到 LINE 的推播額度）。 */
+  channel: "app" | "line";
 };
 
 /** 卡用完了、也綁了 LINE，但太久沒來所以這輪不推的人——只給 dry-run 看。 */
@@ -115,6 +118,7 @@ export async function scanRenewalCandidates(
   }
   const activeStart = new Date(now.getTime() - RENEWAL_REMINDER_ACTIVE_DAYS * 24 * 60 * 60 * 1000);
 
+  const withApp = await lineUsersWithApp(students.map((s) => s.lineUserId!));
   const candidates: RenewalCandidate[] = [];
   const inactive: RenewalSkipped[] = [];
   for (const student of students) {
@@ -141,6 +145,7 @@ export async function scanRenewalCandidates(
       cardName: card.card.name,
       studentCardId: card.id,
       lastAttendedAt,
+      channel: withApp.has(student.lineUserId!) ? "app" : "line",
     });
   }
   return { candidates, inactive };
@@ -150,10 +155,13 @@ export type RenewalReminderResult = {
   scanned: number;
   sent: number;
   failed: number;
+  /** sent 裡面走 App 的；其餘是 LINE。 */
+  viaApp: number;
 };
 
 /**
- * 推播並記錄。`pushMessage` 回傳 true 才寫 RenewalReminder——推失敗不該把
+ * 推播並記錄。有裝 App 的走 App 推播，App 送不到（刪掉了、Expo 失敗）才改走 LINE，不會兩邊都收。
+ * 送成功才寫 RenewalReminder——推失敗不該把
  * 冷卻期燒掉，下一輪還要再試。
  *
  * 已知取捨：`Student.lineUserId` 不是 unique，一個 LINE 帳號綁多位學生時會收到
@@ -163,11 +171,27 @@ export async function sendRenewalReminders(now: Date): Promise<RenewalReminderRe
   const candidates = await collectRenewalCandidates(now);
   let sent = 0;
   let failed = 0;
+  let viaApp = 0;
 
   for (const c of candidates) {
-    const ok = await pushMessage(c.lineUserId, [
-      buildRenewalReminderFlex({ name: c.studentName, cardName: c.cardName }),
-    ]);
+    const byApp =
+      c.channel === "app" &&
+      (
+        await pushToStudentApps([
+          {
+            lineUserId: c.lineUserId,
+            studentId: c.studentId,
+            title: "課卡用完了",
+            body: `${c.studentName}的《${c.cardName}》堂數用完了，點這裡看課卡方案`,
+            path: "/liff/plans",
+          },
+        ])
+      ).size > 0;
+    const ok =
+      byApp ||
+      (await pushMessage(c.lineUserId, [
+        buildRenewalReminderFlex({ name: c.studentName, cardName: c.cardName }),
+      ]));
     if (!ok) {
       failed += 1;
       continue;
@@ -176,7 +200,8 @@ export async function sendRenewalReminders(now: Date): Promise<RenewalReminderRe
       data: { studentId: c.studentId, studentCardId: c.studentCardId, sentAt: now },
     });
     sent += 1;
+    if (byApp) viaApp += 1;
   }
 
-  return { scanned: candidates.length, sent, failed };
+  return { scanned: candidates.length, sent, failed, viaApp };
 }

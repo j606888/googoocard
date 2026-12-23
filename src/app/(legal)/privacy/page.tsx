@@ -10,7 +10,7 @@ const PROCESSORS = [
   ["Vercel", "網站主機"],
   ["Cloudinary", "學生自訂頭像圖片"],
   ["LINE", "學生用 LINE 登入綁定、自助簽到與購買課卡（LIFF）"],
-  ["Expo", "轉送推播通知到老師的手機（再經由 Apple 推播服務送達）"],
+  ["Expo", "轉送推播通知到老師和學生的手機（再經由 Apple 推播服務送達）"],
 ] as const;
 
 export default function PrivacyPage() {

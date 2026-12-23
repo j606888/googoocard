@@ -320,7 +320,7 @@ function RemindersTab({ todos, onChanged }: { todos: Todos; onChanged: () => voi
             subtitle={`課卡已用完 · 上次上課 ${formatDate(item.lastAttendedAt)}`}
             action={
               item.lastRemindedAt ? (
-                <Tag tone="positive">LINE 已提醒 {formatDate(item.lastRemindedAt)}</Tag>
+                <Tag tone="positive">已提醒 {formatDate(item.lastRemindedAt)}</Tag>
               ) : !item.lineBound ? (
                 <Tag tone="neutral">未綁 LINE</Tag>
               ) : undefined

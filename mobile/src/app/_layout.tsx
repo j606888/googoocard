@@ -10,6 +10,7 @@ import { attendancePath, flushPending, parseCheckPath, usePendingAttendance } fr
 import { setPendingLink, usePendingLink } from '../lib/pendingLink';
 import { type PushData, registerForPush } from '../lib/push';
 import { restoreSession, switchClassroom, switchMode, useSession } from '../lib/session';
+import { STUDENT_TABS, studentRouteOf } from '../lib/studentWeb';
 import { refreshBadge } from '../lib/todos';
 import { TAB_ROOTS, reloadTab, tabRouteOf } from '../lib/web';
 import { colors } from '../theme';
@@ -22,7 +23,7 @@ const theme = {
 void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
-  const { status, mode, token } = useSession();
+  const { status, mode, token, studentToken } = useSession();
   const signedIn = status === 'signedIn';
   const isTeacher = signedIn && mode === 'teacher';
   const isStudent = signedIn && mode === 'student';
@@ -35,13 +36,15 @@ export default function RootLayout() {
     if (status !== 'loading') void SplashScreen.hideAsync();
   }, [status]);
 
-  // 推播、邀請、待送的點名都是老師的事。切到學生身分時手機照樣收得到老師的通知
+  // 兩種身分的通知都收，不管現在切到哪一個。多了一種身分就再註冊一次
   const hasTeacher = signedIn && !!token;
+  const hasStudent = signedIn && !!studentToken;
   useEffect(() => {
-    if (hasTeacher) void registerForPush();
-  }, [hasTeacher]);
+    if (hasTeacher || hasStudent) void registerForPush();
+  }, [hasTeacher, hasStudent]);
 
   useOpenNotification(hasTeacher, isTeacher);
+  useOpenStudentNotification(hasStudent, isStudent);
   useOpenPendingLink(isTeacher);
   useFlushAttendance(isTeacher);
 
@@ -101,6 +104,7 @@ function useOpenNotification(hasTeacher: boolean, isTeacher: boolean) {
   useEffect(() => {
     if (!hasTeacher || !response) return;
     if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+    if ((response.notification.request.content.data as PushData).audience === 'student') return;
     const id = response.notification.request.identifier;
     if (handled.current === id) return;
     // 正在用學生身分：先切回老師，切好了這個 effect 會再跑一次
@@ -124,6 +128,32 @@ function useOpenNotification(hasTeacher: boolean, isTeacher: boolean) {
       router.push({ pathname: '/web', params: { path: data.path } });
     })();
   }, [hasTeacher, isTeacher, response]);
+}
+
+// 點給學生的通知（上課提醒 → 簽到、課卡用完 → 方案）：切成那位學生，再打開對應的分頁
+function useOpenStudentNotification(hasStudent: boolean, isStudent: boolean) {
+  const response = Notifications.useLastNotificationResponse();
+  const handled = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!hasStudent || !response) return;
+    if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+    const data = response.notification.request.content.data as PushData;
+    if (data.audience !== 'student') return;
+    const id = response.notification.request.identifier;
+    if (handled.current === id) return;
+    // 正在用老師身分：先切過去，切好了這個 effect 會再跑一次
+    if (!isStudent) return void switchMode('student', data.studentId);
+    handled.current = id;
+
+    const tab = STUDENT_TABS.find((t) => t === data.path) ?? STUDENT_TABS[0];
+    void (async () => {
+      // 一個 LINE 在好幾間教室：換成通知說的那一位，分頁也順便重新載入
+      await switchMode('student', data.studentId);
+      if (router.canDismiss()) router.dismissAll();
+      router.navigate(studentRouteOf(tab));
+    })();
+  }, [hasStudent, isStudent, response]);
 }
 
 // 沒網路時先記下的點名（lib/attendance.ts）：App 打開、回到前景、每 20 秒試著送一次。

@@ -9,6 +9,10 @@
 BEGIN;
 
 TRUNCATE "PushToken", "WebPushSubscription";
+-- 正式環境還沒跑到這個 migration 時沒有這張表（staging 的 migration 在消毒之後才跑）。
+DO $$ BEGIN
+  IF to_regclass('"StudentPushToken"') IS NOT NULL THEN TRUNCATE "StudentPushToken"; END IF;
+END $$;
 
 UPDATE "User" SET "appleRefreshToken" = NULL, "appleClientId" = NULL WHERE "appleRefreshToken" IS NOT NULL;
 
