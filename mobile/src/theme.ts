@@ -25,4 +25,8 @@ export const colors = {
   warningBorder: '#F9D978', // warning-300
   successDark: '#15803D', // success-700
   successSoft: '#DCFCE7', // success-100
+  // 點名頁（2026-12）：綠色只留給打勾，頭像和沒勾的框用中性灰，沒卡用實心紅
+  avatarNeutral: '#ECEFEE',
+  ringNeutral: '#C3CBC8',
+  dangerStrong: '#B42318',
 };

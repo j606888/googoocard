@@ -79,7 +79,7 @@ const TermAttendanceSection = ({
             key={student.id}
             className={cn(
               "relative border-t border-neutral-100 transition-colors",
-              isChecked ? "bg-primary-50" : "bg-white hover:bg-neutral-50"
+              "bg-white hover:bg-neutral-50"
             )}
           >
             {/* 整列是一顆勾選按鈕；請假／曠課疊在上面（不要按鈕包按鈕）。 */}

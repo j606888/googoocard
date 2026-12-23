@@ -37,12 +37,13 @@ export type PayPicker = {
 const payChipClass = (on: boolean) =>
   cn(
     "min-h-11 shrink-0 cursor-pointer rounded-xl px-3.5 text-sm font-semibold outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-primary-300",
-    on ? "bg-primary-900 text-white" : "bg-primary-100 text-primary-900 hover:bg-primary-200"
+    on ? "bg-primary-900 text-white" : "bg-white text-neutral-900 ring-1 ring-inset ring-neutral-300 hover:bg-neutral-50"
   );
 
 /**
  * 點名名單的一列（2026-12 改版）：滿版、列與列之間一條細線，不用圓角外框。
- * 勾了 = 整列淡綠底＋實心勾；勾了卻沒卡 = 淡珊瑚底。
+ * 顏色（2026-12-23 使用者定案，跟 App 原生點名同一套）：綠色只留給打勾——勾了不整列變綠、
+ * 沒卡不整列變色（靠標籤和紅字），沒勾的人名字和頭像變淡。
  *
  * 名字旁最多一個標籤（沒卡／資格不符／未付／最後 1 堂／N 張卡）；第二行是「會扣哪張卡」，
  * 前面加上來源（自助簽到、體驗報名、新學員…）。右邊是最近 4 堂的小圓點、勾選框。
@@ -104,8 +105,7 @@ const StudentOption = ({
   return (
     <div
       className={cn(
-        "relative border-t border-neutral-100 transition-colors",
-        needsCard ? "bg-accent-50" : isChecked ? "bg-primary-50" : "bg-white hover:bg-neutral-50"
+        "relative border-t border-neutral-100 bg-white transition-colors hover:bg-neutral-50"
       )}
     >
       <button
@@ -119,7 +119,7 @@ const StudentOption = ({
       />
       <div className="pointer-events-none relative flex min-h-[60px] items-center gap-3 px-5 py-2.5">
         <StudentAvatar
-          className="size-10 shrink-0 rounded-full object-cover"
+          className={cn("size-10 shrink-0 rounded-full object-cover", !isChecked && "opacity-60")}
           width={40}
           height={40}
           src={student.avatarUrl}
@@ -127,7 +127,12 @@ const StudentOption = ({
         />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span className="max-w-full shrink-0 truncate text-[15px] font-semibold text-neutral-900">
+            <span
+              className={cn(
+                "max-w-full shrink-0 truncate text-[15px]",
+                isChecked ? "font-semibold text-neutral-900" : "font-medium text-neutral-600"
+              )}
+            >
               {student.name}
             </span>
             {student.note && <span className="truncate text-sm text-neutral-500">({student.note})</span>}
@@ -150,7 +155,7 @@ const StudentOption = ({
               <p
                 className={cn(
                   "truncate text-[13px]",
-                  needsCard ? "font-medium text-accent-900" : "text-neutral-600"
+                  needsCard ? "font-semibold text-danger-700" : "text-neutral-600"
                 )}
               >
                 {line}
