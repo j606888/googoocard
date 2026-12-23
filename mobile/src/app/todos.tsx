@@ -359,7 +359,8 @@ function RemindersTab({ todos, onChanged }: { todos: Todos; onChanged: () => voi
       {todos.inactiveRenewalCount > 0 && (
         <Pressable
           style={({ pressed }) => [styles.moreCard, pressed && styles.pressed]}
-          onPress={() => openWeb(RENEWAL_STUDENTS_PATH)}
+          // 學生名單在網頁上沒有返回鍵，帶 title 讓 /web 顯示原生標題列
+          onPress={() => router.push({ pathname: '/web', params: { path: RENEWAL_STUDENTS_PATH, title: '已經沒卡', stay: '1' } })}
         >
           <View style={styles.moreText}>
             <Text style={styles.moreTitle}>久未上課 {todos.inactiveRenewalCount} 位</Text>

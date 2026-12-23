@@ -88,6 +88,8 @@ export function WebScreen({
     if (p.startsWith('/login') || p.startsWith('/signup')) void onLoginPage();
     const pathname = p.split(/[?#]/)[0];
     if (!(TAB_ROOTS as readonly string[]).includes(pathname)) return;
+    // 推進來的就是這一頁（待處理的「久未上課」→ /students?renewal=1）：不是「走回分頁首頁」，留著
+    if (onLeave && p === path) return;
     if (onLeave) return onLeave(pathname);
     // 分頁裡的網頁走到「別的分頁」的首頁（今天頁的「看課程」、點名完的「回今天」）：
     // 切到那個分頁，這個分頁回到自己的首頁，不要在「今天」底下顯示課程列表
