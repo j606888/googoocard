@@ -1,5 +1,7 @@
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { dateFromKey, usableOn } from "@/lib/cardValidity";
+import { toTaipeiDateKey } from "@/lib/taipei-date";
 
 /**
  * A student together with the cards that could be spent on one lesson, plus the
@@ -32,14 +34,20 @@ export type StudentWithLessonCards = Prisma.StudentGetPayload<{
  * `sessionsNeeded` = the lesson's `sessionsPerAttendance`: a card with fewer
  * sessions left can't pay for one attendance (no splitting across cards — the
  * student buys a new card instead).
+ *
+ * `periodStart` = the class being recorded. Pass it when attendance may be taken
+ * late: a card that lapsed since then still pays for a class on or before its
+ * last valid day (`usableOn`).
  */
 export async function fetchStudentsWithValidCards(
   studentIds: number[],
   validCardIds: number[],
   classroomId: number,
-  sessionsNeeded = 1
+  sessionsNeeded = 1,
+  periodStart?: Date
 ): Promise<StudentWithLessonCards[]> {
-  return prisma.student.findMany({
+  const onDate = periodStart ? toTaipeiDateKey(periodStart) : null;
+  const students = await prisma.student.findMany({
     where: {
       id: { in: studentIds },
       classroomId,
@@ -49,7 +57,9 @@ export async function fetchStudentsWithValidCards(
         where: {
           cardId: { in: validCardIds },
           remainingSessions: { gte: Math.max(1, sessionsNeeded) },
-          expiredAt: null,
+          ...(onDate
+            ? { OR: [{ expiredAt: null }, { validUntil: { gte: dateFromKey(onDate) } }] }
+            : { expiredAt: null }),
         },
         include: {
           card: true,
@@ -58,4 +68,6 @@ export async function fetchStudentsWithValidCards(
       danceQualifications: true,
     },
   });
+  if (!onDate) return students;
+  return students.map((s) => ({ ...s, studentCards: s.studentCards.filter((c) => usableOn(c, onDate)) }));
 }

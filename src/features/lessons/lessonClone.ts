@@ -27,6 +27,7 @@ export const stashLessonClone = (lesson: LessonSummary) => {
     dropInOptions: lesson.dropInOptions ?? null,
     termPrice: lesson.termPrice ?? null,
     termSessions: lesson.termSessions ?? null,
+    termSelfEnroll: lesson.termSelfEnroll,
     groupId: lesson.groupId,
     locationId: lesson.location?.id ?? null,
     initialPeriod,

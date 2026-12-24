@@ -3,6 +3,8 @@ import prisma from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { decodeAuthToken } from "@/lib/auth";
 import { findLessonInClassroom } from "@/lib/authz";
+import { usableOn } from "@/lib/cardValidity";
+import { toTaipeiDateKey } from "@/lib/taipei-date";
 import { takeAttendanceSchema } from "@/lib/schemas";
 import {
   takeAttendance,
@@ -154,7 +156,7 @@ export async function GET(
       };
     } else {
       const { uncheckedType, recommendedStudentCardId, reason } =
-        findUncheckedType(lesson, record.student);
+        findUncheckedType(lesson, record.student, toTaipeiDateKey(lessonPeriod.startTime));
       studentCardData = {
         uncheckedType,
         recommendedStudentCardId,
@@ -178,8 +180,8 @@ export async function GET(
   return NextResponse.json(attendanceRecords);
 }
 
-function findUncheckedType(lesson: LessonWithCards, student: StudentWithCards) {
-  const matchedCards = getMatchedCards(lesson, student);
+function findUncheckedType(lesson: LessonWithCards, student: StudentWithCards, dateKey: string) {
+  const matchedCards = getMatchedCards(lesson, student, dateKey);
   const shouldForcePracticePriority = shouldUsePracticePriority(lesson, student);
   const practicePriorityCard = getPracticePriorityCard(lesson, student, matchedCards);
 
@@ -258,12 +260,12 @@ function shouldUsePracticePriority(lesson: LessonWithCards, student: StudentWith
   });
 }
 
-function getMatchedCards(lesson: LessonWithCards, student: StudentWithCards) {
+function getMatchedCards(lesson: LessonWithCards, student: StudentWithCards, dateKey: string) {
   return student.studentCards.filter(
     (studentCard) =>
       // 一次扣不只一格的課（外師課）：剩餘不夠扣的卡不算。
       studentCard.remainingSessions >= lesson.sessionsPerAttendance &&
-      !studentCard.expiredAt &&
+      usableOn(studentCard, dateKey) &&
       lesson.cards.some((lessonCard) => lessonCard.cardId === studentCard.cardId)
   );
 }
@@ -292,15 +294,15 @@ function getRecommendedStudentCard(cards: StudentWithCards["studentCards"]) {
       return a.remainingSessions - b.remainingSessions;
     }
 
-    if (a.expiredAt && b.expiredAt) {
-      return new Date(a.expiredAt).getTime() - new Date(b.expiredAt).getTime();
+    if (a.validUntil && b.validUntil && a.validUntil.getTime() !== b.validUntil.getTime()) {
+      return a.validUntil.getTime() - b.validUntil.getTime();
     }
 
-    if (a.expiredAt) {
+    if (a.validUntil && !b.validUntil) {
       return -1;
     }
 
-    if (b.expiredAt) {
+    if (b.validUntil && !a.validUntil) {
       return 1;
     }
 

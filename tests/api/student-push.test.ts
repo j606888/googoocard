@@ -203,7 +203,7 @@ describe("學生上課提醒", () => {
 describe("續卡提醒：有 App 走 App，沒有才走 LINE", () => {
   async function exhausted(name: string, app: boolean) {
     const classroom = (await prisma.classroom.findFirst()) ?? (await createClassroom());
-    vi.stubEnv("RENEWAL_REMINDER_CLASSROOM_IDS", String(classroom.id));
+    await prisma.classroom.update({ where: { id: classroom.id }, data: { renewalReminderEnabled: true } });
     const student = await lineStudent(classroom.id, name, { app });
     const card = await createCard(classroom.id, { name: "六堂卡" });
     await createStudentCard(student.id, card.id, { remainingSessions: 0, totalSessions: 6 });

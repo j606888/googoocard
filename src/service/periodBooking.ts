@@ -207,7 +207,7 @@ export async function getPeriodBookings(lessonId: number, periodId: number, clas
   const bookings = await prisma.periodBooking.findMany({
     where: { lessonPeriodId: periodId, lessonPeriod: { lessonId } },
     orderBy: { createdAt: "asc" },
-    select: { note: true, student: { select: { id: true, name: true, avatarUrl: true } } },
+    select: { note: true, source: true, student: { select: { id: true, name: true, avatarUrl: true } } },
   });
   return { bookings };
 }

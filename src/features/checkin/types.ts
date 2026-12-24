@@ -80,6 +80,7 @@ export interface MyCardSummary {
   totalSessions: number;
   /** null = paid. */
   unpaidAmount: number | null;
+  validUntil: string | null;
   lastUsedAt: string | null;
 }
 

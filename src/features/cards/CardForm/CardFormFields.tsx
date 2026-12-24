@@ -5,6 +5,8 @@ import { useDanceStyles } from "@/hooks/useDanceStyles";
 import { danceStyleMeta } from "@/lib/danceStyleColors";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { VALID_DAYS_OPTIONS } from "@/lib/cardValidity";
+import { ToggleSwitch } from "@/features/lessons/newLesson/groupedFields";
 import DanceStyleDot from "@/components/DanceStyleDot";
 import { FieldError } from "@/components/Field";
 import { Button } from "@/components/ui/button";
@@ -191,6 +193,12 @@ const CardFormFields = ({ form }: { form: CardFormState }) => {
 
       <PriceLadder form={form} />
 
+      <ValidityField
+        value={values.validDays}
+        error={errors.validDays}
+        onChange={(next) => setValue("validDays", next)}
+      />
+
       <FormGroup
         title="名稱"
         error={errors.name}
@@ -214,6 +222,64 @@ const CardFormFields = ({ form }: { form: CardFormState }) => {
         />
       </FormGroup>
     </div>
+  );
+};
+
+/** 使用期限：預設不限期；打開才出現天數。從買的那天算起。 */
+const ValidityField = ({
+  value,
+  error,
+  onChange,
+}: {
+  value: string;
+  error?: string;
+  onChange: (next: string) => void;
+}) => {
+  const limited = value !== "";
+  return (
+    <FormGroup
+      title="使用期限"
+      error={error}
+      footer={limited ? "從買的那天算起。過了最後一天，沒用完的堂數就不能用，老師可以幫學生延長。" : undefined}
+    >
+      <div className="flex min-h-12 items-center gap-3 px-4">
+        <span className="flex-1 text-[15px] text-ink">限定幾天內用完</span>
+        <ToggleSwitch checked={limited} label="限定幾天內用完" onChange={(on) => onChange(on ? "90" : "")} />
+      </div>
+      {limited && (
+        <>
+        <div className="flex flex-wrap items-center gap-2 px-4 py-2.5">
+          {VALID_DAYS_OPTIONS.map((days) => (
+            <button
+              key={days}
+              type="button"
+              aria-pressed={value === String(days)}
+              onClick={() => onChange(String(days))}
+              className={cn(
+                "h-11 cursor-pointer rounded-full px-3.5 text-[14px] tabular-nums outline-none focus-visible:ring-[3px] focus-visible:ring-primary-300 lg:h-9",
+                value === String(days) ? "bg-primary-700 font-semibold text-white" : "bg-neutral-100 text-ink-2"
+              )}
+            >
+              {days} 天
+            </button>
+          ))}
+        </div>
+          <label className="flex min-h-12 items-center gap-1 px-4 text-[15px] text-ink-3">
+            <span className="flex-1 text-ink">或自己填</span>
+            <input
+              value={value}
+              inputMode="numeric"
+              aria-label="幾天"
+              aria-invalid={error ? true : undefined}
+              // 刪到空白不要當成「關掉期限」，留 0 讓人接著打。
+              onChange={(e) => onChange(String(Number(e.target.value.replace(/\D/g, "")) || 0))}
+              className="w-14 min-w-0 bg-transparent text-right text-[17px] font-semibold tabular-nums text-ink outline-none"
+            />
+            天
+          </label>
+        </>
+      )}
+    </FormGroup>
   );
 };
 

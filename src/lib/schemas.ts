@@ -1,3 +1,4 @@
+import { MAX_VALID_DAYS } from "@/lib/cardValidity";
 import { z } from "zod";
 import { NotificationScope, NotificationType, PaymentMethod } from "@prisma/client";
 import { ABBREVIATION_MAX, isDanceStyleColor } from "@/lib/danceStyles";
@@ -36,6 +37,7 @@ export const buyStudentCardSchema = z.object({
   // isPaid:false 時兩者都忽略。末五碼只對轉帳有意義，路由會丟掉現金帶來的。
   paymentMethod: z.enum(PaymentMethod).nullish(),
   paymentReference: z.string().trim().max(20).nullish(),
+  receiverUserId: positiveInt.optional(),
   // 卡片備註（學生看不到），跟事後 PATCH 改的是同一欄；空白 = 不填。
   note: z.string().max(500).nullish(),
 });
@@ -69,6 +71,7 @@ export const chargeDropInSchema = z.object({
   isPaid: z.boolean(),
   paymentMethod: z.enum(PaymentMethod).nullish(),
   paymentReference: z.string().trim().max(20).nullish(),
+  receiverUserId: positiveInt.optional(),
 });
 
 /**
@@ -83,6 +86,7 @@ export const registerTrialSchema = z
     cardId: positiveInt,
     finalPrice: money.optional(),
     isPaid: z.boolean(),
+    receiverUserId: positiveInt.optional(),
     paymentMethod: z.enum(PaymentMethod).nullish(),
     paymentReference: z.string().trim().max(20).nullish(),
   })
@@ -101,6 +105,7 @@ export const registerEnrollmentSchema = z
     newStudentName: z.string().trim().min(1).max(50).optional(),
     price: money.optional(),
     isPaid: z.boolean(),
+    receiverUserId: positiveInt.optional(),
     paymentMethod: z.enum(PaymentMethod).nullish(),
     paymentReference: z.string().trim().max(20).nullish(),
     note: z.string().trim().max(200).nullish(),
@@ -198,6 +203,8 @@ export const cardSchema = z
     // 體驗課卡：老師在課程頁登記體驗時用，舊生預設 $0（src/lib/trialPrice.ts）。
     isTrial: z.boolean().optional().default(false),
     danceStyleId: positiveInt.nullish(),
+    // 買了之後幾天內要用完（src/lib/cardValidity.ts）；null = 不限期，省略 = 不動（新卡 = 不限期）。
+    validDays: z.number().int().min(1).max(MAX_VALID_DAYS).nullish(),
   })
   // Mirrors the rule in docs/architecture.md: a practice card's dance type is
   // what decides who may buy and use it, so it can't be left blank. Living in
@@ -215,6 +222,19 @@ export const cardSchema = z
       });
     }
   });
+
+/** 教室設定 → 學生提醒（PATCH /api/classroom-reminders）。 */
+export const reminderSettingsSchema = z.object({
+  renewalReminderEnabled: z.boolean().optional(),
+  reminderCooldownDays: z.number().int().min(1).max(90).optional(),
+  expiryReminderEnabled: z.boolean().optional(),
+  expiryReminderDays: z.number().int().min(1).max(60).optional(),
+});
+
+/** 改一張學生課卡的期限；null = 不限期。 */
+export const cardValiditySchema = z.object({
+  validUntil: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/).nullable(),
+});
 
 /** Classroom name. Trimmed so a whitespace-only name can't slip through. */
 export const createClassroomSchema = z.object({

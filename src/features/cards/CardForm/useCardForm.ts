@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Card, useCreateCardMutation, useUpdateCardMutation } from "@/store/slices/cards";
 import { useDanceStyles } from "@/hooks/useDanceStyles";
+import { MAX_VALID_DAYS } from "@/lib/cardValidity";
 import { autoCardName, cardKind, CardKind, kindFlags } from "../cardInsights";
 
 export interface CardFormValues {
@@ -9,6 +10,8 @@ export interface CardFormValues {
   nameEdited: boolean;
   price: string;
   sessions: string;
+  /** 買了之後幾天內要用完；空字串 = 不限期。 */
+  validDays: string;
   kind: CardKind;
   danceStyleId: number | null;
 }
@@ -17,6 +20,7 @@ export interface CardFormErrors {
   name?: string;
   price?: string;
   sessions?: string;
+  validDays?: string;
   danceStyleId?: string;
 }
 
@@ -41,6 +45,7 @@ const initialValues = (target: CardFormTarget): CardFormValues => {
       nameEdited: false,
       price: "",
       sessions: "",
+      validDays: "",
       kind: "general",
       danceStyleId: target.danceStyleId ?? null,
     };
@@ -51,6 +56,7 @@ const initialValues = (target: CardFormTarget): CardFormValues => {
     nameEdited: true,
     price: String(card.price),
     sessions: String(card.sessions),
+    validDays: card.validDays ? String(card.validDays) : "",
     kind: cardKind(card),
     danceStyleId: card.danceStyleId ?? null,
   };
@@ -66,6 +72,7 @@ export const validateCardForm = (
   else if (Number(values.price) > MAX_PRICE) errors.price = `價格必須小於 ${MAX_PRICE}`;
   if (!values.sessions || Number(values.sessions) < 1) errors.sessions = "至少 1 堂";
   else if (Number(values.sessions) > MAX_SESSIONS) errors.sessions = `堂數必須小於 ${MAX_SESSIONS}`;
+  if (Number(values.validDays) > MAX_VALID_DAYS) errors.validDays = `期限最長 ${MAX_VALID_DAYS} 天`;
   if (values.kind === "practice" && !values.danceStyleId) {
     // API 端的契約字串是 PRACTICE_CARD_REQUIRES_DANCE_TYPE。
     errors.danceStyleId = "複習卡要指定舞種";
@@ -125,6 +132,7 @@ export function useCardForm(target: CardFormTarget) {
       name: name.trim(),
       price: Number(values.price),
       sessions: Number(values.sessions),
+      validDays: Number(values.validDays) || null,
       danceStyleId: values.danceStyleId,
       ...kindFlags(values.kind),
     };

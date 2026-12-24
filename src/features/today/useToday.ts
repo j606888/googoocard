@@ -122,6 +122,7 @@ export const useToday = () => {
     dateLabel: mounted ? dayLabel(now) : null,
     name: me?.name ?? null,
     role,
+    classroomId: current?.id,
     /** 待處理的範圍：管理員全教室，其他人我的課（鈴鐺開在同一個範圍）。 */
     scope,
     /** 連著老師資料的人才有「今天教幾堂」；沒教課的成員是 null。 */

@@ -16,6 +16,7 @@ import {
 const card = (overrides: Partial<Card> & Pick<Card, "id" | "name">): Card => ({
   price: 1200,
   sessions: 6,
+  validDays: null,
   isPracticeCard: false,
   isTrial: false,
   danceStyleId: null,

@@ -215,7 +215,7 @@ const SettingSection = ({
       dropInPrice,
       termEnabled: termDraft.enabled && kind !== "ongoing",
     });
-    const term = kind === "ongoing" ? { termPrice: null, termSessions: null } : parseTermDraft(termDraft);
+    const term = kind === "ongoing" ? { termPrice: null, termSessions: null, termSelfEnroll: false } : parseTermDraft(termDraft);
     if (term === undefined) next.term = validationErrors.term;
     const dropInOptions = buildDropInOptions(dropInEnabled, dropInAmount, dropInPlans);
     if (!next.dropInPrice && dropInOptions === undefined) {
@@ -576,7 +576,7 @@ const SettingSection = ({
             setTermDraft(draft);
             setErrors((prev) => ({ ...prev, term: undefined, cards: undefined }));
           }}
-          toggle={(checked, onToggle) => <ToggleSwitch checked={checked} onChange={onToggle} label="報名整期" />}
+          toggle={(checked, onToggle, label) => <ToggleSwitch checked={checked} onChange={onToggle} label={label} />}
         />
       </div>
     </SettingsGroup>

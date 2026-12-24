@@ -119,11 +119,16 @@ const PeriodAttendanceForm = ({
     () => new Map((periodBookings?.bookings ?? []).map((b) => [b.student.id, b.note])),
     [periodBookings]
   );
+  /** 自己在 LINE／App 按「我會去」的人。 */
+  const selfBookedIds = useMemo(
+    () => (periodBookings?.bookings ?? []).filter((b) => b.source === "STUDENT").map((b) => b.student.id),
+    [periodBookings]
+  );
   const [isBookOpen, setIsBookOpen] = useState(false);
 
   if (isFlowLoading || isRecordsLoading || !period) {
     return (
-      <div className="mx-auto w-full max-w-[560px]">
+      <div className="mx-auto w-full max-w-[560px] lg:max-w-[1120px]">
         <SubNavbar title={"點名"} backUrl={`/lessons/${id}`} />
         <PeriodAttendanceSkeleton />
       </div>
@@ -181,7 +186,7 @@ const PeriodAttendanceForm = ({
 
   return (
     <>
-      <div className="mx-auto w-full max-w-[560px]">
+      <div className="mx-auto w-full max-w-[560px] lg:max-w-[1120px]">
         <AttendanceHeader
           backUrl={`/lessons/${id}`}
           lessonName={lesson?.name ?? ""}
@@ -227,6 +232,7 @@ const PeriodAttendanceForm = ({
             onChoosePay={choosePay}
             rosterPresence={rosterPresence}
             bookingNotes={bookingNotes}
+            selfBookedIds={selfBookedIds}
             onBookClick={canBook ? () => setIsBookOpen(true) : undefined}
             selfCheckInStudentIds={selfCheckInStudentIds}
             studentNotes={studentNotes}
@@ -240,7 +246,7 @@ const PeriodAttendanceForm = ({
       {/* 點名頁不掛 BottomNav（見 BottomNav.tsx），動作列直接貼底、留安全區。
           桌面讓開側邊欄（app/(main)/layout.tsx 的 lg:w-64），內容跟名單同寬置中。 */}
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-neutral-200 bg-white lg:left-64">
-        <div className="mx-auto flex max-w-[560px] items-center gap-3 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex max-w-[560px] items-center lg:max-w-[1120px] gap-3 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <div className="min-w-0 flex-1 leading-snug" aria-live="polite">
             <p className="text-[15px] font-semibold text-neutral-900">已勾 {count} 人</p>
             {dueLine && <p className="truncate text-[13px] font-medium text-warning-900">{dueLine}</p>}

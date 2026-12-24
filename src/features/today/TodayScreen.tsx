@@ -21,7 +21,9 @@ import type { Todos, TodoScope } from "@/store/slices/todos";
 import { studentDetailHref } from "@/lib/studentNav";
 import { cn } from "@/lib/utils";
 import { AvatarImg } from "@/components/StudentAvatar";
+import { useSettlementTodos } from "../settlement/SettlementLinks";
 import NextLessonHero from "./NextLessonHero";
+import OtherClassroomsLine from "./OtherClassroomsLine";
 import UsualLessonCard from "./UsualLessonCard";
 import {
   dayLabel,
@@ -355,6 +357,7 @@ const QUICK_LINK =
  */
 const TodayScreen = () => {
   const today = useToday();
+  const settlements = useSettlementTodos();
   const { view, now, role } = today;
   const [booking, setBooking] = useState(false);
   const location = view.hero?.period.lesson.location?.name;
@@ -372,11 +375,20 @@ const TodayScreen = () => {
     .filter(Boolean)
     .join(" · ");
 
-  const moneySection = today.money.length > 0 && (
+  const moneySection = (today.money.length > 0 || settlements.length > 0) && (
     <Section key="money" id="money-heading" title={isAdmin ? "錢收齊了嗎" : "要收的錢"}>
       <ul className="divide-y divide-line">
         {today.money.map((row) => (
           <MoneyLine key={row.key} row={row} />
+        ))}
+        {settlements.map((row) => (
+          <li key={row.key}>
+            <Link href={row.href} className={TODO_ROW}>
+              <TodoLine count={row.count} sub={row.sub} action="去結算">
+                {row.text}
+              </TodoLine>
+            </Link>
+          </li>
         ))}
       </ul>
     </Section>
@@ -480,6 +492,7 @@ const TodayScreen = () => {
         </h1>
         <p className="min-h-5 text-[13px] text-ink-3 lg:text-sm">{subline}</p>
       </header>
+      <OtherClassroomsLine currentId={today.classroomId} />
 
       <div className="mt-7 lg:mt-10">
         {today.isLoading ? (

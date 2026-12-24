@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { useReceivers } from "@/components/ReceiverField";
+import Select from "@/components/Select";
 import { AvatarImg } from "@/components/StudentAvatar";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { useGetMeQuery } from "@/store/slices/me";
 import { useConfirmStudentCardPaymentMutation } from "@/store/slices/students";
 import {
   useConfirmDropInPaymentMutation,
@@ -21,11 +22,12 @@ const chip = (primary: boolean) =>
 
 /**
  * 下課結帳的「要收的錢」：這堂來的人裡還沒付的（課卡、單堂、整期），一人一列，
- * 當場按「收現金／收轉帳」就記好（收款人 = 按的人），收完那列就消失。
+ * 當場按「收現金／收轉帳」就記好，收完那列就消失。收款人預設是按的人；錢直接給了別人就在上面換。
  * 「下次再收」只是把這列收起來——錢還是未付，會留在收款清單裡。
  */
 const CheckoutDues = ({ dues }: { dues: Due[] }) => {
-  const { data: me } = useGetMeQuery();
+  const { myId, options: receivers } = useReceivers();
+  const [pickedReceiver, setPickedReceiver] = useState<number | null>(null);
   const [confirmCard] = useConfirmStudentCardPaymentMutation();
   const [confirmDropIn] = useConfirmDropInPaymentMutation();
   const [confirmEnrollment] = useConfirmEnrollmentPaymentMutation();
@@ -38,7 +40,7 @@ const CheckoutDues = ({ dues }: { dues: Due[] }) => {
   const collect = async (due: Due, paymentMethod: "CASH" | "TRANSFER") => {
     setBusyKey(due.key);
     try {
-      const receiverUserId = me?.id;
+      const receiverUserId = pickedReceiver ?? undefined;
       if (due.target.kind === "card") {
         await confirmCard({
           id: due.studentId,
@@ -47,7 +49,7 @@ const CheckoutDues = ({ dues }: { dues: Due[] }) => {
           receiverUserId,
         }).unwrap();
       } else if (due.target.kind === "dropIn") {
-        await confirmDropIn({ chargeId: due.target.chargeId, paymentMethod }).unwrap();
+        await confirmDropIn({ chargeId: due.target.chargeId, paymentMethod, receiverUserId }).unwrap();
       } else {
         await confirmEnrollment({
           enrollmentId: due.target.enrollmentId,
@@ -78,6 +80,19 @@ const CheckoutDues = ({ dues }: { dues: Due[] }) => {
         </h2>
         <span className="text-[13px] tabular-nums text-ink-2">共 ${formatMoney(total)}</span>
       </div>
+      {receivers.length > 1 && (
+        <div className="mt-1 flex items-center gap-1 text-[13px] text-ink-2">
+          收的錢在
+          <Select
+            size="plain"
+            aria-label="收的錢在誰手上"
+            value={pickedReceiver ?? myId ?? undefined}
+            onChange={setPickedReceiver}
+            options={receivers}
+          />
+          手上
+        </div>
+      )}
       <ul className="mt-1 flex flex-col">
         {dues.map((due) => {
           const isLater = later.has(due.key);

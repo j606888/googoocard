@@ -2,9 +2,12 @@
 
 import { Fragment, useState } from "react";
 import Link from "next/link";
+import { Download } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { downloadCsv } from "./downloadCsv";
 import SegmentedTabs from "@/components/SegmentedTabs";
 import { formatMoney } from "@/lib/money";
-import { byLocation, monthWeeks, sumBy, weekRows, type TableDimension, type WeekRow } from "./incomeInsights";
+import { byLocation, lessonsToCsv, monthWeeks, sumBy, weekRows, type TableDimension, type WeekRow } from "./incomeInsights";
 import LocationDot from "./LocationDot";
 import type { IncomeLesson } from "./types";
 import { useLocationTones } from "./useLocationTones";
@@ -39,7 +42,22 @@ const WeekTable = ({ month, lessons }: { month: string; lessons: IncomeLesson[] 
 
   return (
     <section aria-label="每週總表">
-      <SegmentedTabs ariaLabel="總表怎麼分" options={DIMENSIONS} value={dimension} onChange={setDimension} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SegmentedTabs ariaLabel="總表怎麼分" options={DIMENSIONS} value={dimension} onChange={setDimension} />
+        {lessons.length > 0 && (
+          <Button
+            data-in-app="hide"
+            data-in-app-ok=""
+            variant="text"
+            size="sm"
+            onClick={() => downloadCsv(`堂數收入-${month}.csv`, lessonsToCsv(lessons))}
+            className="-mr-2 gap-1"
+          >
+            <Download className="size-4" />
+            匯出 CSV
+          </Button>
+        )}
+      </div>
       {groups.length === 0 ? (
         <p className="py-6 text-[15px] text-ink-3">
           {dimension === "split" && lessons.length > 0 ? "這個月的課都還沒設分潤。" : "這個月還沒有課程收入。"}

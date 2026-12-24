@@ -40,7 +40,7 @@ type LessonWithCards = Prisma.LessonGetPayload<{
 async function validateAttendanceRequest(
   lessonId: number,
   lessonPeriodId: number
-): Promise<{ lesson: LessonWithCards; lessonPeriod: { id: number; attendanceTakenAt: Date | null } }> {
+): Promise<{ lesson: LessonWithCards; lessonPeriod: { id: number; startTime: Date; attendanceTakenAt: Date | null } }> {
   const [lesson, lessonPeriod] = await Promise.all([
     prisma.lesson.findUnique({
       where: { id: lessonId },
@@ -76,7 +76,7 @@ async function validateAttendanceRequest(
 async function validateUpdateAttendanceRequest(
   lessonId: number,
   lessonPeriodId: number
-): Promise<{ lesson: LessonWithCards; lessonPeriod: { id: number; attendanceTakenAt: Date | null } }> {
+): Promise<{ lesson: LessonWithCards; lessonPeriod: { id: number; startTime: Date; attendanceTakenAt: Date | null } }> {
   const [lesson, lessonPeriod] = await Promise.all([
     prisma.lesson.findUnique({
       where: { id: lessonId },
@@ -199,15 +199,15 @@ function sortRecommended(cards: CandidateCard[]): CandidateCard[] {
       return a.remainingSessions - b.remainingSessions;
     }
 
-    if (a.expiredAt && b.expiredAt) {
-      return new Date(a.expiredAt).getTime() - new Date(b.expiredAt).getTime();
+    if (a.validUntil && b.validUntil && a.validUntil.getTime() !== b.validUntil.getTime()) {
+      return a.validUntil.getTime() - b.validUntil.getTime();
     }
 
-    if (a.expiredAt) {
+    if (a.validUntil && !b.validUntil) {
       return -1;
     }
 
-    if (b.expiredAt) {
+    if (b.validUntil && !a.validUntil) {
       return 1;
     }
 
@@ -453,7 +453,7 @@ async function removeAttendanceRecord(
  */
 async function reconcileAndFinalize(
   lesson: LessonWithCards,
-  lessonPeriodId: number,
+  { id: lessonPeriodId, startTime: periodStart }: { id: number; startTime: Date },
   studentIds: number[],
   leaveStudentIds?: number[],
   cardChoices: Record<number, number> = {}
@@ -474,7 +474,8 @@ async function reconcileAndFinalize(
           newStudentIds,
           validCardIds,
           lesson.classroomId,
-          lesson.sessionsPerAttendance
+          lesson.sessionsPerAttendance,
+          periodStart
         )
       : [];
 
@@ -560,7 +561,7 @@ export async function takeAttendance({
     lessonPeriodId
   );
 
-  await reconcileAndFinalize(lesson, lessonPeriod.id, studentIds, leaveStudentIds, cardChoices);
+  await reconcileAndFinalize(lesson, lessonPeriod, studentIds, leaveStudentIds, cardChoices);
 }
 
 export async function updateAttendance({
@@ -584,7 +585,7 @@ export async function updateAttendance({
     lessonPeriodId
   );
 
-  await reconcileAndFinalize(lesson, lessonPeriod.id, studentIds, leaveStudentIds, cardChoices);
+  await reconcileAndFinalize(lesson, lessonPeriod, studentIds, leaveStudentIds, cardChoices);
 }
 
 // A P2002 from the @@unique([lessonPeriodId, studentId]) constraint means a

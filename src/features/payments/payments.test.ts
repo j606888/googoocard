@@ -87,9 +87,17 @@ describe("unpaidGroups", () => {
     expect(earlier[1].target).toMatchObject({ studentCardId: 1, serialNumber: 12 });
   });
 
+  it("還沒開課的整期另外一組；提早報的從第一堂那天算欠幾天", () => {
+    const row = { ...todos.unpaidEnrollments[0], firstPeriodAt: "2026-12-20T19:00:00+08:00" };
+    const later = { ...row, id: 8, firstPeriodAt: "2027-01-05T19:00:00+08:00" };
+    const groups = unpaidGroups({ ...todos, unpaidEnrollments: [row], upcomingEnrollments: [later] }, NOW);
+    expect(groups.earlier.find((i) => i.key === "enrollment-7")?.days).toBe(3);
+    expect(groups.upcoming.map((i) => i.key)).toEqual(["enrollment-8"]);
+  });
+
   it("舊版 API 沒有單堂、整期也不會壞", () => {
     const groups = unpaidGroups({ unpaidCards: [] } as never, NOW);
-    expect(groups).toEqual({ today: [], earlier: [] });
+    expect(groups).toEqual({ today: [], earlier: [], upcoming: [] });
   });
 });
 

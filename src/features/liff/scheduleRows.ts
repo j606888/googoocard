@@ -7,6 +7,7 @@ import {
   type ScheduleEventKind,
   type ScheduleEventPayload,
 } from "@/lib/scheduleEvents";
+import type { StudentPlan } from "@/service/studentPlan";
 import { dateKeyOf, shortDay, taipeiTime } from "./scheduleDates";
 
 /**
@@ -24,6 +25,8 @@ export type SchedulePeriod = {
   levelLabel: string | null;
   teacherNames: string[];
   location: { id: number; name: string } | null;
+  /** 這位學生的狀態（我會去／請假）；null = 沒綁定、或這堂不能改了。 */
+  plan: StudentPlan | null;
 };
 
 export type ScheduleFilter = { styleId: number | null; locationId: number | null; mine: boolean };

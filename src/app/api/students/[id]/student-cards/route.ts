@@ -1,5 +1,5 @@
 import prisma from "@/lib/prisma";
-import { findStudentInClassroom } from "@/lib/authz";
+import { assertReceiver, findStudentInClassroom } from "@/lib/authz";
 import { apiRoute, parseId, parseBody } from "@/lib/apiRoute";
 import { ApiError, notFound } from "@/lib/apiError";
 import { buyStudentCardSchema } from "@/lib/schemas";
@@ -22,13 +22,14 @@ export const GET = apiRoute<Params>(async ({ params, classroomId }) => {
 
 export const POST = apiRoute<Params>(async ({ request, params, userId, classroomId }) => {
   const studentId = parseId(params.id, "student id");
-  const { cardId, sessions, price, lessonId, isPaid, paymentMethod, paymentReference, note } = await parseBody(
+  const { cardId, sessions, price, lessonId, isPaid, paymentMethod, paymentReference, note, receiverUserId = userId } = await parseBody(
     request,
     buyStudentCardSchema
   );
 
   const student = await findStudentInClassroom(studentId, classroomId);
   if (!student) throw notFound("Student");
+  await assertReceiver(receiverUserId, userId, classroomId);
 
   // The card must be the caller's own classroom's too, or a card id from
   // another classroom could be attached to this student.
@@ -72,8 +73,8 @@ export const POST = apiRoute<Params>(async ({ request, params, userId, classroom
       purchaseSource: "STAFF",
       purchasedByUserId: userId,
       isPaid,
-      // When paid at point of sale, the seller is also the payment receiver.
-      paidByUserId: userId,
+      // Paid at point of sale: the seller holds the money unless they say who does.
+      paidByUserId: receiverUserId,
       paymentMethod: paymentMethod ?? null,
       paymentReference: paymentMethod === "TRANSFER" ? paymentReference || null : null,
       note: note?.trim() || null,

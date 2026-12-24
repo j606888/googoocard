@@ -105,6 +105,7 @@ const CardDetailBody = ({
 
   const priceMeta = [
     card.sessions !== 1 ? `每堂 $${formatMoney(perSessionPrice(card))}` : null,
+    card.validDays ? `${card.validDays} 天內用完` : null,
     `累積賣出 ${purchasedCount} 張`,
     `共 $${formatMoney(totalRevenue)}`,
   ]

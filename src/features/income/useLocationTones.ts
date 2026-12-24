@@ -4,8 +4,11 @@ import { useMemo } from "react";
 import { useLocations } from "@/hooks/useLocations";
 import { danceStyleHex, danceStyleTones } from "@/lib/danceStyleColors";
 
-/** 收入頁的顏色只代表分部：照分部的排序，第一個綠、第二個橘，之後依序往下。 */
-const COLORS = ["green", "orange", "purple", "blue", "pink", "teal"];
+/**
+ * 收入頁的顏色只代表分部：照分部的排序往下拿。一律藍紫色系——綠、橘常被拿來當舞種的顏色，
+ * 放在同一頁會以為是同一件事；橘色也留給「還沒付」。
+ */
+const COLORS = ["blue", "plum", "sky", "purple", "navy", "periwinkle"];
 
 /**
  * 實心（`solid`）＝錢算好了、在管錢的人手上；空心（`hollow`）＝還沒到。

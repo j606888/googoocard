@@ -1,8 +1,8 @@
-import type { PaymentMethod, Prisma } from "@prisma/client";
+import type { AttendanceSource, PaymentMethod, Prisma } from "@prisma/client";
 import type { z } from "zod";
 import prisma from "@/lib/prisma";
 import { ApiError, badRequest, notFound } from "@/lib/apiError";
-import { findMembership } from "@/lib/authz";
+import { assertReceiver } from "@/lib/authz";
 import { formatMoney } from "@/lib/money";
 import type { registerEnrollmentSchema, updateEnrollmentSchema } from "@/lib/schemas";
 import {
@@ -16,7 +16,8 @@ import { refreshNeedsRenewalTag } from "@/service/studentTag";
 
 /**
  * 報名整期（`LessonEnrollment`）。規則見 src/lib/termEnrollment.ts：
- *   - 老師在這一期頁登記、記收款；學生端不賣。
+ *   - 老師在這一期頁登記、記收款；開了 `Lesson.termSelfEnroll` 的課學生也能在 LINE／App 自己報
+ *     （`source = STUDENT`，未付款，見 studentPlan.ts）；下一期可以從上一期的名單一次續報。
  *   - 涵蓋這門課前 `sessions` 個時段：那幾堂來上課不扣卡（`AttendanceRecord.enrollmentId`），
  *     每點完一堂名認列 price / sessions，**不管有沒有來**。
  *   - 沒來的人老師標「請假」（`PeriodLeave`），其他就是曠課；不補課、不退費。
@@ -27,7 +28,7 @@ type Db = Prisma.TransactionClient | typeof prisma;
 const PAYMENT_LABEL = { CASH: "現金", TRANSFER: "轉帳" } as const;
 
 /** 這門課的時段，照時間排（第幾堂 = index + 1）。 */
-async function orderedPeriods(db: Db, lessonId: number) {
+export async function orderedPeriods(db: Db, lessonId: number) {
   return db.lessonPeriod.findMany({
     where: { lessonId },
     orderBy: [{ startTime: "asc" }, { id: "asc" }],
@@ -99,7 +100,7 @@ const PAID_OTHERWISE = {
 async function loadTermLesson(lessonId: number, classroomId: number) {
   const lesson = await prisma.lesson.findFirst({
     where: { id: lessonId, classroomId },
-    select: { id: true, name: true, termPrice: true, termSessions: true },
+    select: { id: true, name: true, termPrice: true, termSessions: true, groupId: true, endedAt: true },
   });
   if (!lesson) throw notFound("Lesson");
   return lesson;
@@ -131,6 +132,7 @@ export async function getEnrollmentRoster(lessonId: number, classroomId: number)
   return {
     termPrice: lesson.termPrice,
     termSessions: lesson.termSessions,
+    renewable: await renewableStudents(lesson, periods[0]?.startTime ?? null),
     periods: periods.map((p, index) => ({
       id: p.id,
       index,
@@ -155,6 +157,7 @@ export async function getEnrollmentRoster(lessonId: number, classroomId: number)
         sessions: e.sessions,
         perSession: termPerSession(e.price, e.sessions),
         note: e.note,
+        source: e.source,
         isPaid: e.isPaid,
         paymentMethod: e.paymentMethod,
         paymentReference: e.paymentReference,
@@ -170,17 +173,89 @@ export async function getEnrollmentRoster(lessonId: number, classroomId: number)
   };
 }
 
+type TermLesson = Awaited<ReturnType<typeof loadTermLesson>>;
+
+/**
+ * 可以續報的人：同課種上一期報過整期、這一期還沒報、沒封存的學生。價錢預設跟上一期一樣
+ * （舊生半價之類的個別價）；兩期定價不同時就用這一期的定價。
+ */
+async function renewableStudents(lesson: TermLesson, firstPeriodStart: Date | null) {
+  if (lesson.groupId === null || lesson.termPrice === null || lesson.endedAt !== null) return [];
+  const earlier = await prisma.lesson.findMany({
+    where: { groupId: lesson.groupId, id: { not: lesson.id }, enrollments: { some: {} } },
+    select: {
+      termPrice: true,
+      createdAt: true,
+      periods: { orderBy: { startTime: "asc" }, take: 1, select: { startTime: true } },
+      enrollments: {
+        where: { student: { archivedAt: null, lessonEnrollments: { none: { lessonId: lesson.id } } } },
+        orderBy: { createdAt: "asc" },
+        select: { price: true, student: { select: { id: true, name: true, avatarUrl: true } } },
+      },
+    },
+  });
+  const startOf = (l: (typeof earlier)[number]) => l.periods[0]?.startTime ?? l.createdAt;
+  const [previous] = earlier
+    .filter((l) => firstPeriodStart === null || startOf(l) < firstPeriodStart)
+    .sort((a, b) => startOf(b).getTime() - startOf(a).getTime());
+  if (!previous) return [];
+  return previous.enrollments.map((e) => ({
+    student: e.student,
+    price: previous.termPrice === lesson.termPrice ? e.price : lesson.termPrice!,
+  }));
+}
+
+/** 這位學生上一期的個別價（舊生半價…）；沒報過上一期是 null。學生自己線上報名時用。 */
+export async function returningPrice(lessonId: number, classroomId: number, studentId: number) {
+  const lesson = await loadTermLesson(lessonId, classroomId);
+  const [first] = await orderedPeriods(prisma, lessonId);
+  const rows = await renewableStudents(lesson, first?.startTime ?? null);
+  return rows.find((r) => r.student.id === studentId)?.price ?? null;
+}
+
+/** 一次續報好幾位：都是還沒收錢（出現在「待處理」的待確認收款）。已經報過的跳過。 */
+export async function renewEnrollments({
+  lessonId,
+  classroomId,
+  userId,
+  studentIds,
+}: {
+  lessonId: number;
+  classroomId: number;
+  userId: number;
+  studentIds: number[];
+}) {
+  const lesson = await loadTermLesson(lessonId, classroomId);
+  const [first] = await orderedPeriods(prisma, lessonId);
+  const wanted = new Set(studentIds);
+  const rows = (await renewableStudents(lesson, first?.startTime ?? null)).filter((r) => wanted.has(r.student.id));
+  for (const { student, price } of rows) {
+    await registerEnrollment({
+      lessonId,
+      classroomId,
+      userId,
+      input: { studentId: student.id, price, isPaid: false, note: "續報" },
+    });
+  }
+  return { count: rows.length };
+}
+
 export async function registerEnrollment({
   lessonId,
   classroomId,
   userId,
   input,
+  source = "TEACHER",
 }: {
   lessonId: number;
   classroomId: number;
-  userId: number;
+  /** null = 學生自己報的（一律未付款）。 */
+  userId: number | null;
   input: z.infer<typeof registerEnrollmentSchema>;
+  source?: AttendanceSource;
 }) {
+  const receiverUserId = input.receiverUserId ?? userId;
+  if (userId !== null && receiverUserId !== null) await assertReceiver(receiverUserId, userId, classroomId);
   const lesson = await loadTermLesson(lessonId, classroomId);
   if (lesson.termPrice === null || lesson.termSessions === null) {
     throw badRequest("TERM_NOT_OFFERED", "This lesson does not offer term enrollment");
@@ -220,9 +295,10 @@ export async function registerEnrollment({
           sessions,
           note: input.note || null,
           enrolledByUserId: userId,
+          source,
           isPaid,
           paidAt: isPaid ? new Date() : null,
-          paidByUserId: isPaid && price > 0 ? userId : null,
+          paidByUserId: isPaid && price > 0 ? receiverUserId : null,
           paymentMethod,
           paymentReference,
         },
@@ -241,6 +317,7 @@ export async function registerEnrollment({
             `${lesson.name} 整期 ${sessions} 堂 $${formatMoney(price)}`,
             price === 0 ? "免費" : isPaid ? "已收款" : "待付款",
             paymentMethod && PAYMENT_LABEL[paymentMethod],
+            source === "STUDENT" && "學生自己報的",
           ]
             .filter(Boolean)
             .join(" · "),
@@ -398,9 +475,7 @@ export async function confirmEnrollmentPayment({
   const enrollment = await findEnrollment(enrollmentId, classroomId);
   if (enrollment.isPaid) throw badRequest("ALREADY_PAID");
   const receiver = receiverUserId ?? userId;
-  if (receiver !== userId && !(await findMembership(receiver, classroomId))) {
-    throw badRequest("RECEIVER_NOT_MEMBER", "Receiver is not a member of this classroom");
-  }
+  await assertReceiver(receiver, userId, classroomId);
   const method = paymentMethod ?? null;
   return prisma.$transaction(async (tx) => {
     const updated = await tx.lessonEnrollment.update({
@@ -493,7 +568,7 @@ export async function getPeriodTermInfo(lessonId: number, periodId: number, clas
     }),
     prisma.periodLeave.findMany({
       where: { lessonPeriodId: periodId, enrollmentId: { in: enrollmentIds } },
-      select: { enrollment: { select: { studentId: true } } },
+      select: { source: true, enrollment: { select: { studentId: true } } },
     }),
     prisma.attendanceRecord.findMany({
       where: { lessonPeriodId: periodId, studentId: { in: [...covering.keys()] }, ...PAID_OTHERWISE },
@@ -504,7 +579,7 @@ export async function getPeriodTermInfo(lessonId: number, periodId: number, clas
       select: { id: true, isPaid: true, price: true },
     }),
   ]);
-  const onLeave = new Set(leaves.map((l) => l.enrollment.studentId));
+  const onLeave = new Map(leaves.map((l) => [l.enrollment.studentId, l.source]));
   const paidOtherwise = new Set(paidRecords.map((r) => r.studentId));
   const paymentById = new Map(payment.map((p) => [p.id, p]));
   const byId = new Map(students.map((s) => [s.id, s]));
@@ -543,6 +618,8 @@ export async function getPeriodTermInfo(lessonId: number, periodId: number, clas
               student,
               perSession: termPerSession(e.price, e.sessions),
               onLeave: onLeave.has(e.studentId),
+              /** 學生自己在 LINE／App 請的假。 */
+              leaveByStudent: onLeave.get(e.studentId) === "STUDENT",
               // 這堂已經用課卡／單堂付了：這堂收入算那邊，整期不算這一份。
               paidOtherwise: paidOtherwise.has(e.studentId),
               isPaid: paymentById.get(e.id)?.isPaid ?? false,

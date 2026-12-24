@@ -22,12 +22,35 @@ const daysAgo = (iso: string, now: Date) => Math.max(0, differenceInCalendarDays
 /**
  * 待處理裡三種沒收的錢 → 「今天下課要收」和「之前欠的」兩組（設計稿 Ops9）。
  *  - 今天：今天買的卡／今天被扣過的未付卡、今天那堂的單堂、今天報的整期
+ *  - 還沒開課：先報了下一期的整期，第一堂那天才算欠（可以先收）
  *  - 之前欠的：其餘，欠最久的在最下面（先收今天的，再往回追）
  */
 export function unpaidGroups(
-  todos: Pick<Todos, "unpaidCards" | "unpaidDropIns" | "unpaidEnrollments">,
+  todos: Pick<Todos, "unpaidCards" | "unpaidDropIns" | "unpaidEnrollments"> & Partial<Pick<Todos, "upcomingEnrollments">>,
   now: Date
-): { today: UnpaidItem[]; earlier: UnpaidItem[] } {
+): { today: UnpaidItem[]; earlier: UnpaidItem[]; upcoming: UnpaidItem[] } {
+  const enrollmentItem = (enrollment: Todos["unpaidEnrollments"][number]) => {
+    // 提早報的從第一堂那天開始算欠幾天。
+    const since =
+      enrollment.firstPeriodAt && enrollment.firstPeriodAt > enrollment.createdAt
+        ? enrollment.firstPeriodAt
+        : enrollment.createdAt;
+    return {
+      key: `enrollment-${enrollment.id}`,
+      student: enrollment.student,
+      what: `${enrollment.lessonName} 整期 ${enrollment.sessions} 堂`,
+      amount: enrollment.price,
+      days: daysAgo(since, now),
+      target: {
+        studentId: enrollment.student.id,
+        studentCardId: 0,
+        enrollmentId: enrollment.id,
+        studentName: enrollment.student.name,
+        cardName: `${enrollment.lessonName} 整期`,
+        finalPrice: enrollment.price,
+      },
+    };
+  };
   const all: (UnpaidItem & { isToday: boolean })[] = [
     ...todos.unpaidCards.map((card) => {
       const days = daysAgo(card.createdAt, now);
@@ -70,23 +93,8 @@ export function unpaidGroups(
       };
     }),
     ...(todos.unpaidEnrollments ?? []).map((enrollment) => {
-      const days = daysAgo(enrollment.createdAt, now);
-      return {
-        key: `enrollment-${enrollment.id}`,
-        student: enrollment.student,
-        what: `${enrollment.lessonName} 整期 ${enrollment.sessions} 堂`,
-        amount: enrollment.price,
-        days,
-        isToday: days === 0,
-        target: {
-          studentId: enrollment.student.id,
-          studentCardId: 0,
-          enrollmentId: enrollment.id,
-          studentName: enrollment.student.name,
-          cardName: `${enrollment.lessonName} 整期`,
-          finalPrice: enrollment.price,
-        },
-      };
+      const item = enrollmentItem(enrollment);
+      return { ...item, isToday: item.days === 0 };
     }),
   ];
   const pick = (isToday: boolean): UnpaidItem[] =>
@@ -98,7 +106,11 @@ export function unpaidGroups(
       days: item.days,
       target: item.target,
     }));
-  return { today: pick(true), earlier: pick(false).sort((a, b) => a.days - b.days) };
+  return {
+    today: pick(true),
+    earlier: pick(false).sort((a, b) => a.days - b.days),
+    upcoming: (todos.upcomingEnrollments ?? []).map(enrollmentItem),
+  };
 }
 
 export const sumAmount = (items: { amount: number }[]) => items.reduce((sum, item) => sum + item.amount, 0);

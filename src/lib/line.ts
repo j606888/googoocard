@@ -272,6 +272,19 @@ export function buildRenewalReminderFlex(opts: {
   };
 }
 
+/** 課卡快到期（src/service/cardExpiry.ts）。`lines` 一張卡一句。 */
+export function buildExpiryReminderFlex(opts: { name: string; lines: string[] }): LineMessage {
+  return {
+    type: "flex",
+    altText: "課卡快到期了",
+    contents: menuBubble(
+      "課卡快到期了",
+      [liffItem("🎫", "我的課卡", "cards"), liffItem("📅", "看課表", "schedule")],
+      { lead: `${opts.name}，你的課卡快到期了：\n${opts.lines.join("\n")}` },
+    ),
+  };
+}
+
 /**
  * Reply to a LINE event using its short-lived replyToken.
  * https://developers.line.biz/en/reference/messaging-api/#send-reply-message

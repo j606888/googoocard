@@ -39,6 +39,7 @@ export const GET = apiRoute(async ({ classroomId }) => {
     name: card.name,
     price: card.price,
     sessions: card.sessions,
+    validDays: card.validDays,
     isPracticeCard: card.isPracticeCard,
     isTrial: card.isTrial,
     danceStyleId: card.danceStyleId,
@@ -61,7 +62,7 @@ export const GET = apiRoute(async ({ classroomId }) => {
 export const POST = apiRoute(async ({ request, classroomId }) => {
   // The practice-card-requires-a-dance-type rule now lives in the schema, so
   // POST and PATCH can't drift apart on it.
-  const { name, price, sessions, isPracticeCard, isTrial, danceStyleId } = await parseBody(
+  const { name, price, sessions, isPracticeCard, isTrial, danceStyleId, validDays } = await parseBody(
     request,
     cardSchema
   );
@@ -75,6 +76,7 @@ export const POST = apiRoute(async ({ request, classroomId }) => {
       classroomId,
       isPracticeCard,
       isTrial,
+      validDays: validDays ?? null,
       // General cards may carry a dance style purely as a category label (it
       // does not restrict usage — see cardMatchesLesson). Practice cards require it.
       danceStyleId: danceStyleId ?? null,

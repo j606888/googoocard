@@ -42,7 +42,11 @@ export interface Todos {
     student: TodoStudent;
     lessonId: number;
     lessonName: string;
+    /** 第一堂的時間；提早報的從那天才算欠。舊版 API 沒有。 */
+    firstPeriodAt?: string | null;
   }[];
+  /** 還沒開課、先報了的整期：不算待處理，只在收款頁列出來 */
+  upcomingEnrollments?: Todos["unpaidEnrollments"];
   /** 已經沒卡（沒有任何能用的卡、不在整期期間）且近 7 天有來上課的人（更久沒來的只在 inactiveRenewalCount） */
   needsRenewal: {
     student: TodoStudent;

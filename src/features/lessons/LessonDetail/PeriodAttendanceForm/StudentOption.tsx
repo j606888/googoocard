@@ -11,6 +11,9 @@ import type { DropInOption } from "@/lib/dropInOptions";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
+/** 名單的排法：手機一欄；桌面兩欄（由左到右、再往下），一個畫面看得到二十幾個人。 */
+export const ATTENDANCE_ROWS = "lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6";
+
 export type RowDisplayTag = { tone: StatusTone; label: string };
 
 /** 「這堂用哪張卡？」——有兩張以上能用的列才有。 */
@@ -59,6 +62,7 @@ const StudentOption = ({
   isSelfCheckIn = false,
   studentNote,
   isTrial = false,
+  isSelfBooked = false,
   bookingNote,
   tag,
   cardLine,
@@ -73,6 +77,8 @@ const StudentOption = ({
   /** 學生自助簽到時留的話。 */
   studentNote?: string;
   isTrial?: boolean;
+  /** 自己在 LINE／App 按了「我會去」。 */
+  isSelfBooked?: boolean;
   /** 預約時寫的備註（「先試第一堂」）。 */
   bookingNote?: string | null;
   tag?: RowDisplayTag;
@@ -90,6 +96,7 @@ const StudentOption = ({
     isSelfCheckIn && "自助簽到",
     student.lineSelfClaimed && "自助認領",
     isTrial && "體驗報名",
+    isSelfBooked && !isSelfCheckIn && "說會來",
     student.isNewStudent && "新學員",
   ].filter(Boolean);
   // 沒卡不擋點名：當場選怎麼付，沒選就是「先記著」——送出後這個人會在下課結帳頁等著處理。

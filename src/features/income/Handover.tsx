@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import ResponsiveDialog, { ResponsiveDialogTitle } from "@/components/ResponsiveDialog";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/money";
-import { useReceiveCardsMutation, useUndoReceiveCardsMutation } from "@/store/slices/income";
+import { useReceiveMoneyMutation, useUndoReceiveMoneyMutation } from "@/store/slices/income";
 import CardRows from "./CardRows";
 import { behalfByCollector, sumBy } from "./incomeInsights";
 import type { IncomeCard, MoneyKeepers } from "./types";
@@ -27,7 +27,7 @@ export const ReceiveButton = ({
   label?: string;
 }) => {
   const [asking, setAsking] = useState(false);
-  const [receive, { isLoading }] = useReceiveCardsMutation();
+  const [receive, { isLoading }] = useReceiveMoneyMutation();
   const allowed = money.keepers.filter((k) => money.canReceiveFor.includes(k.userId));
   const target = cards[0]?.location?.id;
   const options = [...allowed]
@@ -73,7 +73,7 @@ export const ReceiveButton = ({
 };
 
 export const UndoReceiveButton = ({ card }: { card: IncomeCard }) => {
-  const [undo, { isLoading }] = useUndoReceiveCardsMutation();
+  const [undo, { isLoading }] = useUndoReceiveMoneyMutation();
   return (
     <Button
       variant="ghost"

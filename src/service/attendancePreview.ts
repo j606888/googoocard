@@ -53,6 +53,7 @@ export type CardOption = {
   /** 扣完這堂剩幾堂。 */
   remainingAfter: number;
   totalSessions: number;
+  /** 使用期限（最後能用的那天）；不限期是 null。 */
   expiredAt: string | null;
   /** 同名卡靠這三樣分：卡號、哪天買的、付了沒。 */
   serialNumber: number;
@@ -88,6 +89,7 @@ export async function previewPeriodCards({
     prisma.lessonPeriod.findFirst({
       where: { id: periodId, lessonId },
       select: {
+        startTime: true,
         bookings: { select: { studentId: true } },
         attendanceRecords: {
           select: {
@@ -132,7 +134,8 @@ export async function previewPeriodCards({
     ids.filter((id) => !recordByStudent.has(id)),
     lesson.cards.map((card) => card.cardId),
     classroomId,
-    lesson.sessionsPerAttendance
+    lesson.sessionsPerAttendance,
+    period.startTime
   );
 
   const noCardCovered = (unpaidAmount: number): CardPreview => ({
@@ -178,7 +181,7 @@ export async function previewPeriodCards({
             remaining: c.remainingSessions,
             remainingAfter: c.remainingSessions - lesson.sessionsPerAttendance,
             totalSessions: c.totalSessions,
-            expiredAt: c.expiredAt ? new Date(c.expiredAt).toISOString() : null,
+            expiredAt: c.validUntil ? c.validUntil.toISOString() : null,
             serialNumber: c.serialNumber,
             purchasedAt: new Date(c.createdAt).toISOString(),
             unpaidAmount: unpaidOf(c),

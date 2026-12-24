@@ -205,6 +205,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         dropIn.dropInOptions === undefined ? undefined : (dropIn.dropInOptions ?? Prisma.DbNull),
       termPrice: term?.termPrice,
       termSessions: term?.termSessions,
+      termSelfEnroll: typeof draftLesson.termSelfEnroll === "boolean" ? draftLesson.termSelfEnroll : undefined,
       groupId: draftLesson.groupId ?? null,
       locationId: draftLesson.locationId ?? null,
     },

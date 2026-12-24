@@ -51,6 +51,7 @@ export interface LessonCloneSource {
   dropInOptions?: DropInOption[] | null;
   termPrice?: number | null;
   termSessions?: number | null;
+  termSelfEnroll?: boolean;
   groupId?: number | null;
   locationId?: number | null;
   initialPeriod?: { startTime: string; endTime: string };

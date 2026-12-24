@@ -253,6 +253,7 @@ Classroom（頂層容器，所有實體都屬於一間教室）
 - **待處理的每一列**（`todoRows()`）：一種一列、帶 `tab`（要處理／提醒）；除了上表另有去處的，點下去 `openTodoBell({ scope, tab })`（`src/features/TodoBell.tsx`）發一個 window 事件，畫面上看得到的那顆鈴鐺打開並停在同一個範圍（側欄與手機頁首各掛一顆，用 `offsetParent` 分辨）。App 裡鈴鐺是隱藏的，沒人接就 `postMessage('app:todos')` 交給原生待處理頁（原生頁是全教室）。
 - **「最近上過」已移除**（2026-11-26，使用者：從來不看）：`GET /api/lessons/recent`、`src/service/recentPeriods.ts` 一起刪掉；點名紀錄從課程頁進。
 - **導向守門**：以前寫在 `Navbar` 裡的「沒登入 → `/login`、沒教室 → `/onboarding`」抽成 `src/hooks/useClassroomGuard.ts`，今天頁不掛 `Navbar` 也一樣有。
+- **其他教室今天**（2026-12-24，`OtherClassroomsLine`，`GET /api/me/other-classrooms`）：問候語下面一行「其他教室今天：Hustle 19:30 Zouk」，點了切過去。自己管理的教室看全部的課，其他只看自己教的／協助的；沒有就不顯示。App 裡只寫不能點（切換在原生頁）。
 - **品牌層**：`globals.css` 多一組 `accent-*`（奇異鳥的珊瑚橘）＝「現在／今天／要注意」；`accent-500` 只當底色，文字用 900/950 配 50/100。課的色塊是 `src/components/DanceStyleTile.tsx`（舞種色＋`seriesInitials()` 的兩個字母）。
 - **奇異鳥插圖**（`KiwiMascot`，全彩、18 個姿勢）：姿勢跟著狀態走，不是裝飾——今天頁頁首今天有課 `wave`／沒課 `sit`（站在珊瑚橘圓底上）、沒排課的卡 `sleep`；這一期頁醒目的那張卡今天 `dance`／忘記點 `surprised`／還沒到 `stand`；點名完成頁全員到齊 `jump`／有人缺席 `happy`／回頭看紀錄 `proud`。單色的 `KiwiLogo` 只留給 logo。
 
@@ -316,14 +317,19 @@ Classroom（頂層容器，所有實體都屬於一間教室）
 - **開課時講好**：`Lesson.termPrice` ＋ `termSessions`（兩個一起有或一起 null，null = 不開放；`resolveTermInput()`）。每堂價 = price / sessions，例 $1,600 / 5 堂 = $320。只有 `kind = "fixed"` 的課能開（`TERM_REQUIRES_FIXED`）。開課步驟①「基本設定」（跟課卡、單堂放一起）、課程設定抽屜都有（`TermPriceField`）。
 - **時段數不能超過堂數**（使用者決定，先禁止）：開課、`POST .../periods`、改設定都擋（`TERM_SESSIONS_EXCEEDED`）。停課就刪掉那堂、另外補排一堂——**不重新平均**，每堂價永遠一樣。**已有人報名就鎖住**整期價與堂數（含關掉整期，`TERM_LOCKED`；課程設定抽屜顯示「已有 N 人報名」不給改）——報名的堂數永遠 = 課程的，改了會回頭改每堂價。
 - **一筆報名** = `LessonEnrollment(lessonId, studentId)`（unique）：`price` 預設抄課程的，可以個別改（舊生半價）；**`sessions` 一律 = 課程的堂數**（報了就是整期，不能個別改——2026-11-24 使用者決定；欄位留著給以後的插班）。改價（`PATCH`）在學生動態記一筆「整期改價 $A → $B」（已收款的加註「實收不變」，畫面也提醒）——改價會回頭改已點名那幾堂的收入。收款欄位同課卡（`isPaid`／`paymentMethod`／`paymentReference`／`paidByUserId`），沒付進待處理「整期未付」（`todos.unpaidEnrollments`，算進紅色數字），確認收款 `POST /api/lesson-enrollments/[id]/confirm-payment`（`ConfirmPaymentDrawer` 帶 `enrollmentId`）。
-- **只有老師登記**（這一期頁「學生」分頁的整期名單，`TermRoster`）：`GET/POST /api/lessons/[id]/enrollments`、`PATCH/DELETE /api/lesson-enrollments/[id]`。LINE 不賣整期。**沒有插班**：第一堂上過才登記也一樣收整期、每一堂都照算（畫面黃字提醒；過去那幾堂的收入會在登記當下變多，使用者接受）。**晚登記會接手之前的出席**（`adoptEarlierAttendanceInTx()`，同一個 transaction）：涵蓋範圍內、報名前就有的出席改掛這筆報名——扣了卡的**退卡**（退 `sessionsUsed` 格、清掉過時的「課卡使用完畢」）、沒收款的單堂費**刪掉**、什麼都沒付的直接掛上；**已收款的單堂不動**（錢收了；要折抵就老師手動改價）。登記後 `refreshNeedsRenewalTag()`。取消報名只給「登記錯了」用——已有出席掛在這筆報名上就 409（`ENROLLMENT_IN_USE`）；中途不來就讓他一直是曠課，**不退費**。
+- **老師登記**（第一版只有這條路；學生自己報見最後的「第二版」。這一期頁「學生」分頁的整期名單，`TermRoster`）：`GET/POST /api/lessons/[id]/enrollments`、`PATCH/DELETE /api/lesson-enrollments/[id]`。**沒有插班**：第一堂上過才登記也一樣收整期、每一堂都照算（畫面黃字提醒；過去那幾堂的收入會在登記當下變多，使用者接受）。**晚登記會接手之前的出席**（`adoptEarlierAttendanceInTx()`，同一個 transaction）：涵蓋範圍內、報名前就有的出席改掛這筆報名——扣了卡的**退卡**（退 `sessionsUsed` 格、清掉過時的「課卡使用完畢」）、沒收款的單堂費**刪掉**、什麼都沒付的直接掛上；**已收款的單堂不動**（錢收了；要折抵就老師手動改價）。登記後 `refreshNeedsRenewalTag()`。取消報名只給「登記錯了」用——已有出席掛在這筆報名上就 409（`ENROLLMENT_IN_USE`）；中途不來就讓他一直是曠課，**不退費**。
 - **涵蓋哪幾堂**：這門課照時間排的前 `sessions` 個時段（`enrollmentsCoveringPeriod()`）。點名引擎（`processStudentAttendance`）、自助簽到（`selfCheckIn`，結果 `status: "enrolled"`）、點名頁預覽（`CardPreview.kind = "enrolled"`）都先看這個：涵蓋的那堂一律掛 `AttendanceRecord.enrollmentId`、**不扣卡**（手上有課卡也一樣，整期優先），`requireCard` 也不擋。`UNRESOLVED_ATTENDANCE` 多了 `enrollmentId: null`，所以整期的出席不算「點名沒課卡」。整期的出席**不能改付單堂**（`chargeDropIn` → `ALREADY_RESOLVED`）；**手動綁卡（consume）照樣能綁**（永不阻擋），綁了就清掉 `enrollmentId`，這堂改成用卡付。
 - **收入**：每個點過名的時段，涵蓋它的每筆報名各認列 price / sessions，**不管有沒有來**（`termShareForPeriod()` / `termRevenueByPeriod()`）。**例外：這位學生這堂已經用課卡或單堂付了**（老師手動 consume 綁卡、或報名前已收款的單堂）→ 那堂算課卡／單堂，整期讓出那一份（不移到別堂），所以不會重複算；`GET .../periods/[periodId]/term` 的 `enrolled[].paidOtherwise` 標出這些人，點名完成頁照同一條規則。加在 `periodRevenue()` 之外——收入頁（每日、每日列表、月營收依舞種）、這一期統計（`period-stats` 多回 `termRevenue`／`termEnrolledCount`）、點名完成頁全部一致；完成頁另外列「整期 N 人 × $X」「課卡」「單堂」三行。`GET .../attendance` 對整期紀錄回 `enrollment` 與每堂價當 `income`（前端算完成頁收入時不用它，改用 term 資訊算全員，因為沒來的人也算）。
 - **請假／曠課**（只給整期學生）：只存請假（`PeriodLeave(enrollmentId, lessonPeriodId)`）；**曠課不存**＝報了整期、那堂點完名、沒出席也沒請假。點名送出多帶 `leaveStudentIds`（`takeAttendanceSchema`），`syncPeriodLeavesInTx()` 在同一個 transaction 重寫這堂的請假（有來的一律清掉；省略 = 只清有來的）。重設時段會清掉請假。點名頁整期學生獨立一區，標「預計今天會到」與「整期已付／整期未付 $X」，**不預設勾選**（2026-11-24 使用者決定：會不會來跟點到是兩回事，預設勾好容易誤送）；沒勾的出現「請假／曠課」（預設曠課，事先請假的帶入請假）；頁首提醒「上一堂誰請假」（`GET .../periods/[periodId]/term` 的 `previousLeaves`）。**沒有補課機制**——老師請他們提早來補進度就好。
 - **名冊**：`/api/lessons/[id]/students` 對報整期的人回 `cardStatus.term = true`、`level: "ok"`（不會被列成「沒有可用的卡」），名冊標「整期」。
 - 合併學員：同一門課兩邊都報了就留 target 的，source 那筆的出席改掛 target 的報名。
 - LIFF 簽到：`/api/liff/today` 的時段多 `termIndex`、課多 `term`（進度），整期涵蓋的課不用選卡，顯示「已報名整期 · 今天第 n / N 堂」。
-- 測試：`tests/api/term-enrollment.test.ts`、`src/lib/termEnrollment.test.ts`。
+- **第二版（2026-12-24）**：
+  - **續報**：同課種的新一期，整期名單上方「上一期的 N 人續報」（`RenewDrawer`，`GET/POST .../enrollments/renew`），可以取消勾選幾個人；一律先記成未付款。
+  - **學生自己報**：課程要另外勾「開放學生在 LINE 報名」（`Lesson.termSelfEnroll`，預設關）。第一堂開始之前，LIFF／App 課表上有「報名整期 $X / N 堂」（`selfEnroll()`，`POST /api/liff/enroll`），上一期報過的沿用他的個別價（舊生半價，同續報），其他人照定價；記成未付款、`source = STUDENT`。
+  - **請假**：報了整期的人在課表上按「請假」（`PeriodLeave.source = STUDENT`），點名頁帶進來。
+  - **還沒開課的未付整期不算待處理**：`getTodos()` 放在 `upcomingEnrollments`，只在收款頁「還沒開課」列出來；第一堂那天才進 `unpaidEnrollments` 和紅色數字（`countTodos()` 同一條規則）。
+- 測試：`tests/api/term-enrollment.test.ts`、`tests/api/student-self-service.test.ts`、`src/lib/termEnrollment.test.ts`。
 
 ## 預計會來（`PeriodBooking`，2026-11-24）
 
@@ -331,7 +337,8 @@ Classroom（頂層容器，所有實體都屬於一間教室）
 
 - **跟付費無關、跟點名分開**（使用者決定）：「登記會來」是預期，「點名點到」是事實，兩個都留著。點名頁把預約的人放最上面一區「預計今天會到」，**不預設勾選**（預設勾好容易誤送）；名字旁標「預計今天會到」，下面寫預約備註與會扣哪張卡（`previewPeriodCards` 會把預約的人算進去）。
 - **入口**：課程頁「學生」分頁的「預計會來」（`BookingRoster`：每人一排格子＝預計會來／有來／預約沒來／沒預約但來了），按「登記」選既有學生或打名字建新學生（同名不擋）、勾還沒點名的堂（預設下一堂）、備註；點一列改堂數或「取消他還沒上的預約」（`POST /api/lessons/[id]/bookings`，還沒點名的堂改成剛好 `periodIds`）。點名頁「＋ 預計會來」只登記那一堂（`POST .../periods/[periodId]/bookings`）。
-- **只能登記還沒點名的堂**（`PERIOD_NOT_OPEN`）；只有老師登記（學生在 LINE 預約／取消是第二版）。
+- **只能登記還沒點名的堂**（`PERIOD_NOT_OPEN`）。
+- **學生自己按「我會去」**（2026-12-24，`src/service/studentPlan.ts`，`POST /api/liff/plan`）：LIFF／App 的課表上，還沒開始、沒點名的堂可以按「我會去」或取消，寫同一張表、`source = STUDENT`，點名列寫「說會來」。只是讓老師知道：不扣卡、不影響收入、不推播老師。
 - **預約沒來**：只記錄——點名完成頁列「預約沒來」（算進缺席數）、課程頁格子標紅。**不進待處理、不進正式名單**（`LessonStudent` 照舊在第一次點到時才建）、不記學生動態。不顯示預計人數（使用者決定不用）。
 - **整期學生不用預約**：報了整期就是每堂預計會到（請假的除外），在點名頁的整期區。
 - **LIFF**：`getTodayLessons()` 的時段多 `booked`，預約了的課排最前面、標「你預約了今天這堂」；付費照舊（預約不是付了錢），沒預約的人照樣能簽到。「這是你嗎」（`todayClaimSuggestions`）也列今天預約、還沒綁 LINE 的人（`kind: "booked"`）——老師先建的新同學第一次掃 QR 就能認領自己。
@@ -440,10 +447,10 @@ Classroom（頂層容器，所有實體都屬於一間教室）
 
 - 資料一個月一包：`GET /api/income/month/[month]`（`src/service/incomeMonth.ts`）——每一堂的收入、分潤（`computeSplit`）、每個學生多少錢，加上這個月賣的課卡。畫面的加總在 `src/features/income/incomeInsights.ts`，切分頁、切分部不再打 API。
 - 每堂收入 = 每個學生的金額加總，等於 `periodRevenue` + `termRevenueByPeriod`（整期沒來的人也列一列、照算）。還沒點名的堂只列名稱、不算錢。
-- **顏色只代表分部**（`useLocationTones`：照分部排序，第一個綠、第二個橘…），不代表舞種。實心＝錢在管錢的人手上，空心＝還沒到（代收、還沒收款、還沒點名）。滑過去只畫外框、不換底色。
+- **顏色只代表分部**（`useLocationTones`：照分部排序，藍、梅紫、天藍、紫、深藍、灰紫——避開綠（完成）和橘／黃（警告）），不代表舞種。實心＝錢在管錢的人手上，空心＝還沒到（代收、還沒收款、還沒點名）。滑過去只畫外框、不換底色。
 - **哪個分部的錢歸誰**看分部帳的 `Location.book.ownerUserId`：上這個分部的課、錢卻不是他收的 → 學生標黃（「Sean 收」）；還沒付款一律標。沒開帳的分部不標。轉換／轉讓的卡往回找原卡的收款人（`src/lib/cardOrigin.ts`）。
 - **課卡歸哪個分部**：帳主收的算他的分部（不管在哪裡用）；其他人收的是代收（`onBehalf`），歸這張卡第一次上課的分部，還沒用過就看學生最近上課的分部，都沒有 → 「分部待確認」。
-- **代收轉交**（`src/service/cardHandover.ts`，`POST／DELETE /api/student-cards/handover`）：`StudentCard.paidByUserId` 永遠是跟學生收錢的人；交給管錢的人之後另記 `handedToUserId`／`handedAt`，並寫一筆學生動態。管理員可以替每個帳主記，帳主自己（不管角色）只能記自己收到；可以改回來。判斷「錢現在在誰手上」一律先過 `asHeldNow()`（`src/lib/cardHolder.ts`）；分部帳把它算成交過來那天的收入。目前只有課卡，單堂和整期的代收還沒有。
+- **代收轉交**（`src/service/cardHandover.ts`，`POST／DELETE /api/student-cards/handover`）：`StudentCard.paidByUserId` 永遠是跟學生收錢的人；交給管錢的人之後另記 `handedToUserId`／`handedAt`，並寫一筆學生動態。管理員可以替每個帳主記，帳主自己（不管角色）只能記自己收到；可以改回來。判斷「錢現在在誰手上」一律先過 `asHeldNow()`（`src/lib/cardHolder.ts`）；分部帳把它算成交過來那天的收入。單堂和整期的代收 2026-12-24 補上，見「當日結算單」。
 - 付老師 = 分潤裡有 `teacherId` 的步驟，跟老師頁薪資同一套規則；沒設分潤的課不算、不猜，但會列出來連到課程頁。分部各付各的，同一位老師教兩個分部會分兩筆。
 - 舊的 `income/daily-summary*`、`session-monthly`、`card-monthly` 收入頁已不用，見 roadmap P3-4。
 
@@ -517,6 +524,20 @@ webhook（`src/app/api/line/webhook/route.ts`）只驗簽章，每個事件交�
 - 支出 = 已點名的堂照分潤分出去的（有 `teacherId` 的步驟是教師費，其他是場地費）。**還沒有「付了沒」的紀錄，一律當上課那天就付**；沒設分潤的標「未設定」，不猜。
 - 別人收的卡在這裡用掉：那堂展開會標「用到別人收的卡」，不算收入；近 90 天在這個分部用過的才列進課卡分頁。
 - 計算在 `src/service/locationBook.ts`（撈資料）＋ `src/lib/locationBook.ts`（加總，畫面共用）。廣告、雜支這類系統外的收支還沒有地方記。
+
+### 當日結算單（2026-12-24）
+
+`/income/settlement/[locationId]`（收入頁上方「台南結算單」、今天頁與點名結帳頁的提醒進來）：開了分部帳的分部，每個上課日一張——這天要付給哪位老師多少、剩下留在帳主這邊的是什麼。
+看得到、能鎖的是**管理員和帳主**。純函式 `src/lib/daySettlement.ts`（有測試）、撈資料 `src/service/daySettlement.ts`、畫面 `src/features/settlement/`。
+
+- **規則（使用者定案）**：薪水全付、**不抵扣**代收；代收的錢整筆交給帳主，另一區按「收到了」；還沒付的錢照算收入、只給黃字提醒；帳主自己的教師費算支出、但不用付給別人。
+- **還沒鎖的即時算、不存**。按「付完了，鎖住」＝錢付了，存 `DaySettlement.snapshot`（`(locationId, date)` unique）。送出時帶畫面上的總額和每人金額，跟伺服器現在算的不同就不鎖、請畫面重抓。之後換帳主或把起算日改晚，付過的那天仍照鎖住時的帳主和時段算。
+- **鎖住之後又變動**（補點名、改分潤）：舊單不動，差額列在下一張還沒鎖的單（`owedDiffs()`；已經補過的會扣掉，不會補兩次）。要解鎖得先解後面那張補過差額的單。
+- **不催**：從沒鎖過的分部不提醒；第一次鎖單之後，有點過名、還沒鎖的上課日才出現在今天頁。點名照樣能改，不擋。
+- **單堂、整期的代收轉交**：`DropInCharge`／`LessonEnrollment` 也有 `handedToUserId`／`handedAt`（同課卡，走 `POST／DELETE /api/student-cards/handover`）。收款時的「誰收的」是 `src/components/ReceiverField.tsx`，每張收款表單共用。
+- **學生明細**：每堂帶 `students`（誰、怎麼付、算多少、付了沒），加起來就是這堂收入；「每堂怎麼算」展開和「截圖用」都列（`SlipStudents`），也存進快照。
+- 每堂損益就是單子上的「每堂怎麼算」：收入來自單堂／課卡／整期各多少、場地費、老師、水庫，沒有另外做頁面。
+- 測試：`tests/api/day-settlement.test.ts`。
 
 ## 收款（確認付款）
 
@@ -728,14 +749,14 @@ https://claude.ai/artifact/CXhjEmTYUz9MDHurt4zNdH
 `Authorization: Bearer <CRON_SECRET>`（timing-safe；Vercel 設了 `CRON_SECRET` 會自動帶）。
 **`CRON_SECRET` 未設定就一律拒絕。**
 
-**教室開關**：環境變數 `RENEWAL_REMINDER_CLASSROOM_IDS`（逗號分隔的教室 id），
-**未設定 = 一間都不推**（fail-closed）。欄位化＋老師端 UI 見 roadmap backlog。
+**教室開關**（2026-12-24 起在「教室設定 → 學生提醒」，只有管理員能改；`src/service/classroomReminders.ts`）：`Classroom.renewalReminderEnabled`，
+**預設關**。舊的環境變數 `RENEWAL_REMINDER_CLASSROOM_IDS` 已經不讀了。設定頁會列出「現在開會發給誰」，跟排程用同一份判定。
 
 **30 天內有來上課才推**（`RENEWAL_REMINDER_ACTIVE_DAYS`，2026-12-23）：最後一次上課（已開始的時段）
 超過 30 天、或從沒上過課的人不推——卡用完就沒再來的人（幾個月前離開的）突然收到「你的課卡用完囉」很怪。
 這只管「推不推」，**不改** `findExhaustedRenewableCard()` 與 "Needs Renewal" tag；那些人仍在老師端的「已經沒卡」裡。
 
-**冷卻 14 天**（`RENEWAL_REMINDER_COOLDOWN_DAYS`），紀錄在 `RenewalReminder` 表。
+**冷卻**（`Classroom.reminderCooldownDays`，預設 14 天），紀錄在 `RenewalReminder` 表。
 **刻意不放進 `Event`**——`GET /api/students/[id]/events` 會把所有 event 畫在學生頁
 時間軸上，推播紀錄放進去會污染 UI。
 
@@ -746,12 +767,12 @@ https://claude.ai/artifact/CXhjEmTYUz9MDHurt4zNdH
 **推失敗不寫紀錄**：`pushMessage()` 回傳 `boolean`（不 throw，外呼失敗照慣例吞掉），
 失敗就不落 `RenewalReminder`，否則 token 壞掉會靜靜地把冷卻期燒掉。
 
-**管道**（2026-12-23）：候選人的 LINE 有 `StudentPushToken` 就走 App 推播（`channel: "app"`），沒有、或 App 送不到才走 LINE，不會兩邊都收。教室白名單和冷卻兩種管道都一樣適用；結果的 `viaApp` 是走 App 的則數。
+**管道**（2026-12-23）：候選人的 LINE 有 `StudentPushToken` 就走 App 推播（`channel: "app"`），沒有、或 App 送不到才走 LINE，不會兩邊都收。教室開關和冷卻兩種管道都一樣適用；結果的 `viaApp` 是走 App 的則數。
 
 **`?dryRun=1`** 只回名單、不推播也不寫紀錄：`candidates`（會推的，含 `lastAttendedAt`）＋
 `inactive`（卡用完、綁了 LINE，但太久沒來所以不推的）。開一間教室或改判定邏輯前先用它確認名單。
-**`?dryRun=1&classroomIds=3,8`** 可以看還沒加進白名單的教室「開了會推給誰」；`classroomIds` 只在 dryRun 有效，
-實跑永遠只看環境變數。
+**`?dryRun=1&classroomIds=3,8`** 可以看還沒開的教室「開了會推給誰」；`classroomIds` 只在 dryRun 有效，
+實跑永遠只看教室開關。
 
 ```bash
 curl -s -H "Authorization: Bearer $CRON_SECRET" \
@@ -762,11 +783,20 @@ curl -s -H "Authorization: Bearer $CRON_SECRET" \
 
 ### 開一間教室
 
-排程每天都會跑，但 `RENEWAL_REMINDER_CLASSROOM_IDS` 沒設就什麼都不做（2026-12-23 上線時 production 沒設）。
-要開：先用上面的 dryRun 看名單 → 在 Vercel production 把教室 id 加進 `RENEWAL_REMINDER_CLASSROOM_IDS` → 重新部署
-（環境變數要新的部署才生效）。隔天 10:00 第一次推，名單上的人各一則，之後同一人 14 天內不重複。
-要停：把 id 拿掉、重新部署。staging 不會推（`NEXT_PUBLIC_APP_ENV=staging` 關掉所有外推）。
+「教室設定 → 學生提醒」看名單 → 打開開關。隔天 10:00 第一次推，名單上的人各一則，之後照冷卻天數不重複；要停就關掉，不用重新部署。
+從封存還原的教室兩個開關都會關掉。staging 不會推（`NEXT_PUBLIC_APP_ENV=staging` 關掉所有外推）。
 LINE 官方帳號的免費推播則數有上限，名單大的教室開之前先算一下。
+
+## 課卡使用期限（2026-12-24）
+
+方案可以設「幾天內用完」（`Card.validDays`，null = 不限期，**預設**）。買的那天算出最後能用的那天，抄到 `StudentCard.validUntil`（台北日期、**含當天**）；之後改方案不影響已經賣出的卡。日期換算都在 `src/lib/cardValidity.ts`。
+
+- **隔天才補點名**：卡雖然已經停用，只要那堂課在期限內（`usableOn()`），點名引擎、點名頁預覽照樣扣得到。
+- **能不能用一律只看 `expiredAt`**（補點名除外）：`GET /api/cron/card-expiry`（每天台北 00:10，`vercel.json`）把過了 `validUntil` 的卡停用（`expireOverdueCards()`，`src/service/cardExpiry.ts`）並刷新 Needs Renewal tag（半夜跑的，不推播老師）。畫面靠 `lapsed()` 分辨「過期」和「老師手動停用」。
+- **老師改期限**：課卡詳情「使用期限 → 修改」（`ValidityDrawer`，`PUT .../student-cards/[studentCardId]/validity`）：改日期、延長 30 天、改成不限期；已經過期的卡改到今天之後就恢復可用。
+- 轉讓、轉換出來的新卡沿用原卡的期限；推薦用哪張卡時，剩最少的優先，再來是期限最近的。
+- **到期前提醒**：`Classroom.expiryReminderEnabled`（預設關）＋ `expiryReminderDays`，跟續卡提醒同一支每天 10:00 的排程。一位學生一則、每張卡只提醒一次（`StudentCard.expiryRemindedAt`），本來期限就比提醒天數短的卡不發，有 App 走 App、沒有才走 LINE。
+- 測試：`tests/api/card-validity.test.ts`。
 
 ## 待處理與老師端 App 推播（2026-10）
 
@@ -984,6 +1014,8 @@ owner 不能「退出」——教室會變成沒有 owner，而 `Classroom.owner
 要走就先**轉移擁有權**（`POST /api/memberships/[id]/transfer-ownership`，`/teams` 成員卡 ⋯ 選單的「把教室交給他」，只有 owner 能做）：
 目標成員變 owner、原 owner 變 `admin`、`Classroom.ownerId` 跟著換，三筆寫入同一個交易，教室永遠恰好一位 owner。
 之後原 owner 就能像其他成員一樣退出。不想交給別人就封存教室。
+
+**還原封存的教室**（2026-12-24）：建立的人在「帳號」頁（沒有其他教室時在 `/onboarding`）看得到「刪除過的教室」，按「還原」就回來（`GET /api/classrooms/archived`、`POST /api/classrooms/[id]/restore`，只有 owner）；學生提醒的兩個開關會關掉。
 
 ### 刪除帳號（`DELETE /api/me`，`/account` 頁）
 

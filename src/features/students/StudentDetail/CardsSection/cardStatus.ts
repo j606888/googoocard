@@ -1,4 +1,6 @@
 import { format, isSameYear } from "date-fns";
+import { keyFromDate, lapsed } from "@/lib/cardValidity";
+import { addDaysToDateKey, toTaipeiDateKey } from "@/lib/taipei-date";
 import { formatCardSerial } from "@/lib/cardSerial";
 
 /** 剩這麼多堂（含）以下，卡片的進度條與剩餘堂數改成警示色。 */
@@ -8,6 +10,7 @@ type CardLike = {
   remainingSessions: number;
   totalSessions: number;
   expiredAt: string | null;
+  validUntil?: string | null;
   createdAt: string;
   convertedTo?: { serialNumber: number } | null;
   transferredTo?: { serialNumber: number; student?: { name: string } } | null;
@@ -21,18 +24,20 @@ export const isCardEnded = (card: Pick<CardLike, "remainingSessions" | "expiredA
 export const isLowRemaining = (card: Pick<CardLike, "remainingSessions">) =>
   card.remainingSessions <= LOW_REMAINING_SESSIONS;
 
-export type CardOutcome = "transferred" | "converted" | "usedUp" | "expired";
+export type CardOutcome = "transferred" | "converted" | "usedUp" | "lapsed" | "expired";
 
 /**
  * 已結束的卡怎麼結束的。轉讓、轉換也會把舊卡停用，所以要先看連結，
- * 再看堂數：用光 →「用完」，其餘是老師手動停用。
+ * 再看堂數：用光 →「用完」；過了使用期限 →「到期」；其餘是老師手動停用。
  */
 export function cardOutcome(
-  card: Pick<CardLike, "remainingSessions" | "convertedTo" | "transferredTo">
+  card: Pick<CardLike, "remainingSessions" | "convertedTo" | "transferredTo"> &
+    Partial<Pick<CardLike, "expiredAt" | "validUntil">>
 ): CardOutcome {
   if (card.transferredTo) return "transferred";
   if (card.convertedTo) return "converted";
   if (card.remainingSessions === 0) return "usedUp";
+  if (lapsed({ expiredAt: card.expiredAt ?? null, validUntil: card.validUntil })) return "lapsed";
   return "expired";
 }
 
@@ -41,7 +46,8 @@ export function cardOutcome(
  * 公開頁／LIFF 拿不到對方的名字，就只寫編號。
  */
 export function cardEndReason(
-  card: Pick<CardLike, "remainingSessions" | "convertedTo" | "transferredTo">
+  card: Pick<CardLike, "remainingSessions" | "convertedTo" | "transferredTo"> &
+    Partial<Pick<CardLike, "expiredAt" | "validUntil">>
 ): string {
   switch (cardOutcome(card)) {
     case "transferred": {
@@ -53,9 +59,27 @@ export function cardEndReason(
       return `已轉換 → ${formatCardSerial(card.convertedTo!.serialNumber)}`;
     case "usedUp":
       return "用完";
+    case "lapsed":
+      return `到期，剩 ${card.remainingSessions} 堂沒用到`;
     case "expired":
       return "已停用";
   }
+}
+
+/** 剩這麼多天（含）以內，期限用警示色。 */
+const EXPIRING_SOON_DAYS = 14;
+
+/** 「用到 3/15」；快到了 `soon`。不限期是 null。 */
+export function validityLabel(
+  validUntil: string | null | undefined,
+  now = new Date()
+): { text: string; soon: boolean } | null {
+  if (!validUntil) return null;
+  const key = keyFromDate(validUntil);
+  return {
+    text: `用到 ${shortDate(`${key}T12:00:00`, now)}`,
+    soon: key <= addDaysToDateKey(toTaipeiDateKey(now), EXPIRING_SOON_DAYS),
+  };
 }
 
 /** 最後一次扣這張卡的上課時間；沒用過是 null。 */

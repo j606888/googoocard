@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import Drawer from "@/components/Drawer";
 import { PaymentMethod, Student, StudentCardWithCard } from "@/store/slices/students";
+import ReceiverField from "@/components/ReceiverField";
 import SegmentedTabs, { type SegmentedOption } from "@/components/SegmentedTabs";
 import { useCreateStudentCardMutation } from "@/store/slices/students";
 import { Card, useGetCardsQuery } from "@/store/slices/cards";
@@ -91,6 +92,7 @@ export const BuyCardDialog = ({
   const [cardPrice, setCardPrice] = useState<string>("");
   const [payment, setPayment] = useState<Payment>("CASH");
   const [reference, setReference] = useState("");
+  const [receiverUserId, setReceiverUserId] = useState<number | null>(null);
   const [note, setNote] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [errors, setErrors] = useState<{ selectedCardId?: string; cardSessions?: string }>({});
@@ -129,6 +131,7 @@ export const BuyCardDialog = ({
     }
     setPayment("CASH");
     setReference("");
+    setReceiverUserId(null);
     setNote("");
     setShowAll(false);
     setErrors({});
@@ -173,6 +176,7 @@ export const BuyCardDialog = ({
         isPaid: payment !== "UNPAID",
         paymentMethod: payment === "UNPAID" ? null : payment,
         paymentReference: payment === "TRANSFER" ? reference.trim() || null : null,
+        receiverUserId: receiverUserId ?? undefined,
         note: note.trim() || undefined,
       }).unwrap();
       toast.success(`已為 ${student.name} 購買課卡`);
@@ -346,6 +350,8 @@ export const BuyCardDialog = ({
                 onChange={(e) => setReference(e.target.value)}
               />
             )}
+
+            {payment !== "UNPAID" && <ReceiverField value={receiverUserId} onChange={setReceiverUserId} />}
 
             <div className="flex flex-col gap-1.5">
               <FieldLabel htmlFor={`${fieldId}-note`} hint="（選填）">

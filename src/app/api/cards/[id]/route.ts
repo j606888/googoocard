@@ -39,6 +39,7 @@ export const GET = apiRoute<Params>(async ({ params, classroomId }) => {
       name: card.name,
       price: card.price,
       sessions: card.sessions,
+      validDays: card.validDays,
       isPracticeCard: card.isPracticeCard,
       isTrial: card.isTrial,
       danceStyleId: card.danceStyleId,
@@ -91,7 +92,7 @@ export const DELETE = apiRoute<Params>(async ({ params, classroomId }) => {
 
 export const PATCH = apiRoute<Params>(async ({ request, params, classroomId }) => {
   const cardId = parseId(params.id, "card id");
-  const { name, price, sessions, isPracticeCard, isTrial, danceStyleId } = await parseBody(
+  const { name, price, sessions, isPracticeCard, isTrial, danceStyleId, validDays } = await parseBody(
     request,
     cardSchema
   );
@@ -113,6 +114,8 @@ export const PATCH = apiRoute<Params>(async ({ request, params, classroomId }) =
       sessions,
       isPracticeCard,
       isTrial,
+      // 只影響之後賣的；已經賣出的卡期限抄在自己身上。
+      validDays,
       // General cards may carry a dance style as a category label (does not
       // restrict usage). Practice cards require it (guarded by the schema).
       danceStyleId: danceStyleId ?? null,

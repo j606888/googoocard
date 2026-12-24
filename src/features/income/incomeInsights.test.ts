@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { behalfByCollector, byLocation, cardGroups, cardsToCsv, flaggedStudents, monthWeeks, otherShares, payRows, weekRows } from "./incomeInsights";
+import { behalfByCollector, byLocation, cardGroups, cardsToCsv, flaggedStudents, lessonsToCsv, monthWeeks, otherShares, payRows, weekRows } from "./incomeInsights";
 import type { IncomeCard, IncomeLesson, IncomeStudent } from "./types";
 
 const card = (overrides: Partial<IncomeCard>): IncomeCard => ({
@@ -113,6 +113,16 @@ it("cardsToCsv quotes commas and marks unpaid", () => {
   const csv = cardsToCsv([card({ studentName: "A,B", isPaid: false, receiver: null })]);
   expect(csv.startsWith("\uFEFF日期,學生")).toBe(true);
   expect(csv).toContain('2026-12-20,"A,B",進階6堂,2000,未付款,,台南,');
+});
+
+it("csv: 名字開頭是 = 的不會被 Excel 當公式", () => {
+  expect(cardsToCsv([card({ studentName: "=1+1" })])).toContain(",'=1+1,");
+});
+
+it("lessonsToCsv: 一堂一列，分潤寫在同一格；沒設分潤是空的", () => {
+  const rows = lessonsToCsv([lesson({}), lesson({ split: null, location: null })]).split("\n");
+  expect(rows[1]).toBe("2026-12-15,19:30,Bachata Lv2,台南,1,2240,丁丁 746、Charlene 746、場地費 500、台南水庫 248");
+  expect(rows[2]).toBe("2026-12-15,19:30,Bachata Lv2,,1,2240,");
 });
 
 describe("weekRows", () => {

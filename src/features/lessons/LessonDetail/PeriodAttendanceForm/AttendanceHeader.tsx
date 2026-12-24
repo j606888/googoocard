@@ -6,7 +6,7 @@ import type { Period } from "@/store/slices/lessons";
 const WEEKDAY = ["日", "一", "二", "三", "四", "五", "六"];
 
 /**
- * 手機點名頁的頁首：這是哪一堂、到了幾個人。進度條跟著勾選走，
+ * 點名頁的頁首：這是哪一堂、到了幾個人。進度條跟著勾選走，
  * 老師不用往下捲去數。日期不是今天時，頁面另外有一行警示（`NotTodayWarning`）。
  */
 const AttendanceHeader = ({
@@ -28,8 +28,8 @@ const AttendanceHeader = ({
   const start = new Date(period.startTime);
   const percent = expected > 0 ? Math.min(100, Math.round((arrived / expected) * 100)) : 0;
   return (
-    <header className="sticky top-0 z-10 rounded-b-[28px] bg-primary-900 px-4 pt-2 pb-4 text-white">
-      <div className="flex items-center gap-3">
+    <header className="sticky top-0 z-10 rounded-b-[28px] bg-primary-900 px-4 pt-2 pb-4 text-white lg:flex lg:items-center lg:gap-10 lg:py-3">
+      <div className="flex min-w-0 items-center gap-3 lg:flex-1">
         <Link
           href={backUrl}
           aria-label="返回"
@@ -51,7 +51,7 @@ const AttendanceHeader = ({
           </span>
         )}
       </div>
-      <div className="mt-3 flex items-center gap-3">
+      <div className="mt-3 flex items-center gap-3 lg:mt-0 lg:w-[380px]">
         <p className="shrink-0 text-[32px] font-bold leading-9 tabular-nums">
           {arrived}
           <span className="text-base font-medium text-primary-100"> / {expected} 人到了</span>
@@ -64,9 +64,8 @@ const AttendanceHeader = ({
           aria-valuenow={arrived}
           className="h-2 flex-1 overflow-hidden rounded-full bg-white/25"
         >
-          {/* 珊瑚橘是「還在進行」；到齊了換成綠的，不要讓滿格看起來像警示。 */}
           <div
-            className={`h-2 rounded-full transition-[width] ${percent >= 100 ? "bg-primary-400" : "bg-accent-500"}`}
+            className="h-2 rounded-full bg-primary-400 transition-[width]"
             style={{ width: `${percent}%` }}
           />
         </div>

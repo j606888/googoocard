@@ -8,7 +8,7 @@ import StatusTag from "@/components/StatusTag";
 import { Button } from "@/components/ui/button";
 import AddFriendPrompt from "@/features/liff/AddFriendPrompt";
 import SessionDots from "@/features/students/StudentDetail/CardsSection/SessionDots";
-import { isLowRemaining } from "@/features/students/StudentDetail/CardsSection/cardStatus";
+import { isLowRemaining, validityLabel } from "@/features/students/StudentDetail/CardsSection/cardStatus";
 import {
   dateFmt,
   type LessonCardStatus,
@@ -300,6 +300,7 @@ function CardRow({ card }: { card: MyCardSummary }) {
           <span className="flex flex-wrap items-center gap-1.5 text-[13px] tabular-nums text-neutral-500">
             {formatCardSerial(card.serialNumber)} ·{" "}
             {card.lastUsedAt ? `上次 ${shortDay(dateKeyOf(card.lastUsedAt))}` : "還沒用過"}
+            {card.validUntil && ` · ${validityLabel(card.validUntil)!.text}`}
             {low && <StatusTag tone="danger">快用完</StatusTag>}
             {card.unpaidAmount !== null && <StatusTag tone="warning">未付 ${formatMoney(card.unpaidAmount)}</StatusTag>}
           </span>

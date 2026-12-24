@@ -330,7 +330,7 @@ const NewLesson = () => {
       errors.lessonName = validationErrors.newSeriesName;
     }
     // 持續開課沒有固定堂數：整期一律不送。
-    const term = kind === "ongoing" ? { termPrice: null, termSessions: null } : parseTermDraft(termDraft);
+    const term = kind === "ongoing" ? { termPrice: null, termSessions: null, termSelfEnroll: false } : parseTermDraft(termDraft);
     if (term === undefined) {
       errors.term = validationErrors.term;
     } else if (!errors.periods && exceedsTermSessions(periods.length, term.termSessions)) {
@@ -674,8 +674,8 @@ const NewLesson = () => {
                   setTermDraft(draft);
                   setErrors((prev) => ({ ...prev, term: undefined, cards: undefined }));
                 }}
-                toggle={(checked, onToggle) => (
-                  <ToggleSwitch checked={checked} onChange={onToggle} label="報名整期" />
+                toggle={(checked, onToggle, label) => (
+                  <ToggleSwitch checked={checked} onChange={onToggle} label={label} />
                 )}
               />
             </GroupedSection>

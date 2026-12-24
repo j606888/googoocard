@@ -21,6 +21,7 @@ import {
   type CheckinPayment,
   type PriceGroup,
 } from "@/lib/lineFlex";
+import { keyFromDate } from "@/lib/cardValidity";
 import { formatCardSerial } from "@/lib/cardSerial";
 import { lessonLevelLabel } from "@/lib/danceLevels";
 import { addDaysToDateKey, parseTaipeiDateRange, toTaipeiDateKey } from "@/lib/taipei-date";
@@ -323,6 +324,7 @@ async function replyMyCards(lineUserId: string, reply: Reply) {
         totalSessions: true,
         isPaid: true,
         finalPrice: true,
+        validUntil: true,
         card: { select: { name: true } },
       },
       orderBy: [{ createdAt: "asc" }],
@@ -340,6 +342,7 @@ async function replyMyCards(lineUserId: string, reply: Reply) {
         remainingSessions: c.remainingSessions,
         totalSessions: c.totalSessions,
         unpaidAmount: c.isPaid ? null : c.finalPrice,
+        validUntil: c.validUntil ? keyFromDate(c.validUntil) : null,
       })),
       cardsUri: liffPath("cards"),
       buyUri: liffPath("plans"),

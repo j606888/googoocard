@@ -1,6 +1,7 @@
 import { ApiError } from "@/lib/apiError";
 import { publicApiRoute } from "@/lib/apiRoute";
 import { cronAuthorized } from "@/lib/cronAuth";
+import { scanExpiringCards, sendExpiryReminders } from "@/service/cardExpiry";
 import { scanRenewalCandidates, sendRenewalReminders } from "@/service/renewalReminder";
 
 export const maxDuration = 60;
@@ -13,8 +14,8 @@ export const maxDuration = 60;
  *
  * `?dryRun=1` 只回名單、不推播也不寫紀錄——開一間教室或改判定前先用它確認名單。
  * 回 `candidates`（會推的）和 `inactive`（卡用完但太久沒來、這輪不推的）。
- * `?dryRun=1&classroomIds=3,8` 看還沒加進 `RENEWAL_REMINDER_CLASSROOM_IDS` 的教室
- * 「開了會推給誰」；`classroomIds` 只在 dryRun 有效，實跑永遠只看環境變數。
+ * `?dryRun=1&classroomIds=3,8` 看還沒開的教室「開了會推給誰」；`classroomIds` 只在 dryRun 有效，
+ * 實跑永遠只看教室設定的開關。同一輪也發課卡到期提醒（`expiry`，src/service/cardExpiry.ts）。
  */
 export const GET = publicApiRoute(async ({ request }) => {
   if (!cronAuthorized(request)) {
@@ -33,12 +34,19 @@ export const GET = publicApiRoute(async ({ request }) => {
       .filter((n) => Number.isInteger(n) && n > 0);
     const { candidates, inactive } = await scanRenewalCandidates(now, override === null ? {} : { classroomIds });
     console.log(`[cron] renewal-reminders dry run: ${candidates.length} candidate(s), ${inactive.length} inactive`);
-    return { dryRun: true, scanned: candidates.length, candidates, inactive };
+    return { dryRun: true, scanned: candidates.length, candidates, inactive, expiring: await scanExpiringCards(now) };
   }
 
-  const result = await sendRenewalReminders(now);
+  // 一種出錯不能讓另一種也沒發。
+  const [renewal, expiry] = await Promise.allSettled([sendRenewalReminders(now), sendExpiryReminders(now)]);
+  if (renewal.status === "rejected") throw renewal.reason;
+  if (expiry.status === "rejected") throw expiry.reason;
+  const result = renewal.value;
   console.log(
     `[cron] renewal-reminders: scanned=${result.scanned} sent=${result.sent} failed=${result.failed} viaApp=${result.viaApp}`,
   );
-  return result;
+  console.log(
+    `[cron] expiry-reminders: scanned=${expiry.value.scanned} sent=${expiry.value.sent} failed=${expiry.value.failed}`,
+  );
+  return { ...result, expiry: expiry.value };
 });

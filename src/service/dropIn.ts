@@ -1,7 +1,7 @@
 import type { PaymentMethod, Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { badRequest, notFound } from "@/lib/apiError";
-import { findMembership } from "@/lib/authz";
+import { assertReceiver } from "@/lib/authz";
 import { formatMoney } from "@/lib/money";
 import { dropInLabel, findDropInOption, lessonDropInOptions } from "@/lib/dropInOptions";
 
@@ -108,6 +108,7 @@ export async function chargeDropIn({
   amount,
   optionName,
   payment,
+  receiverUserId = userId,
 }: {
   classroomId: number;
   userId: number;
@@ -118,7 +119,10 @@ export async function chargeDropIn({
   /** 省略 = 課程的第一個方案。 */
   optionName?: string;
   payment: DropInPaymentInput;
+  /** 錢在誰手上；省略 = 按的人。 */
+  receiverUserId?: number;
 }) {
+  await assertReceiver(receiverUserId, userId, classroomId);
   const record = await prisma.attendanceRecord.findFirst({
     where: {
       lessonPeriodId,
@@ -153,7 +157,7 @@ export async function chargeDropIn({
       listPrice,
       optionName: option.name,
       payment,
-      receiverUserId: userId,
+      receiverUserId,
     })
   );
 }
@@ -199,9 +203,7 @@ export async function confirmDropInPayment({
   if (charge.isPaid) throw badRequest("ALREADY_PAID");
 
   const receiver = receiverUserId ?? userId;
-  if (receiver !== userId && !(await findMembership(receiver, classroomId))) {
-    throw badRequest("RECEIVER_NOT_MEMBER", "Receiver is not a member of this classroom");
-  }
+  await assertReceiver(receiver, userId, classroomId);
 
   // 換方案：只認課程現在有的方案；名稱沒變就當沒換。
   let switched: { name: string; price: number } | null = null;

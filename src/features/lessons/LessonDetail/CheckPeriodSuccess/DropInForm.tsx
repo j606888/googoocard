@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Pencil } from "lucide-react";
 import { toast } from "sonner";
 import ExpandableAction from "@/components/ExpandableAction";
+import ReceiverField from "@/components/ReceiverField";
 import { FieldLabel, fieldControlClass } from "@/components/Field";
 import { type DropInOption, lessonDropInOptions } from "@/lib/dropInOptions";
 import { formatMoney } from "@/lib/money";
@@ -158,6 +159,7 @@ export const DropInForm = ({
   const [price, setPrice] = useState(String(listPrice));
   const [pay, setPay] = useState<PayChoice>("CASH");
   const [reference, setReference] = useState("");
+  const [receiverUserId, setReceiverUserId] = useState<number | null>(null);
   const [chargeDropIn, { isLoading }] = useChargeDropInMutation();
   const amount = Number(price);
   // 改成 $0 = 這堂免收，不用選收款方式。
@@ -169,6 +171,7 @@ export const DropInForm = ({
     setPrice(String(options[0]?.price ?? 0));
     setPay("CASH");
     setReference("");
+    setReceiverUserId(null);
     onDone?.();
   };
 
@@ -183,6 +186,7 @@ export const DropInForm = ({
       isPaid: !later,
       paymentMethod: free || pay === "LATER" ? null : pay,
       paymentReference: !free && pay === "TRANSFER" ? reference : null,
+      receiverUserId: receiverUserId ?? undefined,
     });
     if ("error" in result) {
       toast.error("沒有記成功，請重新整理再試一次");
@@ -223,6 +227,7 @@ export const DropInForm = ({
           </div>
         )}
         {!free && pay === "TRANSFER" && <TransferReference value={reference} onChange={setReference} />}
+        {!free && pay !== "LATER" && <ReceiverField value={receiverUserId} onChange={setReceiverUserId} />}
       </div>
     </ExpandableAction>
   );
@@ -253,6 +258,7 @@ export const ConfirmDropInForm = ({
   const [optionName, setOptionName] = useState(savedOptionName ?? "");
   const [pay, setPay] = useState<PayChoice>("CASH");
   const [reference, setReference] = useState("");
+  const [receiverUserId, setReceiverUserId] = useState<number | null>(null);
   const [confirmPayment, { isLoading }] = useConfirmDropInPaymentMutation();
   const hasPlans = options.length > 1;
   const switched = optionName !== (savedOptionName ?? "");
@@ -267,6 +273,7 @@ export const ConfirmDropInForm = ({
     setOptionName(savedOptionName ?? "");
     setPay("CASH");
     setReference("");
+    setReceiverUserId(null);
     onDone?.();
   };
 
@@ -277,6 +284,7 @@ export const ConfirmDropInForm = ({
       optionName: switched ? optionName : undefined,
       paymentMethod: free ? undefined : pay === "TRANSFER" ? "TRANSFER" : "CASH",
       paymentReference: !free && pay === "TRANSFER" ? reference : null,
+      receiverUserId: receiverUserId ?? undefined,
     });
     if ("error" in result) {
       toast.error("沒有確認成功，請重新整理再試一次");
@@ -317,6 +325,7 @@ export const ConfirmDropInForm = ({
           </div>
         )}
         {!free && pay === "TRANSFER" && <TransferReference value={reference} onChange={setReference} />}
+        {!free && pay !== "LATER" && <ReceiverField value={receiverUserId} onChange={setReceiverUserId} />}
       </div>
     </ExpandableAction>
   );

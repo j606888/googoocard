@@ -68,6 +68,17 @@ export interface NotificationPreferences {
   items: NotificationPreferenceItem[];
 }
 
+/** 別間教室今天還沒下課的課（今天頁那一行）。 */
+export interface OtherClassroomToday {
+  classroomId: number;
+  classroomName: string;
+  /** 接下來那一堂。 */
+  startTime: string;
+  lessonName: string;
+  /** 今天還剩幾堂（含這一堂）。 */
+  count: number;
+}
+
 const meApi = api.injectEndpoints({
   endpoints: (builder) => ({
     getMe: builder.query<Me, void>({
@@ -76,6 +87,10 @@ const meApi = api.injectEndpoints({
     getMyLessons: builder.query<MyLessons, void>({
       query: () => "me/lessons",
       providesTags: ["Lesson", "Teacher", "Membership", "Attendance", "AttendanceRecord"],
+    }),
+    getOtherClassroomsToday: builder.query<OtherClassroomToday[], void>({
+      query: () => "me/other-classrooms",
+      providesTags: ["Classroom", "Membership"],
     }),
     login: builder.mutation<
       void,
@@ -171,6 +186,7 @@ const meApi = api.injectEndpoints({
 export const {
   useGetMeQuery,
   useGetMyLessonsQuery,
+  useGetOtherClassroomsTodayQuery,
   useLoginMutation,
   useOauthLoginMutation,
   useSignupMutation,

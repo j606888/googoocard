@@ -1,5 +1,5 @@
 import prisma from "@/lib/prisma";
-import { ApiError } from "@/lib/apiError";
+import { ApiError, badRequest } from "@/lib/apiError";
 import { isAdminRole } from "@/lib/roles";
 
 /**
@@ -170,4 +170,11 @@ export async function requireLocationsInClassroom(locationIds: number[], classro
     throw new ApiError(400, "LOCATION_NOT_FOUND", "Location not found");
   }
   return ids;
+}
+
+/** 收款人（錢現在在誰手上）預設是操作的人；指定別人時，要是這間教室的成員。 */
+export async function assertReceiver(receiverUserId: number, userId: number, classroomId: number) {
+  if (receiverUserId !== userId && !(await findMembership(receiverUserId, classroomId))) {
+    throw badRequest("RECEIVER_NOT_MEMBER", "Receiver is not a member of this classroom");
+  }
 }

@@ -10,6 +10,8 @@ export interface Card {
   danceStyleId: number | null;
   danceStyle?: DanceStyleSummary | null;
   sessions: number;
+  /** 買了之後幾天內要用完；null = 不限期。 */
+  validDays: number | null;
   expiredAt: Date | null;
   createdAt: string;
   purchasedCount: number;
@@ -39,6 +41,7 @@ export interface CardDetail {
     sessions: number;
     isPracticeCard: boolean;
     isTrial: boolean;
+    validDays: number | null;
     danceStyleId: number | null;
     danceStyle: DanceStyleSummary | null;
     expiredAt: string | null;
@@ -62,7 +65,7 @@ const cardsApi = api.injectEndpoints({
       query: ({ id }) => `cards/${id}`,
       providesTags: ["Card", "StudentCard"],
     }),
-    createCard: builder.mutation<Card, { name: string; price: number; sessions: number; isPracticeCard: boolean; isTrial: boolean; danceStyleId: number | null }>({
+    createCard: builder.mutation<Card, { name: string; price: number; sessions: number; isPracticeCard: boolean; isTrial: boolean; danceStyleId: number | null; validDays: number | null }>({
       query: (card) => ({
         url: "cards",
         method: "POST",
@@ -91,11 +94,11 @@ const cardsApi = api.injectEndpoints({
       }),
       invalidatesTags: ["Card", "Attendance"],
     }),
-    updateCard: builder.mutation<Card, { id: number; name: string; price: number; sessions: number; isPracticeCard: boolean; isTrial: boolean; danceStyleId: number | null }>({
-      query: ({ id, name, price, sessions, isPracticeCard, isTrial, danceStyleId }) => ({
+    updateCard: builder.mutation<Card, { id: number; name: string; price: number; sessions: number; isPracticeCard: boolean; isTrial: boolean; danceStyleId: number | null; validDays: number | null }>({
+      query: ({ id, name, price, sessions, isPracticeCard, isTrial, danceStyleId, validDays }) => ({
         url: `cards/${id}`,
         method: "PATCH",
-        body: { name, price, sessions, isPracticeCard, isTrial, danceStyleId },
+        body: { name, price, sessions, isPracticeCard, isTrial, danceStyleId, validDays },
       }),
       invalidatesTags: ["Card", "Attendance"],
     }),

@@ -11,7 +11,6 @@ import { canReceiveFor } from "@/service/cardHandover";
 import { parseTaipeiMonthRange, toTaipeiDateKey, toTaipeiMonthKey, toTaipeiTime } from "@/lib/taipei-date";
 import { enrollmentCoversIndex, termPerSession } from "@/lib/termEnrollment";
 
-const payerSelect = { isPaid: true, paidByUserId: true, paidBy: { select: { name: true } } } as const;
 type Payer = { isPaid: boolean; paidByUserId: number | null; paidBy: { name: string } | null };
 
 export type PayKind = "card" | "dropIn" | "term" | "none";
@@ -59,7 +58,7 @@ export async function getIncomeMonth(classroomId: number, userId: number, role: 
             enrollmentId: true,
             student: { select: { name: true } },
             studentCard: { select: { id: true, finalPrice: true, totalSessions: true } },
-            dropInCharge: { select: { amount: true, ...payerSelect } },
+            dropInCharge: { select: { amount: true, ...cardHolderSelect } },
           },
         },
       },
@@ -147,7 +146,7 @@ export async function getIncomeMonth(classroomId: number, userId: number, role: 
         periods: { orderBy: [{ startTime: "asc" }, { id: "asc" }], select: { id: true } },
         enrollments: {
           orderBy: { id: "asc" },
-          select: { studentId: true, price: true, sessions: true, ...payerSelect, student: { select: { name: true } } },
+          select: { studentId: true, price: true, sessions: true, ...cardHolderSelect, student: { select: { name: true } } },
         },
       },
     }),
@@ -190,7 +189,7 @@ export async function getIncomeMonth(classroomId: number, userId: number, role: 
       kind: "term" as PayKind,
       amount: termPerSession(e.price, e.sessions),
       present: present.has(e.studentId),
-      flag: e.price > 0 ? flagFor([e], keeperId) : null,
+      flag: e.price > 0 ? flagFor([asHeldNow(e)], keeperId) : null,
     });
     const students = [
       ...period.attendanceRecords.map((record) => {
@@ -198,7 +197,7 @@ export async function getIncomeMonth(classroomId: number, userId: number, role: 
         if (enrollment) return termRow(enrollment);
         const amount = periodRevenue([record]);
         const payers: Payer[] = record.dropInCharge
-          ? [record.dropInCharge]
+          ? [asHeldNow(record.dropInCharge)]
           : record.studentCard
             ? rootsOf(record.studentCard.id)
             : [];
