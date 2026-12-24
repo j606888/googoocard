@@ -168,6 +168,7 @@ const SlipBody = ({
   const own = slip.pays.find((p) => p.isKeeper);
   const untaken = slip.sessions.filter((s) => !s.taken).length;
   const unsplit = slip.sessions.filter((s) => s.taken && !s.lines).length;
+  const uncharged = slip.sessions.flatMap((s) => s.students.filter((x) => x.amount === null).map((x) => ({ ...x, session: s })));
   const locked = slip.lockedAt !== null;
 
   const confirmLock = async () => {
@@ -264,11 +265,28 @@ const SlipBody = ({
       )}
 
       {locked && slip.changes.length > 0 && <Changes changes={slip.changes} />}
-      {!locked && (untaken > 0 || unsplit > 0) && (
-        <p className="mt-4 rounded-xl bg-warning-100 px-3.5 py-3 text-[14px] leading-6 text-warning-950">
-          {[untaken > 0 && `${untaken} 堂還沒點名`, unsplit > 0 && `${unsplit} 堂還沒設分潤`].filter(Boolean).join("、")}
-          ，還沒算進來。
-        </p>
+      {!locked && (untaken > 0 || unsplit > 0 || uncharged.length > 0) && (
+        <div className="mt-4 rounded-xl bg-warning-100 px-3.5 py-3 text-[14px] leading-6 text-warning-950">
+          {(untaken > 0 || unsplit > 0) && (
+            <p>
+              {[untaken > 0 && `${untaken} 堂還沒點名`, unsplit > 0 && `${unsplit} 堂還沒設分潤`].filter(Boolean).join("、")}
+              ，還沒算進來。
+            </p>
+          )}
+          {uncharged.length > 0 && <p>有來但還沒扣卡，還沒算進來：</p>}
+          {uncharged.map((x) => (
+            <Link
+              key={`${x.session.periodId}-${x.studentId}`}
+              href={`/lessons/${x.session.lessonId}/periods/${x.session.periodId}/check-success`}
+              className="flex min-h-11 items-center justify-between gap-3 font-semibold hover:underline lg:min-h-9"
+            >
+              <span className="min-w-0 truncate">
+                {x.name} <span className="font-normal">· {x.session.lessonName}</span>
+              </span>
+              <span className="shrink-0">去處理</span>
+            </Link>
+          ))}
+        </div>
       )}
 
       <div className="mt-5 flex gap-2.5">
@@ -306,8 +324,8 @@ const SlipBody = ({
         open={asking === "lock"}
         title={`付完 ${moneyText(slip.payTotal)} 了嗎？`}
         message={
-          untaken > 0
-            ? `還有 ${untaken} 堂沒點名，現在鎖住就不會算進這張，之後會列在下一張。`
+          untaken > 0 || uncharged.length > 0
+            ? `還有 ${[untaken > 0 && `${untaken} 堂沒點名`, uncharged.length > 0 && `${uncharged.length} 人沒扣卡`].filter(Boolean).join("、")}，現在鎖住就不會算進這張，之後會列在下一張。`
             : "鎖住後這張的數字不會再變，之後有變動會列在下一張。"
         }
         confirmLabel="鎖住"
