@@ -78,7 +78,7 @@ export default function PaymentsScreen({ initialTab = "unpaid" }: { initialTab?:
           ) : (
             <RowsSkeleton />
           )
-        ) : unpaidCount === 0 ? (
+        ) : unpaidCount === 0 && groups.upcoming.length === 0 ? (
           <EmptyState
             kind="page"
             pose="happy"
@@ -90,6 +90,7 @@ export default function PaymentsScreen({ initialTab = "unpaid" }: { initialTab?:
           <>
             <UnpaidGroup id="unpaid-today" title="今天下課要收" items={groups.today} onPay={setPaying} />
             <UnpaidGroup id="unpaid-earlier" title="之前欠的" items={groups.earlier} showDays onPay={setPaying} />
+            <UnpaidGroup id="unpaid-upcoming" title="還沒開課" items={groups.upcoming} onPay={setPaying} />
             <p className="mt-5 text-[13px] leading-5 text-ink-3">
               學生在 LINE 買卡、選單堂，都先進這裡；你按「確認收款」才算收到。
             </p>
@@ -277,7 +278,7 @@ const ConfirmedTab = () => {
                           {[
                             item.what,
                             item.paymentMethod && METHOD_LABEL[item.paymentMethod],
-                            item.receiver && `${item.receiver.name} 收`,
+                            item.receiver && `${item.receiver.name} ${item.handedTo ? `代收，交給 ${item.handedTo.name}` : "收"}`,
                           ]
                             .filter(Boolean)
                             .join(" · ")}

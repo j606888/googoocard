@@ -86,6 +86,9 @@ model User {
   purchasedStudentCards      StudentCard[]            @relation("PurchasedStudentCards")
   confirmedStudentCards      StudentCard[]            @relation("ConfirmedStudentCards")
   handedStudentCards         StudentCard[]            @relation("HandedStudentCards")
+  handedDropIns              DropInCharge[]           @relation("HandedDropIns")
+  handedEnrollments          LessonEnrollment[]       @relation("HandedLessonEnrollments")
+  lockedSettlements          DaySettlement[]
   confirmedDropIns           DropInCharge[]           @relation("ConfirmedDropIns")
   currentClassroomId         Int?
   currentClassroom           Classroom?               @relation(fields: [currentClassroomId], references: [id])
@@ -128,6 +131,12 @@ model Classroom {
   locations               Location[]
   // 在 LINE 官方帳號公開課表與價目表——沒綁定的人也看得到（src/service/lineBot.ts）。
   lineListed              Boolean                  @default(false)
+  // 學生提醒的開關（教室設定 → 學生提醒，src/service/classroomReminders.ts）。預設都關。
+  // 續卡：卡用完、最近 30 天有來的人；到期：課卡 validUntil 前幾天。同一人冷卻 reminderCooldownDays 天。
+  renewalReminderEnabled  Boolean                  @default(false)
+  expiryReminderEnabled   Boolean                  @default(false)
+  expiryReminderDays      Int                      @default(7)
+  reminderCooldownDays    Int                      @default(14)
   createdAt               DateTime                 @default(now())
   updatedAt               DateTime                 @updatedAt
   teachers                Teacher[]
@@ -215,6 +224,9 @@ model Card {
   danceStyle     DanceStyle?   @relation(fields: [danceStyleId], references: [id])
   // 體驗課卡：老師在課程頁的體驗名單登記時用，舊生（買過非體驗卡）預設 $0（src/lib/trialPrice.ts）。
   isTrial        Boolean       @default(false)
+  // 使用期限：買的那天起算幾天內用完（src/lib/cardValidity.ts）。null = 不限期（預設）。
+  // 只影響之後賣的卡，已經賣出去的照原本的 StudentCard.validUntil。
+  validDays      Int?
   classroom      Classroom     @relation(fields: [classroomId], references: [id])
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
@@ -320,7 +332,12 @@ model StudentCard {
   transferredFrom   StudentCard?       @relation("StudentCardTransfer")
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
+  // 停用的時間（手動停用、轉換、轉讓、過了使用期限）。null = 還在用。
   expiredAt         DateTime?
+  // 使用期限的最後一天（台北，當天還能用）。null = 不限期。過了由排程停用（src/service/cardExpiry.ts）。
+  validUntil        DateTime?          @db.Date
+  // 到期前提醒過了（一張卡只提醒一次；延長期限會清空）。
+  expiryRemindedAt  DateTime?
 
   @@index([convertedToId])
   @@index([serialNumber])
@@ -358,6 +375,8 @@ model Lesson {
   // （null = 不開放整期）。每堂價 = termPrice / termSessions。時段數不能超過 termSessions。
   termPrice             Int?
   termSessions          Int?
+  // 開放學生在 LINE／App 自己報名整期（未付款，老師確認收款）。預設關。
+  termSelfEnroll        Boolean            @default(false)
   enrollments           LessonEnrollment[]
   // 每堂分潤（src/lib/revenueSplit.ts）：{ steps, remainderLabel }，照順序把一堂收入分掉，
   // 剩下的歸 remainderLabel（台南水庫…）。null = 沒設定。開新一期（同課種）沒帶就沿用上一期的。
@@ -425,11 +444,29 @@ model Location {
   lessons        Lesson[]
   teachers       Teacher[]
   scheduleEvents ScheduleEvent[]
+  settlements    DaySettlement[]
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 
   // Leads with classroomId, so it also serves classroom lookups.
   @@unique([classroomId, name])
+}
+
+// 當日結算單：一個分部一天一張。有這一列 = 那天的薪水付了、鎖住了；還沒鎖的即時算、不存。
+// snapshot 是鎖住當下的數字（形狀在 src/lib/daySettlement.ts），之後補點名、改分潤都不會動它，
+// 差額列在下一張。規則見 src/service/daySettlement.ts。
+model DaySettlement {
+  id             Int      @id @default(autoincrement())
+  locationId     Int
+  location       Location @relation(fields: [locationId], references: [id])
+  // 台北日期。
+  date           DateTime @db.Date
+  snapshot       Json
+  lockedByUserId Int?
+  lockedBy       User?    @relation(fields: [lockedByUserId], references: [id], onDelete: SetNull)
+  lockedAt       DateTime @default(now())
+
+  @@unique([locationId, date])
 }
 
 // Bundles recurring lesson slots that share a schedule (e.g. "週日課" holding
@@ -735,6 +772,10 @@ model DropInCharge {
   // 收款人：錢在誰手上。
   paidByUserId       Int?
   paidBy             User?            @relation("ConfirmedDropIns", fields: [paidByUserId], references: [id])
+  // 代收轉交，同 StudentCard。
+  handedToUserId     Int?
+  handedTo           User?            @relation("HandedDropIns", fields: [handedToUserId], references: [id])
+  handedAt           DateTime?
   createdAt          DateTime         @default(now())
 }
 
@@ -756,6 +797,12 @@ model LessonEnrollment {
   paidAt            DateTime?
   paidByUserId      Int?
   paidBy            User?              @relation("ConfirmedLessonEnrollments", fields: [paidByUserId], references: [id])
+  // 代收轉交，同 StudentCard。
+  handedToUserId    Int?
+  handedTo          User?              @relation("HandedLessonEnrollments", fields: [handedToUserId], references: [id])
+  handedAt          DateTime?
+  // STUDENT = 學生在 LINE／App 自己報的（未付款，老師確認收款）。
+  source            AttendanceSource   @default(TEACHER)
   paymentMethod     PaymentMethod?
   paymentReference  String?
   attendanceRecords AttendanceRecord[]
@@ -774,6 +821,8 @@ model PeriodLeave {
   enrollment     LessonEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
   lessonPeriodId Int
   lessonPeriod   LessonPeriod     @relation(fields: [lessonPeriodId], references: [id], onDelete: Cascade)
+  // STUDENT = 學生自己在 LINE／App 請的假。
+  source         AttendanceSource @default(TEACHER)
   createdAt      DateTime         @default(now())
 
   @@unique([enrollmentId, lessonPeriodId])
@@ -784,15 +833,17 @@ model PeriodLeave {
 // 也跟點名分開——點名頁標「預計今天會到」但不預設勾選，事後看得出誰預約了沒來。
 // 只能登記還沒點名的堂。見 src/service/periodBooking.ts。
 model PeriodBooking {
-  id              Int          @id @default(autoincrement())
+  id              Int              @id @default(autoincrement())
   lessonPeriodId  Int
-  lessonPeriod    LessonPeriod @relation(fields: [lessonPeriodId], references: [id], onDelete: Cascade)
+  lessonPeriod    LessonPeriod     @relation(fields: [lessonPeriodId], references: [id], onDelete: Cascade)
   studentId       Int
-  student         Student      @relation(fields: [studentId], references: [id])
+  student         Student          @relation(fields: [studentId], references: [id])
   note            String?
   createdByUserId Int?
-  createdBy       User?        @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
-  createdAt       DateTime     @default(now())
+  createdBy       User?            @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+  // STUDENT = 學生自己在 LINE／App 按「我會去」。
+  source          AttendanceSource @default(TEACHER)
+  createdAt       DateTime         @default(now())
 
   @@unique([lessonPeriodId, studentId])
   @@index([studentId])

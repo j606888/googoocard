@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCreateClassroomMutation } from "@/store/slices/classrooms";
 import AuthScaffold from "../AuthScaffold";
 import { Button } from "@/components/ui/button";
+import ArchivedClassrooms from "@/features/account/ArchivedClassrooms";
 import Field from "@/components/Field";
 
 export default function OnboardingPage() {
@@ -50,6 +51,7 @@ export default function OnboardingPage() {
           </Button>
         </div>
       </form>
+      <ArchivedClassrooms />
     </AuthScaffold>
   );
 }

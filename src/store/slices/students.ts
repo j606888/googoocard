@@ -188,6 +188,8 @@ export interface StudentCard {
   createdAt: string;
   updatedAt: string;
   expiredAt: string | null;
+  /** 使用期限：最後能用的那天（@db.Date）；不限期是 null。 */
+  validUntil: string | null;
 }
 
 export interface UnpaidStudentCard {
@@ -395,6 +397,8 @@ const studentsApi = api.injectEndpoints({
         isPaid?: boolean;
         paymentMethod?: PaymentMethod | null;
         paymentReference?: string | null;
+        /** 錢在誰手上；省略 = 按的人。 */
+        receiverUserId?: number;
         note?: string;
       }
     >({
@@ -445,6 +449,14 @@ const studentsApi = api.injectEndpoints({
         body: { note },
       }),
       invalidatesTags: ["StudentCard", "Student"],
+    }),
+    setCardValidity: builder.mutation<{ ok: true }, { id: number; studentCardId: number; validUntil: string | null }>({
+      query: ({ id, studentCardId, validUntil }) => ({
+        url: `students/${id}/student-cards/${studentCardId}/validity`,
+        method: "PUT",
+        body: { validUntil },
+      }),
+      invalidatesTags: ["StudentCard", "Student", "Attendance"],
     }),
     convertStudentCard: builder.mutation<
       StudentCard,
@@ -543,6 +555,7 @@ export const {
   useGetStudentQuery,
   useExpireStudentCardMutation,
   useUpdateStudentCardNoteMutation,
+  useSetCardValidityMutation,
   useConvertStudentCardMutation,
   useMergeStudentCardsMutation,
   useTransferStudentCardMutation,

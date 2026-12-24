@@ -104,6 +104,8 @@ export interface MyCardSummary {
   totalSessions: number;
   /** null = paid. */
   unpaidAmount: number | null;
+  /** 使用期限的最後一天；不限期是 null。 */
+  validUntil: Date | null;
   lastUsedAt: Date | null;
 }
 
@@ -386,6 +388,7 @@ async function myCardSummaries(studentId: number): Promise<MyCardSummary[]> {
       totalSessions: true,
       isPaid: true,
       finalPrice: true,
+      validUntil: true,
       card: { select: { name: true } },
       attendanceRecords: {
         select: { lessonPeriod: { select: { startTime: true } } },
@@ -402,6 +405,7 @@ async function myCardSummaries(studentId: number): Promise<MyCardSummary[]> {
     remainingSessions: c.remainingSessions,
     totalSessions: c.totalSessions,
     unpaidAmount: c.isPaid ? null : c.finalPrice,
+    validUntil: c.validUntil,
     lastUsedAt: c.attendanceRecords[0]?.lessonPeriod.startTime ?? null,
   }));
 }

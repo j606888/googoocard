@@ -1,7 +1,8 @@
 import { CardPurchaseSource, PaymentMethod, Prisma } from "@prisma/client";
+import { validUntilFor } from "@/lib/cardValidity";
 import { nextCardSerial } from "@/service/studentCardSerial";
 
-type CardForPurchase = { id: number; name: string; price: number; classroomId: number };
+type CardForPurchase = { id: number; name: string; price: number; classroomId: number; validDays: number | null };
 
 /**
  * Creates one purchased StudentCard and its「購買課卡」Event inside the caller's
@@ -53,6 +54,7 @@ export async function createStudentCardInTx(
       // total and remaining must match at creation.
       totalSessions: sessions,
       remainingSessions: sessions,
+      validUntil: validUntilFor(card.validDays),
       purchaseSource,
       purchasedByUserId,
       isPaid,

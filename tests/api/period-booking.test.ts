@@ -120,7 +120,7 @@ describe("預計會來（PeriodBooking）", () => {
     const list = await (
       await getPeriodBookings(json("GET", "/x"), routeParams({ id: String(lessonId), periodId: String(periodIds[1]) }))
     ).json();
-    expect(list.bookings).toEqual([{ note: "說會帶朋友", student: expect.objectContaining({ id: s.id }) }]);
+    expect(list.bookings).toEqual([{ note: "說會帶朋友", source: "TEACHER", student: expect.objectContaining({ id: s.id }) }]);
 
     const preview = await previewPeriodCards({ lessonId, periodId: periodIds[1], classroomId, extraStudentIds: [] });
     expect(preview?.[s.id]).toMatchObject({ kind: "auto" });

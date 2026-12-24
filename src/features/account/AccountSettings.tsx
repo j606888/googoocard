@@ -8,6 +8,7 @@ import {
   useGetNotificationPreferencesQuery,
 } from "@/store/slices/me";
 import { NOTIFICATIONS_LINK } from "@/features/nav/navConfig";
+import ArchivedClassrooms from "./ArchivedClassrooms";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { FieldError, FieldLabel, fieldControlClass } from "@/components/Field";
@@ -52,6 +53,8 @@ const AccountSettings = () => {
           <NotificationsEntry />
         </div>
       </section>
+
+      <ArchivedClassrooms />
 
       <DeleteAccount />
 

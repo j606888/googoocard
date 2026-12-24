@@ -11,6 +11,7 @@ import {
   useGetLessonStudentsQuery,
   useGetLessonAgendaQuery,
 } from "@/store/slices/lessons";
+import { PeriodSettlementLink } from "@/features/settlement/SettlementLinks";
 import DayCollections from "./DayCollections";
 import CheckoutDues from "./CheckoutDues";
 import AssistantDone from "./AssistantDone";
@@ -291,6 +292,9 @@ const CheckPeriodSuccess = () => {
             </section>
 
             {period && <DayCollections date={toTaipeiDateKey(new Date(period.startTime))} />}
+            {period && taken && (
+              <PeriodSettlementLink locationId={lesson.location?.id} date={toTaipeiDateKey(new Date(period.startTime))} />
+            )}
 
             {taken && <PeriodRecordActions editHref={editHref} onShare={() => setShareOpen(true)} />}
 

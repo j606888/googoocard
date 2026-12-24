@@ -13,7 +13,10 @@ import { toTaipeiMonthKey } from "@/lib/taipei-date";
 import ScheduleMonth from "./ScheduleMonth";
 import { dateKeyOf, shiftMonth } from "./scheduleDates";
 import { DEFAULT_CLASSROOM_PREFS, useSchedulePrefs } from "./schedulePrefs";
-import { rowsByDay, type SchedulePeriod } from "./scheduleRows";
+import type { StudentPlan } from "@/service/studentPlan";
+import PlanButton from "./PlanButton";
+import TermOfferButton, { type TermOffer } from "./TermOfferButton";
+import { rowsByDay, type SchedulePeriod, type ScheduleRow } from "./scheduleRows";
 
 type ScheduleResponse = {
   classroom: ClassroomChoice;
@@ -22,6 +25,7 @@ type ScheduleResponse = {
   locations: { id: number; name: string }[];
   danceStyles: DanceStyleSummary[];
   myLessonIds: number[];
+  termOffers: TermOffer[];
   periods: SchedulePeriod[];
   events: ScheduleEventPayload[];
   poster: { imageUrl: string; width: number | null; height: number | null } | null;
@@ -48,12 +52,16 @@ export default function ScheduleCalendar({
   const [selected, setSelected] = useState<string>(todayKey);
   const [classroomId, setClassroomId] = useState<number | undefined>();
   const [viewingPoster, setViewingPoster] = useState(false);
+  /** 剛按過的「我會去／請假」，蓋過載入時的狀態。 */
+  const [planned, setPlanned] = useState<Map<string, StudentPlan>>(new Map());
+  /** 報完整期要重抓：那門課後面幾堂都變成整期了。 */
+  const [version, setVersion] = useState(0);
 
   const state = useLiffClassroomData<ScheduleResponse>("/api/liff/schedule", {
     idToken,
     studentId,
     classroomId,
-    params: { month },
+    params: version > 0 ? { month, v: String(version) } : { month },
   });
 
   const data = state.status === "ready" ? state.data : null;
@@ -81,6 +89,42 @@ export default function ScheduleCalendar({
     styleNames: new Map(current.danceStyles.map((s) => [s.id, s.name])),
   };
   const poster = current?.poster;
+
+  // 報名整期只在那門課最近的一堂下面出現一次，不要每一堂都一顆。
+  const offerAt = new Map<number, TermOffer>();
+  for (const offer of studentId ? (current?.termOffers ?? []) : []) {
+    const next = current?.periods.find((p) => p.lessonId === offer.lessonId && p.plan !== null);
+    if (next) offerAt.set(next.id, offer);
+  }
+  const renderActions = (row: ScheduleRow) => {
+    const period = row.period;
+    if (!studentId || !period || period.plan === null) return null;
+    const key = `${studentId}:${period.id}`;
+    const offer = offerAt.get(period.id);
+    return (
+      <div className="mt-1.5 flex flex-wrap gap-2">
+        <PlanButton
+          key={key}
+          idToken={idToken}
+          studentId={studentId}
+          periodId={period.id}
+          plan={planned.get(key) ?? period.plan}
+          onChange={(plan) => setPlanned((prev) => new Map(prev).set(key, plan))}
+        />
+        {offer && (
+          <TermOfferButton
+            idToken={idToken}
+            studentId={studentId}
+            offer={offer}
+            onEnrolled={() => {
+              setPlanned(new Map());
+              setVersion((v) => v + 1);
+            }}
+          />
+        )}
+      </div>
+    );
+  };
 
   const goMonth = (n: number) => {
     const next = shiftMonth(month, n);
@@ -158,6 +202,7 @@ export default function ScheduleCalendar({
             locationNames={locationNames}
             onSelect={setSelected}
             onMonth={goMonth}
+            renderActions={renderActions}
           />
 
           {poster && viewingPoster && (

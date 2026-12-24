@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import Drawer from "@/components/Drawer";
 import RoundCheckbox from "@/components/RoundCheckbox";
 import InputField from "@/components/InputField";
+import ReceiverField from "@/components/ReceiverField";
 import { Switch } from "@/components/ui/switch";
 import { useGetLessonQuery } from "@/store/slices/lessons";
 import { useCreateStudentCardMutation } from "@/store/slices/students";
@@ -39,6 +40,7 @@ const BuyCardDrawer = ({
   const [cardSessions, setCardSessions] = useState<string>("");
   const [cardPrice, setCardPrice] = useState<string>("");
   const [isPaid, setIsPaid] = useState(true);
+  const [receiverUserId, setReceiverUserId] = useState<number | null>(null);
   const [errors, setErrors] = useState<{
     selectedCardId?: string;
     cardSessions?: string;
@@ -74,6 +76,7 @@ const BuyCardDrawer = ({
 
   const openDrawer = () => {
     setIsPaid(true);
+    setReceiverUserId(null);
     setSelectedCardId(null);
     setErrors({});
     setIsDrawerOpen(true);
@@ -96,6 +99,7 @@ const BuyCardDrawer = ({
         price: parseInt(cardPrice || "0"),
         lessonId: Number(lessonId),
         isPaid,
+        receiverUserId: receiverUserId ?? undefined,
       }).unwrap();
     } catch {
       toast.error("買卡失敗，請再試一次");
@@ -186,6 +190,11 @@ const BuyCardDrawer = ({
               </div>
               <Switch checked={isPaid} onCheckedChange={setIsPaid} />
             </div>
+            {isPaid && (
+              <div className="mb-4">
+                <ReceiverField value={receiverUserId} onChange={setReceiverUserId} />
+              </div>
+            )}
           </>
         )}
       </Drawer>

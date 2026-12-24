@@ -2,6 +2,7 @@ import ExpandableAction from "@/components/ExpandableAction";
 import { AttendanceRecord, Lesson } from "@/store/slices/lessons";
 import { useEffect, useMemo, useState } from "react";
 import InputField from "@/components/InputField";
+import ReceiverField from "@/components/ReceiverField";
 import RoundCheckbox from "@/components/RoundCheckbox";
 import { Switch } from "@/components/ui/switch";
 import { useCreateStudentCardMutation, useGetStudentQuery } from "@/store/slices/students";
@@ -37,6 +38,7 @@ const BuyAndUseForm = ({
   const [cardSessions, setCardSessions] = useState<string>("");
   const [cardPrice, setCardPrice] = useState<string>("");
   const [isPaid, setIsPaid] = useState(true);
+  const [receiverUserId, setReceiverUserId] = useState<number | null>(null);
 
   const cardOptions = useMemo(() => {
     return lesson?.cards || [];
@@ -116,6 +118,7 @@ const BuyAndUseForm = ({
     setOpen(false);
     setAllowManualOverride(false);
     setIsPaid(true);
+    setReceiverUserId(null);
     onDone?.();
   };
 
@@ -130,6 +133,7 @@ const BuyAndUseForm = ({
         price: parseInt(cardPrice),
         lessonId: lesson.id,
         isPaid,
+        receiverUserId: receiverUserId ?? undefined,
       }).unwrap();
       studentCardId = studentCard.id;
     } catch {
@@ -266,6 +270,11 @@ const BuyAndUseForm = ({
               </div>
               <Switch checked={isPaid} onCheckedChange={setIsPaid} />
             </div>
+            {isPaid && (
+              <div className="mb-4">
+                <ReceiverField value={receiverUserId} onChange={setReceiverUserId} />
+              </div>
+            )}
           </>
         )}
       </ExpandableAction>

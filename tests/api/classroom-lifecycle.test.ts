@@ -21,6 +21,8 @@ vi.mock("next/headers", () => ({
 import { generateAuthToken } from "@/lib/auth";
 import { GET as classroomsGet } from "@/app/api/classrooms/route";
 import { DELETE as classroomDelete } from "@/app/api/classrooms/[id]/route";
+import { POST as restorePost } from "@/app/api/classrooms/[id]/restore/route";
+import { GET as archivedGet } from "@/app/api/classrooms/archived/route";
 import { POST as leavePost } from "@/app/api/classrooms/[id]/leave/route";
 import { POST as switchPost } from "@/app/api/classrooms/[id]/switch/route";
 import { GET as membershipsGet } from "@/app/api/memberships/route";
@@ -311,5 +313,30 @@ describe("POST /api/classrooms/[id]/switch", () => {
 
     const res = await switchPost(jsonRequest("POST"), routeParams({ id: String(classroom.id) }));
     expect(res.status).toBe(404);
+  });
+});
+
+describe("還原刪除的教室", () => {
+  beforeEach(seed);
+  const restore = (id: number) => restorePost(jsonRequest("POST"), routeParams({ id: String(id) }));
+
+  it("擁有者看得到、還原後回到那間教室，學生還在；別人不行", async () => {
+    const classroom = await prisma.classroom.findFirstOrThrow();
+    await prisma.classroom.update({ where: { id: classroom.id }, data: { renewalReminderEnabled: true } });
+    expect((await restore(classroom.id)).status).toBe(404); // 沒刪除的不用還原
+    await classroomDelete(jsonRequest("DELETE"), routeParams({ id: String(classroom.id) }));
+
+    const assistant = await prisma.user.findFirstOrThrow({ where: { email: "assistant@test.local" } });
+    signIn(assistant.id);
+    expect(await (await archivedGet(jsonRequest("GET"), routeParams({}))).json()).toEqual([]);
+    expect((await restore(classroom.id)).status).toBe(404);
+
+    signIn(OWNER_ID);
+    const archived = await (await archivedGet(jsonRequest("GET"), routeParams({}))).json();
+    expect(archived).toMatchObject([{ id: classroom.id, name: "Studio A", students: 1 }]);
+    expect(await (await restore(classroom.id)).json()).toEqual({ classroomId: classroom.id });
+    expect((await (await listClassrooms()).json()).currentClassroomId).toBe(classroom.id);
+    expect(await (await listStudents()).json()).toHaveLength(1);
+    expect((await prisma.classroom.findFirstOrThrow()).renewalReminderEnabled).toBe(false);
   });
 });

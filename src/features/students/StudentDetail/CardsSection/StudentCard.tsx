@@ -6,7 +6,7 @@ import { formatCardSerial } from "@/lib/cardSerial";
 import DanceStyleDot from "@/components/DanceStyleDot";
 import { cn } from "@/lib/utils";
 import SessionDots from "./SessionDots";
-import { isLowRemaining, lastUsedAt, shortDate } from "./cardStatus";
+import { isLowRemaining, lastUsedAt, shortDate, validityLabel } from "./cardStatus";
 
 /** 這張卡哪一天、怎麼來的：「8/9 買」「王小明 轉入 · 8/9」「由 #A0030 轉換 · 8/9」。 */
 export function cardOriginLabel(studentCard: StudentCardWithCard): string {
@@ -47,6 +47,7 @@ const StudentCard = ({
   const origin = cardOriginLabel(studentCard);
   const payment = unpaid ? `未付 $${formatMoney(studentCard.finalPrice)}` : "已付款";
   const lastUseLabel = lastUse === null ? "還沒用過" : `上次 ${isToday(lastUse) ? "今天" : shortDate(lastUse)}`;
+  const validity = validityLabel(studentCard.validUntil);
   const sessionsLabel = `剩 ${remaining} 堂，共 ${total} 堂`;
 
   return (
@@ -61,6 +62,7 @@ const StudentCard = ({
         origin,
         payment,
         lastUseLabel,
+        validity?.text,
         "查看詳情",
       ]
         .filter(Boolean)
@@ -88,6 +90,14 @@ const StudentCard = ({
           <span className={cn("whitespace-nowrap", unpaid && "font-semibold text-warning-800")}>{payment}</span>
           {" · "}
           {lastUseLabel}
+          {validity && (
+            <>
+              {" · "}
+              <span className={cn("whitespace-nowrap", validity.soon && "font-semibold text-warning-800")}>
+                {validity.text}
+              </span>
+            </>
+          )}
           {low && (
             <>
               {" · "}

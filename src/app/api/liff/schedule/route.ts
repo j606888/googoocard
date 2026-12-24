@@ -6,6 +6,7 @@ import { lessonLevelLabel } from "@/lib/danceLevels";
 import { addDaysToDateKey, parseTaipeiMonthRange, toTaipeiMonthKey } from "@/lib/taipei-date";
 import { resolveLiffClassroom } from "@/service/liffClassroom";
 import { listScheduleEvents } from "@/service/scheduleEvents";
+import { selfEnrollOffers, studentPlans, type StudentPlan } from "@/service/studentPlan";
 import { getSchedulePoster } from "@/service/schedulePosters";
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -13,6 +14,7 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 // LIFF「課表」月曆：一個月（台北）的所有時段。學生和還沒綁定的人都能看——教室怎麼選見
 // resolveLiffClassroom。帶 studentId 時多回 myLessonIds（他上過或報名的課），給「我的課」篩選。
 // 手動結束的課（endedAt）只列結束前的時段。`events` = 課表事件（體驗課／練習／Party／停課…），
+// 每堂的 `plan` = 這位學生的狀態（還能改的堂才有），`termOffers` = 他可以自己報整期的課。
 // 跨月的事件只要有一天落在範圍裡就列。`poster` = 那個月的課表海報（沒有是 null）。
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -38,6 +40,8 @@ export async function GET(request: Request) {
         id: true,
         startTime: true,
         endTime: true,
+        lessonId: true,
+        attendanceTakenAt: true,
         lesson: {
           select: {
             id: true,
@@ -77,9 +81,18 @@ export async function GET(request: Request) {
     for (const s of extra) styles.set(s.id, s);
   }
 
+  // 學生自己的狀態（我會去／請假）和可以自己報的整期；訪客沒有。
+  const [plans, termOffers] = student
+    ? await Promise.all([
+        studentPlans(student.id, visible),
+        selfEnrollOffers(student.id, [...new Set(visible.map((p) => p.lessonId))]),
+      ])
+    : [new Map<number, StudentPlan>(), []];
+
   return NextResponse.json({
     classroom,
     month,
+    termOffers,
     classrooms: listed.length > 1 ? listed : [],
     locations,
     danceStyles: [...styles.values()],
@@ -94,6 +107,7 @@ export async function GET(request: Request) {
       levelLabel: lessonLevelLabel(p.lesson.danceStyle, p.lesson.level),
       teacherNames: p.lesson.teachers.map((t) => t.teacher.name),
       location: p.lesson.location,
+      plan: plans.get(p.id) ?? null,
     })),
     events,
     poster,

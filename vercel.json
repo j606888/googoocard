@@ -20,6 +20,13 @@
       "path": "/api/cron/renewal-reminders",
       "requestMethod": "GET",
       "jitter": 1
+    },
+    "card-expiry": {
+      "schedule": "10 0 * * *",
+      "timezone": "Asia/Taipei",
+      "path": "/api/cron/card-expiry",
+      "requestMethod": "GET",
+      "jitter": 1
     }
   }
 }

@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import SegmentedTabs from "@/components/SegmentedTabs";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { useLocations } from "@/hooks/useLocations";
-import { postToApp } from "@/lib/inApp";
 import { toTaipeiDateKey } from "@/lib/taipei-date";
 import { useGetIncomeMonthQuery } from "@/store/slices/income";
 import { formatDayLabel, monthKeyOf, shiftMonth } from "./calendarUtils";
@@ -22,6 +21,7 @@ import MonthGrid, { type DayEntry } from "./MonthGrid";
 import type { IncomeCard, IncomeLesson, IncomeTab, MoneyKeepers } from "./types";
 import { useLocationTones } from "./useLocationTones";
 import { useStoredLocation } from "./useStoredLocation";
+import { downloadCsv } from "./downloadCsv";
 import WeekTable from "./WeekTable";
 
 const TABS = [
@@ -343,19 +343,6 @@ const CardMonth = ({ cards, money, month }: { cards: IncomeCard[]; money: MoneyK
   const tones = useLocationTones();
   if (cards.length === 0) return <p className="mt-3 text-[15px] text-ink-3">這個月沒有人買課卡。</p>;
 
-  const downloadCsv = () => {
-    const name = `課卡收入-${month}.csv`;
-    const content = cardsToCsv(cards);
-    // App 的 WebView 不會下載 blob：把內容交給 App 開分享面板。
-    if (postToApp(`app:share-file${JSON.stringify({ name, mime: "text/csv", content })}`)) return;
-    const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = name;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
   return (
     <>
       <ul className="mt-3 flex flex-wrap gap-2" aria-label="課卡的錢在誰手上">
@@ -374,7 +361,7 @@ const CardMonth = ({ cards, money, month }: { cards: IncomeCard[]; money: MoneyK
           <h2 id="income-cards" className="text-[17px] font-semibold text-ink">
             {Number(month.slice(5))} 月賣出的課卡
           </h2>
-          <Button data-in-app="hide" data-in-app-ok="" variant="text" size="sm" onClick={downloadCsv} className="-mr-2 gap-1">
+          <Button data-in-app="hide" data-in-app-ok="" variant="text" size="sm" onClick={() => downloadCsv(`課卡收入-${month}.csv`, cardsToCsv(cards))} className="-mr-2 gap-1">
             <Download className="size-4" />
             匯出 CSV
           </Button>

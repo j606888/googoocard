@@ -94,7 +94,15 @@ export async function getLocationBook(locationId: number, classroomId: number) {
     lesson: { classroomId, locationId },
   };
 
-  const [periods, incomes, dropIns, enrollments, storedCards, recent] = await Promise.all([
+  // 帳主自己收的，或別人代收、已經交給他的。
+  const heldByOwner = {
+    isPaid: true,
+    OR: [
+      { handedToUserId: null, paidByUserId: config.ownerUserId, paidAt: { gte: start } },
+      { handedToUserId: config.ownerUserId, handedAt: { gte: start } },
+    ],
+  };
+  const [periods, incomes, storedDropIns, storedEnrollments, storedCards, recent] = await Promise.all([
     prisma.lessonPeriod.findMany({
       where: periodWhere,
       orderBy: [{ startTime: "asc" }, { id: "asc" }],
@@ -111,16 +119,14 @@ export async function getLocationBook(locationId: number, classroomId: number) {
     periodIncomes(periodWhere),
     prisma.dropInCharge.findMany({
       where: {
-        isPaid: true,
-        paidByUserId: config.ownerUserId,
-        paidAt: { gte: start },
+        ...heldByOwner,
         amount: { gt: 0 },
         attendanceRecord: { lessonPeriod: { lesson: { classroomId, locationId } } },
       },
       select: {
         id: true,
         amount: true,
-        paidAt: true,
+        ...cardHolderSelect,
         attendanceRecord: {
           select: {
             student: { select: { name: true } },
@@ -130,12 +136,12 @@ export async function getLocationBook(locationId: number, classroomId: number) {
       },
     }),
     prisma.lessonEnrollment.findMany({
-      where: { isPaid: true, paidByUserId: config.ownerUserId, paidAt: { gte: start }, lesson: { classroomId, locationId } },
+      where: { ...heldByOwner, lesson: { classroomId, locationId } },
       select: {
         id: true,
         price: true,
         sessions: true,
-        paidAt: true,
+        ...cardHolderSelect,
         student: { select: { id: true, name: true } },
         lesson: {
           select: {
@@ -182,6 +188,8 @@ export async function getLocationBook(locationId: number, classroomId: number) {
 
   // ---- 每張卡是誰收的錢（代收的已經交過來，就算交過來那天收的）----
   const allCards = storedCards.map(asHeldNow);
+  const dropIns = storedDropIns.map(asHeldNow);
+  const enrollments = storedEnrollments.map(asHeldNow);
   const isOwners = (p: Payment) => p.isPaid && p.paidByUserId === config.ownerUserId && p.paidAt !== null && p.paidAt >= start;
   const holderOf = (p: Payment) => {
     if (!p.isPaid) return "還沒付款";

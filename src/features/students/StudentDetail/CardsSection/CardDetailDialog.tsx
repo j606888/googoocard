@@ -27,13 +27,15 @@ import {
 import type { DanceLevels } from "@/domains/qualification";
 import { canMergeCard, residualValueOf } from "@/domains/cardConversion";
 import { formatCardSerial } from "@/lib/cardSerial";
+import { keyFromDate } from "@/lib/cardValidity";
 import { formatMoney } from "@/lib/money";
 import ConvertCard from "./ConvertCard";
 import MergeCard from "./MergeCard";
 import TransferCard from "./TransferCard";
+import ValidityDrawer from "./ValidityDrawer";
 import SessionDots from "./SessionDots";
 import { buildCardTimeline, paidAtPurchase, type CardTimelineEntry } from "./cardTimeline";
-import { cardOutcome, isCardEnded, isLowRemaining, lastUsedAt, type CardOutcome } from "./cardStatus";
+import { cardOutcome, isCardEnded, isLowRemaining, lastUsedAt, validityLabel, type CardOutcome } from "./cardStatus";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { fieldControlClass } from "@/components/Field";
@@ -49,6 +51,7 @@ const OUTCOME_TAG: Record<CardOutcome, string> = {
   transferred: "已轉讓",
   converted: "已轉換",
   usedUp: "用完",
+  lapsed: "已到期",
   expired: "已停用",
 };
 
@@ -93,6 +96,7 @@ const CardDetailDialog = ({
   const [convertOpen, setConvertOpen] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
+  const [validityOpen, setValidityOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [noteDraft, setNoteDraft] = useState("");
   const [moreOpen, setMoreOpen] = useState(false);
@@ -117,6 +121,9 @@ const CardDetailDialog = ({
   const canExpire = !ended;
   const canDelete = studentCard.attendanceRecords.length === 0 && !inChain;
   // 轉換、轉讓只對還有效、已收款的卡開放——未付款的卡轉過去，那筆欠款就消失了。
+  const validity = validityLabel(studentCard.validUntil);
+  // 因為到期停用的卡，延長期限就能再用。
+  const canEditValidity = !isPublic && (!ended || outcome === "lapsed");
   const canMove = !ended && !isUnpaid;
   const canTransfer = canMove && !studentCard.card.isTrial;
   const mergeCandidates = canMergeCard(studentCard)
@@ -267,6 +274,8 @@ const CardDetailDialog = ({
           ),
           meta: `轉換時剩 ${studentCard.remainingSessions} 堂`,
         };
+      case "lapsed":
+        return { title: "到期", meta: `剩 ${studentCard.remainingSessions} 堂沒用到` };
       case "expired":
         return { title: "停用", meta: `剩 ${studentCard.remainingSessions} 堂沒用到` };
     }
@@ -283,6 +292,7 @@ const CardDetailDialog = ({
       case "transferredOut":
         return "border-2 border-dashed border-primary-700";
       case "convertedTo":
+      case "lapsed":
       case "expired":
         return "bg-white border-2 border-neutral-400";
       default:
@@ -404,6 +414,18 @@ const CardDetailDialog = ({
             )}
             {!isPublic && !isUnpaid && isPurchase && studentCard.finalPrice > 0 && (
               <Fact label="付款">{paidDetail}</Fact>
+            )}
+            {(validity || canEditValidity) && (
+              <Fact label="使用期限">
+                <span className={cn(validity?.soon && !ended && "font-semibold text-warning-800")}>
+                  {studentCard.validUntil ? fullDate(`${keyFromDate(studentCard.validUntil)}T12:00:00`) : "不限期"}
+                </span>
+                {canEditValidity && (
+                  <Button type="button" variant="link" className="ml-2 min-h-0 text-sm" onClick={() => setValidityOpen(true)}>
+                    {outcome === "lapsed" ? "延長" : "修改"}
+                  </Button>
+                )}
+              </Fact>
             )}
             {ended ? (
               <Fact label="結束日">{endAt !== null ? fullDate(endAt) : "—"}</Fact>
@@ -589,6 +611,8 @@ const CardDetailDialog = ({
         onClose={() => setTransferOpen(false)}
       />
 
+      {validityOpen && <ValidityDrawer studentCard={studentCard} onClose={() => setValidityOpen(false)} />}
+
       <Drawer
         title="卡片備註"
         open={noteOpen}
@@ -643,6 +667,7 @@ const EndedHero = ({
     transferred: { label: "轉讓出去", sessions: remaining, legend: `自己上了 ${used} 堂 · 轉讓 ${remaining} 堂` },
     converted: { label: "轉換時剩", sessions: remaining, legend: `上了 ${used} 堂 · 轉換 ${remaining} 堂` },
     usedUp: { label: "全部上完", sessions: total, legend: null },
+    lapsed: { label: "到期時剩", sessions: remaining, legend: `上了 ${used} 堂 · ${remaining} 堂沒用到` },
     expired: { label: "停用時剩", sessions: remaining, legend: `上了 ${used} 堂 · ${remaining} 堂沒用到` },
   }[outcome];
 

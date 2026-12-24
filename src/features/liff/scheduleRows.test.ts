@@ -17,6 +17,7 @@ const period = (date: string, start: string, end: string, over: Partial<Schedule
   levelLabel: "初階",
   teacherNames: [],
   location: null,
+  plan: null,
   ...over,
 });
 const event = (kind: ScheduleEventPayload["kind"], startDate: string, over: Partial<ScheduleEventPayload> = {}): ScheduleEventPayload => ({

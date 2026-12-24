@@ -24,6 +24,7 @@ type TransferSourceCard = {
   totalSessions: number;
   remainingSessions: number;
   note: string | null;
+  validUntil: Date | null;
   card: { name: string; classroomId: number };
   student: { name: string };
 };
@@ -69,6 +70,7 @@ export async function performTransfer({
         purchaseSource: "STAFF",
         purchasedByUserId: actorUserId ?? null,
         origin: "TRANSFER",
+        validUntil: sourceCard.validUntil,
         note: reason,
         // 錢在原卡收過了：視為已付清（不進未付款清單），但沒有收款人。
         isPaid: true,

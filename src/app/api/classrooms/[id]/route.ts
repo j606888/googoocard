@@ -34,7 +34,8 @@ export const GET = sessionRoute<Params>(async ({ params, userId }) => {
  * revenue and attendance history. `deletedAt` makes the classroom unreachable —
  * it drops out of the switcher, `switch` refuses it, and `apiRoute`'s
  * membership check (which joins on `deletedAt IS NULL`) locks every member out
- * of it immediately, stale JWT or not. Restoring is a manual `deletedAt = NULL`.
+ * of it immediately, stale JWT or not. The owner can bring
+ * it back from 帳號 → 刪除過的教室 (`POST .../restore`).
  *
  * Memberships are deliberately kept so a restore brings the team back with it.
  */

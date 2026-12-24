@@ -133,11 +133,15 @@ export const behalfByCollector = (cards: IncomeCard[]) => {
 };
 
 const csvCell = (value: string | number): string => {
-  const text = String(value);
+  // 名字可以由學生自己填：開頭是 = + - @ 的字，Excel 會當公式執行，前面加一撇。
+  const text = typeof value === "string" && /^[=+\-@\t\r]/.test(value) ? `'${value}` : String(value);
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
 
-/** 對帳用的 CSV（含未付款，另一欄標示）。開頭加 BOM，Excel 打開中文才不會亂碼。 */
+/** 開頭加 BOM，Excel 打開中文才不會亂碼。 */
+const toCsv = (rows: (string | number)[][]) => "\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\n");
+
+/** 對帳用的 CSV（含未付款，另一欄標示）。 */
 export const cardsToCsv = (cards: IncomeCard[]): string => {
   const rows = [
     ["日期", "學生", "課卡", "金額", "付款", "收款人", "分部", "代收"],
@@ -152,8 +156,26 @@ export const cardsToCsv = (cards: IncomeCard[]): string => {
       c.onBehalf ? "還沒轉交" : c.handedTo ? `已交給 ${c.handedTo.name}` : "",
     ]),
   ];
-  return "\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\n");
+  return toCsv(rows);
 };
+
+const splitText = ({ split }: IncomeLesson): string =>
+  split ? [...split.lines, split.remainder].map((line) => `${line.label} ${line.amount}`).join("、") : "";
+
+/** 堂數收入的 CSV：一堂一列，分潤寫在同一格（「Sean 800、水庫 400」）。 */
+export const lessonsToCsv = (lessons: IncomeLesson[]): string =>
+  toCsv([
+    ["日期", "時間", "課程", "分部", "人數", "收入", "分潤"],
+    ...lessons.map((l) => [
+      l.date,
+      l.time,
+      l.lessonName,
+      l.location?.name ?? "",
+      l.attendeeCount,
+      l.revenue,
+      splitText(l),
+    ]),
+  ]);
 
 // ---- 總表 ----
 

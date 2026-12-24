@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import prisma from "@/lib/prisma";
 import { badRequest, notFound } from "@/lib/apiError";
+import { assertReceiver } from "@/lib/authz";
 import { defaultTrialPrice } from "@/lib/trialPrice";
 import { formatMoney } from "@/lib/money";
 import type { registerTrialSchema } from "@/lib/schemas";
@@ -99,6 +100,8 @@ export async function registerTrial({
   userId: number;
   input: z.infer<typeof registerTrialSchema>;
 }) {
+  const receiverUserId = input.receiverUserId ?? userId;
+  await assertReceiver(receiverUserId, userId, classroomId);
   const trialCards = await trialCardsOf(lessonId, classroomId);
   const card = trialCards.find((c) => c.id === input.cardId && !c.expiredAt);
   if (!card) throw badRequest("CARD_NOT_OFFERED", "Not an active trial card of this lesson");
@@ -139,7 +142,7 @@ export async function registerTrial({
       purchaseSource: "STAFF",
       purchasedByUserId: userId,
       isPaid,
-      paidByUserId: isPaid && finalPrice > 0 ? userId : null,
+      paidByUserId: isPaid && finalPrice > 0 ? receiverUserId : null,
       paymentMethod,
       paymentReference,
       eventDescription: [

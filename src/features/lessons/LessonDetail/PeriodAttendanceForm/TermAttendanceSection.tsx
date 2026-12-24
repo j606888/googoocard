@@ -5,7 +5,7 @@ import type { PeriodTermInfo } from "@/store/slices/lessons";
 import { formatDate } from "@/lib/utils";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { StudentNoteLine } from "./StudentOption";
+import { ATTENDANCE_ROWS, StudentNoteLine } from "./StudentOption";
 
 /** 上一堂誰請假——沒有補課機制，老師請他們提早來補進度。 */
 export const PreviousLeavesBanner = ({ previous }: { previous: PeriodTermInfo["previousLeaves"] }) =>
@@ -63,7 +63,8 @@ const TermAttendanceSection = ({
           </span>
         </h2>
       </div>
-      {rows.map(({ student, isPaid, price, paidOtherwise }) => {
+      <div className={ATTENDANCE_ROWS}>
+      {rows.map(({ student, isPaid, price, paidOtherwise, leaveByStudent }) => {
         const isChecked = selected.has(student.id);
         const onLeave = leaveIds.has(student.id);
         const subtitle = isChecked
@@ -71,7 +72,9 @@ const TermAttendanceSection = ({
             ? "這堂改用課卡／單堂付"
             : "整期 · 不扣卡"
           : onLeave
-            ? "已請假"
+            ? leaveByStudent
+              ? "自己在 LINE 請假了"
+              : "已請假"
             : "預計今天會到 · 沒來選請假或曠課";
         const note = studentNotes?.get(student.id);
         return (
@@ -146,6 +149,7 @@ const TermAttendanceSection = ({
           </div>
         );
       })}
+      </div>
     </section>
   );
 };

@@ -16,7 +16,7 @@ import type { CardPreview } from "@/service/attendancePreview";
 import type { Regularity } from "@/domains/attendance/rosterInsights";
 import { Button } from "@/components/ui/button";
 import EmptyState from "@/components/EmptyState";
-import StudentOption, { type RowDisplayTag } from "./StudentOption";
+import StudentOption, { ATTENDANCE_ROWS, type RowDisplayTag } from "./StudentOption";
 import BuyCardDrawer from "../BuyCardDrawer";
 
 /**
@@ -43,6 +43,7 @@ const StudentSelectList = ({
   studentNotes,
   trialStudentIds = [],
   bookingNotes,
+  selfBookedIds = [],
   onBookClick,
   onToggle,
   onSetMany,
@@ -69,6 +70,8 @@ const StudentSelectList = ({
   studentNotes?: Map<number, string>;
   trialStudentIds?: number[];
   bookingNotes?: Map<number, string | null>;
+  /** 自己在 LINE／App 按「我會去」的人。 */
+  selfBookedIds?: number[];
   /** 「＋ 預計會來」（只在還沒點名的堂）。 */
   onBookClick?: () => void;
   onToggle: (studentId: number) => void;
@@ -144,6 +147,7 @@ const StudentSelectList = ({
         studentNote={studentNotes?.get(student.id)}
         isTrial={trialStudentIds.includes(student.id)}
         bookingNote={bookingNotes?.get(student.id)}
+        isSelfBooked={selfBookedIds.includes(student.id)}
         tag={tag}
         cardLine={cardLine}
         presence={rosterPresence.get(student.id)?.presence}
@@ -223,7 +227,7 @@ const StudentSelectList = ({
             selfChecked.length,
             <span className="pb-1.5 text-[13px] text-neutral-500">已幫你勾好</span>
           )}
-          {selfChecked.map((student) => renderRow(student, true))}
+          <div className={ATTENDANCE_ROWS}>{selfChecked.map((student) => renderRow(student, true))}</div>
         </section>
       )}
       {showBooked && (
@@ -238,7 +242,7 @@ const StudentSelectList = ({
               </Button>
             )
           )}
-          {booked.map((student) => renderRow(student, true))}
+          <div className={ATTENDANCE_ROWS}>{booked.map((student) => renderRow(student, true))}</div>
         </section>
       )}
       {recent.length > 0 && (
@@ -263,7 +267,7 @@ const StudentSelectList = ({
               名字右邊的點點是這門課最近幾堂有沒有來，由舊到新：實心是有來，空心是沒來。
             </InfoTip>
           )}
-          {recent.map((student) => renderRow(student, true))}
+          <div className={ATTENDANCE_ROWS}>{recent.map((student) => renderRow(student, true))}</div>
         </section>
       )}
       {hasMore && !moreExpanded && (
@@ -282,13 +286,13 @@ const StudentSelectList = ({
           {lapsed.length > 0 && (
             <section>
               {header("很久沒來", lapsed.length)}
-              {lapsed.map((student) => renderRow(student, true))}
+              <div className={ATTENDANCE_ROWS}>{lapsed.map((student) => renderRow(student, true))}</div>
             </section>
           )}
           {others.length > 0 && (
             <section>
               {header(othersTitle, others.length)}
-              {others.map((student) => renderRow(student, false))}
+              <div className={ATTENDANCE_ROWS}>{others.map((student) => renderRow(student, false))}</div>
             </section>
           )}
           {moreOpen && !isSearching && selfChecked.length + booked.length + recent.length > 0 && (

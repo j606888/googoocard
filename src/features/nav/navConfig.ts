@@ -1,5 +1,6 @@
 import {
   Bell,
+  BellRing,
   BookOpenText,
   CreditCard,
   GraduationCap,
@@ -52,6 +53,7 @@ export const SETTINGS_LINKS: NavLink[] = [
   { name: "分部", icon: MapPin, href: "/locations" },
   { name: "團隊", icon: Boxes, href: "/teams" },
   { name: "簽到 QR", icon: QrCode, href: "/checkin-qr" },
+  { name: "學生提醒", icon: BellRing, href: "/reminders" },
   { name: "AI 助手", icon: Bot, href: "/ai-assistant" },
 ];
 

@@ -2,6 +2,7 @@ import prisma from "@/lib/prisma";
 import { refreshNeedsRenewalTag } from "@/service/studentTag";
 import { nextCardSerial } from "@/service/studentCardSerial";
 import { residualValueOf } from "@/domains/cardConversion";
+import { latestValidUntil } from "@/lib/cardValidity";
 import { formatCardSerial } from "@/lib/cardSerial";
 import { ApiError } from "@/lib/apiError";
 
@@ -26,6 +27,8 @@ export type ConversionSourceCard = {
   totalSessions: number;
   remainingSessions: number;
   note: string | null;
+  /** 期限跟著價值走：轉換、合併不會讓卡多用幾天。 */
+  validUntil: Date | null;
   card: { name: string };
 };
 
@@ -77,6 +80,7 @@ export async function performConversion({
         purchaseSource: "STAFF",
         purchasedByUserId: actorUserId ?? null,
         origin: "CONVERSION",
+        validUntil: sourceCard.validUntil,
         note: targetNote,
         // 轉換沒有金流，直接視為已付清，否則會跑進未付款催收清單。
         isPaid: true,
@@ -184,6 +188,7 @@ export async function performMerge({
         purchaseSource: "STAFF",
         purchasedByUserId: actorUserId ?? null,
         origin: "CONVERSION",
+        validUntil: latestValidUntil(sourceCards),
         note: targetNote,
         // 沒有金流（舊卡都收過錢了），直接視為已付清。
         isPaid: true,

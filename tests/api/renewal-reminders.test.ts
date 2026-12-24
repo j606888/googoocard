@@ -36,7 +36,6 @@ let classroomId: number;
 let cardId: number;
 let lessonId: number;
 let prevSecret: string | undefined;
-let prevAllowlist: string | undefined;
 
 function cronRequest({ secret = SECRET, dryRun = false, classroomIds = "" } = {}) {
   const query = [dryRun ? "dryRun=1" : "", classroomIds ? `classroomIds=${classroomIds}` : ""].filter(Boolean).join("&");
@@ -87,14 +86,12 @@ beforeEach(async () => {
   lessonId = (await createLesson(classroomId, { kind: "ongoing" })).lesson.id;
 
   prevSecret = process.env.CRON_SECRET;
-  prevAllowlist = process.env.RENEWAL_REMINDER_CLASSROOM_IDS;
   process.env.CRON_SECRET = SECRET;
-  process.env.RENEWAL_REMINDER_CLASSROOM_IDS = String(classroomId);
+  await prisma.classroom.update({ where: { id: classroomId }, data: { renewalReminderEnabled: true } });
 });
 
 afterEach(() => {
   process.env.CRON_SECRET = prevSecret;
-  process.env.RENEWAL_REMINDER_CLASSROOM_IDS = prevAllowlist;
 });
 
 describe("GET /api/cron/renewal-reminders — 授權", () => {
@@ -200,16 +197,31 @@ describe("GET /api/cron/renewal-reminders — 推播名單", () => {
     expect(pushes).toHaveLength(0);
   });
 
-  it("教室不在白名單不推", async () => {
-    await exhaustedStudent();
-    process.env.RENEWAL_REMINDER_CLASSROOM_IDS = String(classroomId + 999);
+  it("一位學生幾天提醒一次照教室的設定", async () => {
+    const student = await exhaustedStudent();
+    await prisma.renewalReminder.create({ data: { studentId: student.id, sentAt: new Date(Date.now() - 10 * DAY) } });
+    expect(await run()).toMatchObject({ scanned: 0 });
+    await prisma.classroom.update({ where: { id: classroomId }, data: { reminderCooldownDays: 7 } });
+    expect(await run()).toMatchObject({ scanned: 1, sent: 1 });
+  });
 
+  it("因為到期停用的卡不發「堂數用完」", async () => {
+    const student = await createStudent(classroomId, { name: "到期" });
+    await prisma.student.update({ where: { id: student.id }, data: { lineUserId: "line-x" } });
+    const card = await createStudentCard(student.id, cardId, { remainingSessions: 3 });
+    await prisma.studentCard.update({
+      where: { id: card.id },
+      data: { validUntil: new Date(Date.now() - 3 * DAY), expiredAt: new Date(Date.now() - DAY) },
+    });
+    await refreshNeedsRenewalTag(student.id, classroomId);
+    await attended(student.id, 5);
+    expect(await prisma.studentTag.count({ where: { studentId: student.id } })).toBe(1);
     expect(await run()).toMatchObject({ scanned: 0, sent: 0 });
   });
 
-  it("白名單未設定時一間都不推（fail-closed）", async () => {
+  it("沒開續卡提醒的教室不推（預設就是關的）", async () => {
     await exhaustedStudent();
-    delete process.env.RENEWAL_REMINDER_CLASSROOM_IDS;
+    await prisma.classroom.update({ where: { id: classroomId }, data: { renewalReminderEnabled: false } });
 
     expect(await run()).toMatchObject({ scanned: 0, sent: 0 });
     expect(pushes).toHaveLength(0);
@@ -333,9 +345,9 @@ describe("GET /api/cron/renewal-reminders — 太久沒來的不推", () => {
 });
 
 describe("GET /api/cron/renewal-reminders — dryRun 指定教室", () => {
-  it("白名單沒設也能用 classroomIds 先看名單，而且不推", async () => {
+  it("沒開也能用 classroomIds 先看名單，而且不推", async () => {
     const student = await exhaustedStudent("小明");
-    delete process.env.RENEWAL_REMINDER_CLASSROOM_IDS;
+    await prisma.classroom.update({ where: { id: classroomId }, data: { renewalReminderEnabled: false } });
 
     const res = await GET(cronRequest({ dryRun: true, classroomIds: String(classroomId) }), {
       params: Promise.resolve({}),
@@ -347,9 +359,9 @@ describe("GET /api/cron/renewal-reminders — dryRun 指定教室", () => {
     expect(await prisma.renewalReminder.count()).toBe(0);
   });
 
-  it("實跑不理 classroomIds，只看環境變數", async () => {
+  it("實跑不理 classroomIds，只看教室的開關", async () => {
     await exhaustedStudent();
-    delete process.env.RENEWAL_REMINDER_CLASSROOM_IDS;
+    await prisma.classroom.update({ where: { id: classroomId }, data: { renewalReminderEnabled: false } });
 
     const res = await GET(cronRequest({ classroomIds: String(classroomId) }), { params: Promise.resolve({}) });
 

@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { lapsed } from "@/lib/cardValidity";
 import { notifyClassroom } from "@/service/push";
 
 const NEEDS_RENEWAL_TAG = "Needs Renewal";
@@ -47,7 +48,11 @@ async function ensureNeedsRenewalTag(classroomId: number) {
 export async function findExhaustedRenewableCard(studentId: number) {
   const [studentCards, activeEnrollment] = await Promise.all([
     prisma.studentCard.findMany({
-      where: { studentId, expiredAt: null },
+      // 到期停用的卡也算「沒卡了」的原因；老師手動停用、轉走的不算。
+      where: {
+        studentId,
+        OR: [{ expiredAt: null }, { validUntil: { not: null }, convertedToId: null, transferredToId: null }],
+      },
       include: { card: true },
       orderBy: { createdAt: "desc" },
     }),
@@ -57,8 +62,8 @@ export async function findExhaustedRenewableCard(studentId: number) {
     }),
   ]);
   if (activeEnrollment) return null;
-  if (studentCards.some((sc) => sc.remainingSessions > 0)) return null;
-  return studentCards.find((sc) => sc.totalSessions > 1 && !sc.card.isTrial) ?? null;
+  if (studentCards.some((sc) => !sc.expiredAt && sc.remainingSessions > 0)) return null;
+  return studentCards.find((sc) => (!sc.expiredAt || lapsed(sc)) && sc.totalSessions > 1 && !sc.card.isTrial) ?? null;
 }
 
 /** 還沒結束的課——整期報名在這段期間內算「有課可上」。 */
@@ -77,7 +82,11 @@ export async function refreshNeedsRenewalForLesson(lessonId: number) {
   );
 }
 
-export async function refreshNeedsRenewalTag(studentId: number, classroomId: number) {
+export async function refreshNeedsRenewalTag(
+  studentId: number,
+  classroomId: number,
+  { silent = false }: { silent?: boolean } = {}
+) {
   const exhaustedCard = await findExhaustedRenewableCard(studentId);
 
   const tag = await ensureNeedsRenewalTag(classroomId);
@@ -90,8 +99,8 @@ export async function refreshNeedsRenewalTag(studentId: number, classroomId: num
       data: [{ studentId, tagId: tag.id }],
       skipDuplicates: true,
     });
-    if (count === 1) {
-      await notifyNeedsRenewal(studentId, classroomId, exhaustedCard.card.name);
+    if (count === 1 && !silent) {
+      await notifyNeedsRenewal(studentId, classroomId, exhaustedCard.card.name, exhaustedCard.expiredAt !== null);
     }
   } else {
     await prisma.studentTag.deleteMany({
@@ -100,7 +109,7 @@ export async function refreshNeedsRenewalTag(studentId: number, classroomId: num
   }
 }
 
-async function notifyNeedsRenewal(studentId: number, classroomId: number, cardName: string) {
+async function notifyNeedsRenewal(studentId: number, classroomId: number, cardName: string, expired: boolean) {
   const student = await prisma.student.findUnique({
     where: { id: studentId },
     select: { name: true, archivedAt: true },
@@ -111,7 +120,7 @@ async function notifyNeedsRenewal(studentId: number, classroomId: number, cardNa
   await notifyClassroom(classroomId, {
     type: "NEEDS_RENEWAL",
     title: "已經沒卡",
-    body: `${student.name} 的「${cardName}」用完了`,
+    body: `${student.name} 的「${cardName}」${expired ? "到期" : "用完"}了`,
     path: `/students/${studentId}`,
   }, { studentId });
 }

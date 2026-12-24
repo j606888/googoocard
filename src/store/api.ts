@@ -19,6 +19,7 @@ export const TAG_TYPES = [
   "ScheduleEvent",
   "SchedulePoster",
   "McpToken",
+  "Settlement",
 ]
 
 const rawBaseQuery = fetchBaseQuery({ baseUrl: "/api" });

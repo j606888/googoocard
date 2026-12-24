@@ -3,17 +3,15 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import Drawer from "@/components/Drawer";
-import Select from "@/components/Select";
+import ReceiverField from "@/components/ReceiverField";
 import SegmentedTabs from "@/components/SegmentedTabs";
-import Field, { FieldLabel } from "@/components/Field";
+import Field from "@/components/Field";
 import { formatMoney } from "@/lib/money";
 import { formatCardSerial } from "@/lib/cardSerial";
 import {
   PaymentMethod,
   useConfirmStudentCardPaymentMutation,
 } from "@/store/slices/students";
-import { useGetMembershipsQuery } from "@/store/slices/memberships";
-import { useGetMeQuery } from "@/store/slices/me";
 import {
   useConfirmDropInPaymentMutation,
   useConfirmEnrollmentPaymentMutation,
@@ -42,9 +40,6 @@ const METHOD_OPTIONS = [
   { value: "TRANSFER", label: "轉帳" },
 ] as const;
 
-/** 成員不多就一排按鈕直接點；再多才收進下拉。 */
-const RECEIVER_BUTTONS_MAX = 3;
-
 /**
  * 確認收款（設計稿 Ops10）：大大的金額、怎麼付的（現金／轉帳＋末五碼）、錢現在在誰手上
  * （收款人，預設自己，學生轉到老師帳戶就改選老師）。課卡、單堂、整期共用這一張。
@@ -59,8 +54,6 @@ export default function ConfirmPaymentDrawer({
   onClose: () => void;
   onConfirmed?: () => void;
 }) {
-  const { data: me } = useGetMeQuery();
-  const { data: memberships } = useGetMembershipsQuery(undefined, { skip: !target });
   const [confirmCardPayment, { isLoading: isConfirmingCard }] = useConfirmStudentCardPaymentMutation();
   const [confirmEnrollmentPayment, { isLoading: isConfirmingEnrollment }] = useConfirmEnrollmentPaymentMutation();
   const [confirmDropInPayment, { isLoading: isConfirmingDropIn }] = useConfirmDropInPaymentMutation();
@@ -83,13 +76,9 @@ export default function ConfirmPaymentDrawer({
 
   if (!target) return null;
 
-  const receiver = receiverUserId ?? me?.id ?? null;
   const canEditAmount = target.dropInChargeId !== undefined || target.enrollmentId !== undefined;
   const amount = amountDraft === null ? target.finalPrice : Number(amountDraft);
   const amountValid = amountDraft === null || (/^\d+$/.test(amountDraft.trim()) && Number.isSafeInteger(amount));
-  const members = memberships ?? [];
-  const receiverLabel = (m: (typeof members)[number]) =>
-    m.userId === me?.id ? `我（${m.user.name}）` : m.user.name;
 
   const handleSubmit = async () => {
     if (!amountValid) return;
@@ -97,7 +86,7 @@ export default function ConfirmPaymentDrawer({
       const payment = {
         paymentMethod: method,
         paymentReference: method === "TRANSFER" ? reference.trim() || null : null,
-        receiverUserId: receiver ?? undefined,
+        receiverUserId: receiverUserId ?? undefined,
       };
       const changed = amount !== target.finalPrice;
       if (target.dropInChargeId !== undefined) {
@@ -190,32 +179,7 @@ export default function ConfirmPaymentDrawer({
           />
         )}
 
-        {members.length > 1 && (
-          <div className="flex flex-col gap-2">
-            {members.length <= RECEIVER_BUTTONS_MAX ? (
-              <>
-                <p className="text-sm font-medium text-neutral-900">錢在誰手上</p>
-                <SegmentedTabs
-                  ariaLabel="錢在誰手上"
-                  options={members.map((m) => ({ value: String(m.userId), label: receiverLabel(m) }))}
-                  value={String(receiver ?? "")}
-                  onChange={(value) => setReceiverUserId(Number(value))}
-                  fill
-                />
-              </>
-            ) : (
-              <>
-                <FieldLabel htmlFor="payment-receiver">錢在誰手上</FieldLabel>
-                <Select
-                  id="payment-receiver"
-                  value={receiver ?? undefined}
-                  onChange={setReceiverUserId}
-                  options={members.map((m) => ({ value: m.userId, label: receiverLabel(m) }))}
-                />
-              </>
-            )}
-          </div>
-        )}
+        <ReceiverField value={receiverUserId} onChange={setReceiverUserId} />
       </div>
     </Drawer>
   );

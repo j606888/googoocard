@@ -21,6 +21,7 @@ export type CardTimelineEntry =
     }
   | { kind: "transferredOut"; at: number }
   | { kind: "convertedTo"; at: number }
+  | { kind: "lapsed"; at: number }
   | { kind: "expired"; at: number };
 
 /** 建卡當下就收款（老師登記時收現金）的，收款併在購買那一列，不另列。 */
@@ -55,7 +56,7 @@ export function buildCardTimeline(card: StudentCardWithCard): CardTimelineEntry[
     const outcome = cardOutcome(card);
     if (outcome === "transferred") entries.push({ kind: "transferredOut", at });
     else if (outcome === "converted") entries.push({ kind: "convertedTo", at });
-    else if (outcome === "expired") entries.push({ kind: "expired", at });
+    else if (outcome === "expired" || outcome === "lapsed") entries.push({ kind: outcome, at });
   }
 
   return entries.sort((a, b) => b.at - a.at);

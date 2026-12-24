@@ -29,6 +29,14 @@ export interface ClassroomExitResult {
   nextClassroomId: number | null;
 }
 
+/** 我刪除過、還能還原的教室。 */
+export interface ArchivedClassroom {
+  id: number;
+  name: string;
+  deletedAt: string;
+  students: number;
+}
+
 export interface CheckinKey {
   classroomName: string;
   key: string;
@@ -68,6 +76,15 @@ const classroomsApi = api.injectEndpoints({
       invalidatesTags: TAG_TYPES,
       onQueryStarted: tellApp,
     }),
+    getArchivedClassrooms: builder.query<ArchivedClassroom[], void>({
+      query: () => "classrooms/archived",
+      providesTags: ["Classroom"],
+    }),
+    restoreClassroom: builder.mutation<{ classroomId: number }, { id: number }>({
+      query: ({ id }) => ({ url: `classrooms/${id}/restore`, method: "POST" }),
+      invalidatesTags: TAG_TYPES,
+      onQueryStarted: tellApp,
+    }),
     leaveClassroom: builder.mutation<ClassroomExitResult, { id: number }>({
       query: ({ id }) => ({
         url: `classrooms/${id}/leave`,
@@ -103,6 +120,8 @@ export const {
   useCreateClassroomMutation,
   useDeleteClassroomMutation,
   useLeaveClassroomMutation,
+  useGetArchivedClassroomsQuery,
+  useRestoreClassroomMutation,
   useSwitchClassroomMutation,
   useGetCheckinKeyQuery,
   useRotateCheckinKeyMutation,

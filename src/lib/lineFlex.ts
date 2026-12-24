@@ -364,9 +364,17 @@ export type MyCard = {
   totalSessions: number;
   /** Set when unpaid — the amount still owed. */
   unpaidAmount: number | null;
+  /** 使用期限的最後一天「2027-03-15」；不限期就不寫。 */
+  validUntil?: string | null;
 };
 
 function myCardRow(card: MyCard): LineMessage {
+  const unpaid = card.unpaidAmount !== null;
+  const detail = [
+    card.serial,
+    card.validUntil && `用到 ${card.validUntil.slice(5).split("-").map(Number).join("/")}`,
+    unpaid && `未付 $${formatMoney(card.unpaidAmount!)}`,
+  ].filter(Boolean);
   const exhausted = card.remainingSessions <= 0;
   return {
     type: "box",
@@ -383,9 +391,10 @@ function myCardRow(card: MyCard): LineMessage {
           { type: "text", text: card.name, size: "sm", weight: "bold", color: TEXT_MAIN, wrap: true },
           {
             type: "text",
-            text: card.unpaidAmount !== null ? `${card.serial} · 未付 $${formatMoney(card.unpaidAmount)}` : card.serial,
+            text: detail.join(" · "),
             size: "xs",
-            color: card.unpaidAmount !== null ? WARNING : TEXT_MUTED,
+            wrap: true,
+            color: unpaid ? WARNING : TEXT_MUTED,
           },
         ],
       },

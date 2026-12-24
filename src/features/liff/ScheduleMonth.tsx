@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { danceStyleMeta } from "@/lib/danceStyleColors";
@@ -23,6 +24,7 @@ export default function ScheduleMonth({
   locationNames,
   onSelect,
   onMonth,
+  renderActions,
 }: {
   month: string;
   byDay: Map<string, ScheduleRow[]>;
@@ -32,6 +34,8 @@ export default function ScheduleMonth({
   locationNames: Map<number, string>;
   onSelect: (key: string) => void;
   onMonth: (delta: number) => void;
+  /** 綁定的學生：每堂下面的「我會去／請假／報名整期」。 */
+  renderActions?: (row: ScheduleRow) => ReactNode;
 }) {
   const rows = byDay.get(selected) ?? [];
   // 「看下一堂」skips days that only have a 停課.
@@ -127,6 +131,7 @@ export default function ScheduleMonth({
                   )}
                   {row.event?.note && <p className="whitespace-pre-line text-[13px] leading-5 text-ink-3">{row.event.note}</p>}
                   {row.event?.url && <EventLink url={row.event.url} />}
+                  {renderActions?.(row)}
                 </div>
               </li>
             );

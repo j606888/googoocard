@@ -15,6 +15,7 @@ import InfoTip from "@/components/InfoTip";
 import StatusTag from "@/components/StatusTag";
 import ConfirmPaymentDrawer, { type ConfirmPaymentTarget } from "@/features/students/ConfirmPaymentDrawer";
 import EnrollmentDrawer from "./EnrollmentDrawer";
+import RenewDrawer from "./RenewDrawer";
 import TermProgress from "./TermProgress";
 import { TERM_STATUS_META } from "./termStatus";
 import { AvatarImg } from "@/components/StudentAvatar";
@@ -40,12 +41,13 @@ const TermRoster = ({ lesson, variant = "list" }: { lesson: Lesson; variant?: "l
   const offered = lesson.termPrice != null && lesson.termSessions != null;
   const { data } = useGetLessonEnrollmentsQuery({ id: lesson.id }, { skip: !offered });
   const [registering, setRegistering] = useState(false);
+  const [renewing, setRenewing] = useState(false);
   const [editing, setEditing] = useState<Enrollment | null>(null);
   const [paying, setPaying] = useState<ConfirmPaymentTarget | null>(null);
 
   if (!offered || !data || data.termPrice === null || data.termSessions === null) return null;
 
-  const { enrollments } = data;
+  const { enrollments, renewable } = data;
   const unpaid = enrollments.filter((e) => !e.isPaid);
   const total = enrollments.reduce((sum, e) => sum + e.price, 0);
   const firstPeriodTaken = data.periods[0]?.attendanceTaken ?? false;
@@ -69,9 +71,15 @@ const TermRoster = ({ lesson, variant = "list" }: { lesson: Lesson; variant?: "l
           登記整期
         </Button>
       </div>
+      {renewable.length > 0 && (
+        <Button type="button" variant="secondary" size="sm" className="h-11 self-start lg:h-9" onClick={() => setRenewing(true)}>
+          上一期的 {renewable.length} 人續報
+        </Button>
+      )}
+      {renewing && <RenewDrawer lessonId={lesson.id} rows={renewable} onClose={() => setRenewing(false)} />}
 
       {enrollments.length === 0 ? (
-        <p className="text-[13px] text-ink-3">還沒有人報整期</p>
+        renewable.length === 0 && <p className="text-[13px] text-ink-3">還沒有人報整期</p>
       ) : variant === "table" ? (
         <>
           <div className="overflow-x-auto">

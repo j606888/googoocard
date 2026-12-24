@@ -2,6 +2,7 @@ import prisma from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { UNRESOLVED_ATTENDANCE } from "@/service/dropIn";
 import { ACTIVE_LESSON } from "@/service/studentTag";
+import { parseTaipeiDateRange, toTaipeiDateKey } from "@/lib/taipei-date";
 // 同 src/service/renewalReminder.ts：tag 名稱就是這個字串，系統各處直接比對它。
 const NEEDS_RENEWAL_TAG = "Needs Renewal";
 
@@ -11,6 +12,11 @@ export const RENEWAL_ACTIVE_DAYS = 7;
 /** 上完體驗課後這麼多天內還沒買正式卡，列進「體驗後還沒買卡」。 */
 export const TRIAL_FOLLOW_UP_DAYS = 14;
 
+/** 整期報名提早收（續報、學生線上報名）：第一堂那天才算欠，還沒開課的不進紅色數字。 */
+const notStarted = (now: Date): Prisma.LessonWhereInput => ({
+  periods: { some: {}, none: { startTime: { lt: parseTaipeiDateRange(toTaipeiDateKey(now)).end } } },
+});
+
 /**
  * 「待處理」清單：老師需要動手處理的事，處理完就自動從清單消失。
  *
@@ -19,7 +25,7 @@ export const TRIAL_FOLLOW_UP_DAYS = 14;
  *
  * **要處理**（`urgentCount`，紅色數字、App badge、推播 badge 只算這兩類）——已經發生、要現在補的：
  *  - 待確認收款：`StudentCard.isPaid = false`、沒付的單堂費（`DropInCharge.isPaid = false`），
- *    以及沒付的整期報名（`LessonEnrollment.isPaid = false`）
+ *    以及沒付的整期報名（`LessonEnrollment.isPaid = false`，第一堂那天才開始算）
  *  - 出席沒綁課卡：沒綁卡、也沒付單堂（`UNRESOLVED_ATTENDANCE`）
  *
  * **提醒**（`reminderCount`，只顯示灰點，不進紅色數字）：
@@ -99,7 +105,13 @@ export async function getTodos(classroomId: number, now = new Date(), mine?: { t
         sessions: true,
         createdAt: true,
         student: { select: { id: true, name: true, avatarUrl: true } },
-        lesson: { select: { id: true, name: true } },
+        lesson: {
+          select: {
+            id: true,
+            name: true,
+            periods: { select: { startTime: true }, orderBy: { startTime: "asc" }, take: 1 },
+          },
+        },
       },
       orderBy: { createdAt: "asc" },
     }),
@@ -125,7 +137,21 @@ export async function getTodos(classroomId: number, now = new Date(), mine?: { t
     }),
   ]);
 
-  const urgentCount = unpaidCards.length + unpaidDropIns.length + unpaidEnrollments.length + unboundRecords.length;
+  const today = parseTaipeiDateRange(toTaipeiDateKey(now));
+  const enrollmentRows = unpaidEnrollments.map((e) => ({
+    id: e.id,
+    price: e.price,
+    sessions: e.sessions,
+    createdAt: e.createdAt,
+    student: e.student,
+    lessonId: e.lesson.id,
+    lessonName: e.lesson.name,
+    firstPeriodAt: e.lesson.periods[0]?.startTime ?? null,
+  }));
+  const isUpcoming = (e: (typeof enrollmentRows)[number]) => e.firstPeriodAt !== null && e.firstPeriodAt >= today.end;
+  const dueEnrollments = enrollmentRows.filter((e) => !isUpcoming(e));
+
+  const urgentCount = unpaidCards.length + unpaidDropIns.length + dueEnrollments.length + unboundRecords.length;
   const reminderCount = renewal.active.length + trialFollowUps.length + duplicates.length + selfClaims.length;
 
   return {
@@ -157,15 +183,9 @@ export async function getTodos(classroomId: number, now = new Date(), mine?: { t
       lessonPeriodId: charge.attendanceRecord.lessonPeriod.id,
       lessonPeriodStartTime: charge.attendanceRecord.lessonPeriod.startTime,
     })),
-    unpaidEnrollments: unpaidEnrollments.map((e) => ({
-      id: e.id,
-      price: e.price,
-      sessions: e.sessions,
-      createdAt: e.createdAt,
-      student: e.student,
-      lessonId: e.lesson.id,
-      lessonName: e.lesson.name,
-    })),
+    unpaidEnrollments: dueEnrollments,
+    // 還沒開課的整期：只在收款頁列出來（可以先收），不算待處理。
+    upcomingEnrollments: enrollmentRows.filter(isUpcoming),
     needsRenewal: renewal.active,
     inactiveRenewalCount: renewal.inactiveCount,
     unboundAttendance: unboundRecords.map((r) => ({
@@ -343,7 +363,9 @@ export async function countTodos(classroomId: number): Promise<number> {
   const [unpaid, unpaidDropIns, unpaidEnrollments, unbound] = await Promise.all([
     prisma.studentCard.count({ where: { isPaid: false, student: { classroomId } } }),
     prisma.dropInCharge.count({ where: { isPaid: false, attendanceRecord: { student: { classroomId } } } }),
-    prisma.lessonEnrollment.count({ where: { isPaid: false, lesson: { classroomId } } }),
+    prisma.lessonEnrollment.count({
+      where: { isPaid: false, lesson: { classroomId, NOT: notStarted(new Date()) } },
+    }),
     prisma.attendanceRecord.count({ where: { student: { classroomId }, ...UNRESOLVED_ATTENDANCE } }),
   ]);
   return unpaid + unpaidDropIns + unpaidEnrollments + unbound;

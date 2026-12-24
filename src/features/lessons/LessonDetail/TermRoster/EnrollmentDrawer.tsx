@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { UserPlus, X } from "lucide-react";
 import Drawer from "@/components/Drawer";
+import ReceiverField from "@/components/ReceiverField";
 import SegmentedTabs from "@/components/SegmentedTabs";
 import { useGetStudentsQuery } from "@/store/slices/students";
 import {
@@ -67,6 +68,7 @@ const EnrollmentDrawer = ({
   const [note, setNote] = useState(enrollment?.note ?? "");
   const [payment, setPayment] = useState<Payment>("CASH");
   const [reference, setReference] = useState("");
+  const [receiverUserId, setReceiverUserId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const trimmed = query.trim();
@@ -108,6 +110,7 @@ const EnrollmentDrawer = ({
           isPaid: priceValue === 0 || payment !== "UNPAID",
           paymentMethod: payment === "UNPAID" ? null : payment,
           paymentReference: payment === "TRANSFER" ? reference.trim() || null : null,
+          receiverUserId: receiverUserId ?? undefined,
         }).unwrap();
         toast.success(`已登記 ${who.name} 整期`);
       }
@@ -276,6 +279,9 @@ const EnrollmentDrawer = ({
               <p className="text-xs text-neutral-500">會出現在「待處理」的待確認收款，收到再確認。</p>
             )}
           </div>
+        )}
+        {!editing && priceValue > 0 && payment !== "UNPAID" && (
+          <ReceiverField value={receiverUserId} onChange={setReceiverUserId} />
         )}
 
         {!editing && firstPeriodTaken && (

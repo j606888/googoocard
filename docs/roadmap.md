@@ -349,7 +349,7 @@ CI 打不到 production：`tests/test-db-url.ts` 硬性要求 localhost。
 
 # P2 — 功能藍圖
 
-## [x] P2-1 續卡提醒推播 ✅ 2026-09-16（程式完成）；排程 2026-12-23 接上（`vercel.json`，每天台北 10:00；加了「30 天內有來才推」；教室白名單仍要另外開，見 architecture.md「開一間教室」）
+## [x] P2-1 續卡提醒推播 ✅ 2026-09-16（程式完成）；排程 2026-12-23 接上（`vercel.json`，每天台北 10:00；加了「30 天內有來才推」；教室開關 2026-12-24 改在「教室設定 → 學生提醒」）
 
 **為什麼**：判定邏輯與通知通道都已經在了，只差排程與去重。學生課卡用完卻沒人提醒
 是直接的營收漏損。
@@ -478,23 +478,19 @@ import `renewalReminder` / `pushMessage` / `findExhaustedRenewableCard`），沒
 
 - **請假／補課** — 2026-11 整期報名做了「整期學生的請假／曠課」（`PeriodLeave`，見 architecture「報名整期」）。
   課卡學生的請假、系統內的補課追蹤刻意沒做（使用者決定：課卡沒來本來就不扣；補課就是提早來補進度）。
-- **整期報名第二版（想到再做）** — 學生在 LINE 事先請假、開新一期一鍵續報、整期也能在 LINE 報名、
-  先收了單堂再報整期時自動提示折抵（現在是老師手動改價）。
-- **每堂損益頁**（2026-11-24 使用者提，另外做）— 點完名當天看這堂：誰還沒付、收到的錢來自單堂／課卡／整期、
-  場地費多少、老師多少、多少進水庫（公積金）。不要 finance-lite 那種分部往來帳；要不要「已結清」確認按鈕再討論。
-  注意：整期的收入會回溯（晚登記、改價、退卡改算整期都會改過去那堂）——日結過的那天數字會變，先不處理。
+- [x] **整期報名第二版** ✅ 2026-12-24：學生在 LINE／App 請假、上一期續報、線上報名（見 architecture「報名整期」）。
+  還沒做：先收了單堂再報整期時自動提示折抵（現在是老師手動改價）。
+- [x] **每堂損益** ✅ 2026-12-24：當日結算單的「每堂怎麼算」（見 architecture「當日結算單」），沒有另外做頁面。
 - **App 待處理頁沒有「我的課／全教室」** — 2026-11-26 網頁鈴鐺與今天頁依「我的課」過濾，App 的原生待處理頁
   （`mobile/src/app/todos.tsx`）與圖示數字仍是全教室（使用者決定先不動 App）。
 - **App 待處理清單缺「單堂未付」「整期未付」** — 圖示數字（`total`）有算，原生清單（`mobile/src/app/todos.tsx`）沒列，
   數字會比清單多。2026-11-24 使用者決定先不改 App。
 - [x] **課前報名（預約制）** ✅ 2026-11-24 第一版：老師登記「預計會來」（`PeriodBooking`，見 architecture「預計會來」）。
-  刻意不做：預計人數、預約沒來進待處理、預約就進名單。第二版：學生在 LINE 自己預約／取消。
+  刻意不做：預計人數、預約沒來進待處理、預約就進名單。第二版 ✅ 2026-12-24：學生在 LINE 課表按「我會去」。
 - [x] **自助購卡對帳 Phase 3** ✅ 2026-10-25 以 `onsite-checkin-newcomer-plan.md` 取代：不做
   `CardOrder`，改在確認收款時記 `paymentMethod` / `paymentReference`（末五碼）/ 收款人
   （`paidByUserId`），加上下課對帳與追帳排序。未付款照算營收。
-- **課卡到期自動處理** — `StudentCard.expiredAt` 有欄位但沒有定期 job 去掃。
-  route 這一半 P2-1 已備好（照 `src/app/api/cron/renewal-reminders/route.ts` 的
-  `CRON_SECRET` 驗證抄一份），但排程設定檔還沒接上，見 P2-1 的「排程檔待補」。
+- [x] **課卡到期自動處理** ✅ 2026-12-24：方案可設使用期限、每天自動停用、到期前提醒（見 architecture「課卡使用期限」）。
 - [x] **分部＋LINE 聊天室看課表／價目表／我的課卡＋Rich Menu** ✅ 2026-10-26。已知取捨：
   課卡不分部限定（使用者決定兩地通用）；Rich Menu 只有一張、所有人共用（內容由 webhook 依身分決定，
   不逐人 link、不建表）；沒綁定的人看哪間教室靠 `Classroom.lineListed` + 選過的 `browseClassroomId`，
@@ -503,13 +499,10 @@ import `renewalReminder` / `pushMessage` / `findExhaustedRenewableCard`），沒
   LIFF 頁首可切換教室；沒綁定的人按上課簽到改成掃 QR 引導；加好友歡迎詞叫名字。已知取捨（使用者決定）：
   **老師不再綁 LINE**（老師選單、綁定碼、LIFF 免密碼登入都移除，老師用網站／App）；`User.lineUserId`、
   `User.randomKey`（老師綁定用的那個）、`LineAccount.menuMode` 欄位暫留未刪，之後清 schema 時一起處理。
-- **營收 CSV 匯出** — 老師報稅／對帳用。🟡 部分完成 2026-10-10：收入頁「課卡」月明細可匯出 CSV
-  （`purchasesToCsv()`，`src/features/income/incomeInsights.ts`，含未付款欄）；堂數收入（session）尚無匯出。
+- [x] **營收 CSV 匯出** ✅ 課卡 2026-10-10；堂數收入 2026-12-24（收入頁「總表 → 匯出 CSV」，`lessonsToCsv()`）。
 - **課程模板／重複排課** — 現在每期課要手動建所有 periods。
-- **已封存教室的還原 UI** — 現在只能手動 `UPDATE "Classroom" SET "deletedAt" = NULL`。
-  一併考慮 purge job（真正清資料）；cron route 的寫法見 P2-1，排程設定檔仍待補。
-- **續卡提醒的教室開關欄位化** — `Classroom.renewalReminderEnabled` + 冷卻天數 +
-  老師端設定 UI，取代 P2-1 現在用的環境變數白名單 `RENEWAL_REMINDER_CLASSROOM_IDS`。
+- [x] **已封存教室的還原 UI** ✅ 2026-12-24（帳號頁「刪除過的教室」）。purge job（真正清資料）還沒做。
+- [x] **續卡提醒的教室開關欄位化** ✅ 2026-12-24（教室設定 → 學生提醒）；環境變數 `RENEWAL_REMINDER_CLASSROOM_IDS` 不再讀。
 
 ---
 

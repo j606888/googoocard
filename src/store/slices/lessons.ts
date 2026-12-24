@@ -40,6 +40,8 @@ export interface Lesson {
   /** 報名整期：整期價與堂數；null = 不開放（src/lib/termEnrollment.ts）。 */
   termPrice: number | null;
   termSessions: number | null;
+  /** 學生可以自己在 LINE／App 報整期。 */
+  termSelfEnroll: boolean;
   /** 每堂分潤規則（src/lib/revenueSplit.ts）；沒設定是 null。讀的時候用 parseRevenueSplit()。 */
   revenueSplit?: unknown;
   cards: Card[];
@@ -73,6 +75,7 @@ export interface LessonSummary {
   dropInOptions?: DropInOption[] | null;
   termPrice: number | null;
   termSessions: number | null;
+  termSelfEnroll: boolean;
   studentCount: number;
   teachers: TeacherSummary[];
   assistants: TeacherSummary[];
@@ -222,6 +225,8 @@ export interface DraftLesson {
   /** 報名整期：整期價與堂數，兩個一起送；null = 不開放整期。Omitted on update = unchanged. */
   termPrice?: number | null;
   termSessions?: number | null;
+  /** 學生可以自己在 LINE／App 報整期。Omitted on create = false; omitted on update = unchanged. */
+  termSelfEnroll?: boolean;
   /** LessonGroup to file this lesson under — null means 未分類 (ungrouped). */
   groupId?: number | null;
   /** 分部 — null/omitted = not set (PUT clears it when omitted). */
@@ -330,6 +335,7 @@ export interface RegisterTrialBody {
   cardId: number;
   finalPrice?: number;
   isPaid: boolean;
+  receiverUserId?: number;
   paymentMethod?: "CASH" | "TRANSFER" | null;
   paymentReference?: string | null;
 }
@@ -340,6 +346,8 @@ export type TermAttendanceStatus = "present" | "leave" | "absent" | "upcoming" |
 export interface EnrollmentRoster {
   termPrice: number | null;
   termSessions: number | null;
+  /** 上一期報過、這一期還沒報的人（一鍵續報）。 */
+  renewable: { student: { id: number; name: string; avatarUrl: string }; price: number }[];
   periods: { id: number; index: number; startTime: string; attendanceTaken: boolean }[];
   enrollments: {
     id: number;
@@ -348,6 +356,8 @@ export interface EnrollmentRoster {
     sessions: number;
     perSession: number;
     note: string | null;
+    /** STUDENT = 學生自己報的。 */
+    source: "TEACHER" | "STUDENT";
     isPaid: boolean;
     paymentMethod: "CASH" | "TRANSFER" | null;
     paymentReference: string | null;
@@ -363,6 +373,7 @@ export interface RegisterEnrollmentBody {
   newStudentName?: string;
   price?: number;
   isPaid: boolean;
+  receiverUserId?: number;
   paymentMethod?: "CASH" | "TRANSFER" | null;
   paymentReference?: string | null;
   note?: string | null;
@@ -400,6 +411,8 @@ export interface PeriodTermInfo {
     student: { id: number; name: string; avatarUrl: string };
     perSession: number;
     onLeave: boolean;
+    /** 學生自己在 LINE／App 請的假。 */
+    leaveByStudent: boolean;
     /** 這堂已經用課卡／單堂付了：這堂收入算那邊，不算整期這一份。 */
     paidOtherwise: boolean;
     /** 整期付了沒、整期價（點名時看狀態用）。 */
@@ -571,6 +584,7 @@ const lessonsApi = api.injectEndpoints({
         amount?: number;
         optionName?: string;
         isPaid: boolean;
+        receiverUserId?: number;
         paymentMethod?: "CASH" | "TRANSFER" | null;
         paymentReference?: string | null;
       }
@@ -622,7 +636,7 @@ const lessonsApi = api.injectEndpoints({
       providesTags: ["Lesson", "Attendance", "AttendanceRecord"],
     }),
     getPeriodBookings: builder.query<
-      { bookings: { note: string | null; student: { id: number; name: string; avatarUrl: string } }[] },
+      { bookings: { note: string | null; source: "TEACHER" | "STUDENT"; student: { id: number; name: string; avatarUrl: string } }[] },
       { id: number; periodId: number }
     >({
       query: ({ id, periodId }) => `lessons/${id}/periods/${periodId}/bookings`,
@@ -643,6 +657,11 @@ const lessonsApi = api.injectEndpoints({
     getPeriodTerm: builder.query<PeriodTermInfo, { id: number; periodId: number }>({
       query: ({ id, periodId }) => `lessons/${id}/periods/${periodId}/term`,
       providesTags: ["Lesson", "Attendance", "AttendanceRecord"],
+    }),
+    /** 一鍵續報：上一期的人挑好一次登記，都還沒收錢。 */
+    renewEnrollments: builder.mutation<{ count: number }, { id: number; studentIds: number[] }>({
+      query: ({ id, ...body }) => ({ url: `lessons/${id}/enrollments/renew`, method: "POST", body }),
+      invalidatesTags: ["Lesson", "Student", "Attendance"],
     }),
     registerEnrollment: builder.mutation<
       { enrollmentId: number; studentId: number },
@@ -805,6 +824,7 @@ export const {
   useBookPeriodMutation,
   useGetPeriodTermQuery,
   useRegisterEnrollmentMutation,
+  useRenewEnrollmentsMutation,
   useUpdateEnrollmentMutation,
   useDeleteEnrollmentMutation,
   useUpdateRevenueSplitMutation,
